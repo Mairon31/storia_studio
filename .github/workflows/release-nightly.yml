@@ -36,19 +36,19 @@ jobs:
           - platform: windows-latest
             os_label: windows-x64
             target: x86_64-pc-windows-msvc
-            launcher_ext: ".exe"
+            bundles: nsis
           - platform: macos-latest
             os_label: macos-arm64
             target: aarch64-apple-darwin
-            launcher_ext: ""
+            bundles: dmg
           - platform: macos-latest
             os_label: macos-x64
             target: x86_64-apple-darwin
-            launcher_ext: ""
+            bundles: dmg
           - platform: ubuntu-22.04
             os_label: linux-x64
             target: x86_64-unknown-linux-gnu
-            launcher_ext: ""
+            bundles: appimage
 
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 45
@@ -93,7 +93,7 @@ jobs:
           STORIA_BUILD_CHANNEL: nightly
         run: node scripts/prepare-desktop-bundle.mjs
 
-      - name: Build Tauri v2 Desktop App & OS Installers (Nightly)
+      - name: Build Tauri v2 Desktop Installer (Nightly)
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -101,16 +101,10 @@ jobs:
         with:
           projectPath: apps/desktop
           tauriScript: pnpm tauri
-          args: --target ${{ matrix.target }}
+          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
           includeDebug: false
 
-      - name: Build standalone Rust CLI Launcher (Nightly)
-        working-directory: apps/desktop/src-tauri
-        env:
-          STORIA_BUILD_CHANNEL: nightly
-        run: cargo build --release --target ${{ matrix.target }} --bin storia-launcher
-
-      - name: Collect Nightly installers & launcher for ${{ matrix.os_label }}
+      - name: Collect Nightly installer for ${{ matrix.os_label }}
         shell: bash
         run: |
           set -euo pipefail
@@ -119,26 +113,25 @@ jobs:
           mkdir -p "$OUT"
 
           shopt -s nullglob
-          for f in \
-            "$TARGET_DIR"/bundle/nsis/*.exe \
-            "$TARGET_DIR"/bundle/msi/*.msi \
-            "$TARGET_DIR"/bundle/dmg/*.dmg \
-            "$TARGET_DIR"/bundle/macos/*.app.tar.gz \
-            "$TARGET_DIR"/bundle/deb/*.deb \
-            "$TARGET_DIR"/bundle/rpm/*.rpm \
-            "$TARGET_DIR"/bundle/appimage/*.AppImage; do
-            BASE="$(basename "$f" | tr ' ' '-')"
-            cp "$f" "$OUT/nightly-${BASE}"
-          done
-
-          if [ "${{ matrix.os_label }}" = "linux-x64" ]; then
-            tar -czf "$OUT/storia-runtime-nightly.tar.gz" -C apps/desktop/src-tauri/resources/runtime .
-          fi
-
-          LAUNCHER_SRC="$TARGET_DIR/storia-launcher${{ matrix.launcher_ext }}"
-          if [ -f "$LAUNCHER_SRC" ]; then
-            cp "$LAUNCHER_SRC" "$OUT/storia-launcher-nightly-${{ matrix.os_label }}${{ matrix.launcher_ext }}"
-          fi
+          case "${{ matrix.os_label }}" in
+            windows-x64)
+              files=("$TARGET_DIR"/bundle/nsis/*.exe)
+              cp "${files[0]}" "$OUT/Storia-Studio-Nightly-Windows-x64-Setup.exe"
+              ;;
+            macos-arm64)
+              files=("$TARGET_DIR"/bundle/dmg/*.dmg)
+              cp "${files[0]}" "$OUT/Storia-Studio-Nightly-macOS-Apple-Silicon-arm64.dmg"
+              ;;
+            macos-x64)
+              files=("$TARGET_DIR"/bundle/dmg/*.dmg)
+              cp "${files[0]}" "$OUT/Storia-Studio-Nightly-macOS-Intel-x64.dmg"
+              ;;
+            linux-x64)
+              files=("$TARGET_DIR"/bundle/appimage/*.AppImage)
+              cp "${files[0]}" "$OUT/Storia-Studio-Nightly-Linux-x64.AppImage"
+              tar -czf "$OUT/storia-runtime-nightly.tar.gz" -C apps/desktop/src-tauri/resources/runtime .
+              ;;
+          esac
 
           ls -lh "$OUT"
 
@@ -176,7 +169,7 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: Generate latest-nightly.json & SHA256SUMS.txt
+      - name: Generate latest-nightly.json, SHA256SUMS.txt & download table
         id: manifest
         shell: bash
         run: |
@@ -189,10 +182,10 @@ jobs:
             --tag nightly \
             --repo "${{ github.repository }}" \
             --commit "${{ github.sha }}" \
-            --message "$COMMIT_MSG"
+            --message "$COMMIT_MSG" \
+            --body-out release-body.md
           echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
-          echo "commit_msg=$COMMIT_MSG" >> "$GITHUB_OUTPUT"
-          cat release-assets/latest-nightly.json
+          cat release-body.md
 
       - name: Move rolling nightly tag to latest master commit
         shell: bash
@@ -222,12 +215,7 @@ jobs:
         with:
           tag_name: nightly
           name: Storia Studio Nightly (${{ steps.manifest.outputs.short_sha }})
-          body: |
-            Compilación automática **Nightly** desde `${{ github.ref_name }}`.
-
-            - **Commit:** `${{ github.sha }}`
-            - **Cambio:** ${{ steps.manifest.outputs.commit_msg }}
-            - **Auto-actualización:** En Storia Studio ve a **Ajustes › Actualizaciones** y selecciona el canal **Nightly** para recibir e instalar cada nuevo commit automáticamente.
+          body_path: release-body.md
           draft: false
           prerelease: true
           make_latest: false

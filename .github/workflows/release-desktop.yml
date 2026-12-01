@@ -11,7 +11,7 @@ on:
         required: true
         default: "v0.2.2"
       publish_release:
-        description: "Publish GitHub Release with all installers & launchers"
+        description: "Publish GitHub Release with installers"
         type: boolean
         required: false
         default: true
@@ -28,19 +28,19 @@ jobs:
           - platform: windows-latest
             os_label: windows-x64
             target: x86_64-pc-windows-msvc
-            launcher_ext: ".exe"
+            bundles: nsis
           - platform: macos-latest
             os_label: macos-arm64
             target: aarch64-apple-darwin
-            launcher_ext: ""
+            bundles: dmg
           - platform: macos-latest
             os_label: macos-x64
             target: x86_64-apple-darwin
-            launcher_ext: ""
+            bundles: dmg
           - platform: ubuntu-22.04
             os_label: linux-x64
             target: x86_64-unknown-linux-gnu
-            launcher_ext: ""
+            bundles: appimage
 
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 45
@@ -85,7 +85,7 @@ jobs:
           STORIA_BUILD_CHANNEL: stable
         run: node scripts/prepare-desktop-bundle.mjs
 
-      - name: Build Tauri v2 Desktop App & OS Installers (Stable)
+      - name: Build Tauri v2 Desktop Installer (Stable)
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -93,44 +93,38 @@ jobs:
         with:
           projectPath: apps/desktop
           tauriScript: pnpm tauri
-          args: --target ${{ matrix.target }}
+          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
           includeDebug: false
 
-      - name: Build standalone Rust CLI Launcher (storia-launcher)
-        working-directory: apps/desktop/src-tauri
-        env:
-          STORIA_BUILD_CHANNEL: stable
-        run: cargo build --release --target ${{ matrix.target }} --bin storia-launcher
-
-      - name: Collect installers & launcher for ${{ matrix.os_label }}
+      - name: Collect Stable installer for ${{ matrix.os_label }}
         shell: bash
         run: |
           set -euo pipefail
           OUT="release-staging"
           TARGET_DIR="apps/desktop/src-tauri/target/${{ matrix.target }}/release"
+          VER="$(node -p "require('./package.json').version")"
           mkdir -p "$OUT"
 
           shopt -s nullglob
-          for f in \
-            "$TARGET_DIR"/bundle/nsis/*.exe \
-            "$TARGET_DIR"/bundle/msi/*.msi \
-            "$TARGET_DIR"/bundle/dmg/*.dmg \
-            "$TARGET_DIR"/bundle/macos/*.app.tar.gz \
-            "$TARGET_DIR"/bundle/deb/*.deb \
-            "$TARGET_DIR"/bundle/rpm/*.rpm \
-            "$TARGET_DIR"/bundle/appimage/*.AppImage; do
-            BASE="$(basename "$f" | tr ' ' '-')"
-            cp "$f" "$OUT/${BASE}"
-          done
-
-          if [ "${{ matrix.os_label }}" = "linux-x64" ]; then
-            tar -czf "$OUT/storia-runtime-stable.tar.gz" -C apps/desktop/src-tauri/resources/runtime .
-          fi
-
-          LAUNCHER_SRC="$TARGET_DIR/storia-launcher${{ matrix.launcher_ext }}"
-          if [ -f "$LAUNCHER_SRC" ]; then
-            cp "$LAUNCHER_SRC" "$OUT/storia-launcher-${{ matrix.os_label }}${{ matrix.launcher_ext }}"
-          fi
+          case "${{ matrix.os_label }}" in
+            windows-x64)
+              files=("$TARGET_DIR"/bundle/nsis/*.exe)
+              cp "${files[0]}" "$OUT/Storia-Studio-${VER}-Windows-x64-Setup.exe"
+              ;;
+            macos-arm64)
+              files=("$TARGET_DIR"/bundle/dmg/*.dmg)
+              cp "${files[0]}" "$OUT/Storia-Studio-${VER}-macOS-Apple-Silicon-arm64.dmg"
+              ;;
+            macos-x64)
+              files=("$TARGET_DIR"/bundle/dmg/*.dmg)
+              cp "${files[0]}" "$OUT/Storia-Studio-${VER}-macOS-Intel-x64.dmg"
+              ;;
+            linux-x64)
+              files=("$TARGET_DIR"/bundle/appimage/*.AppImage)
+              cp "${files[0]}" "$OUT/Storia-Studio-${VER}-Linux-x64.AppImage"
+              tar -czf "$OUT/storia-runtime-stable.tar.gz" -C apps/desktop/src-tauri/resources/runtime .
+              ;;
+          esac
 
           ls -lh "$OUT"
 
@@ -163,7 +157,7 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: Generate latest-stable.json & SHA256SUMS.txt
+      - name: Generate latest-stable.json, SHA256SUMS.txt & download table
         shell: bash
         run: |
           set -euo pipefail
@@ -173,18 +167,21 @@ jobs:
             --channel stable \
             --tag "$TAG" \
             --repo "${{ github.repository }}" \
-            --commit "${{ github.sha }}"
-          cat release-assets/latest-stable.json
+            --commit "${{ github.sha }}" \
+            --body-out release-body.md
+          cat release-body.md
 
       - name: Publish Stable GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.release_tag }}
           name: Storia Studio ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.release_tag }}
+          body_path: release-body.md
           generate_release_notes: true
           draft: false
           prerelease: false
           make_latest: true
+          overwrite_files: true
           files: release-assets/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

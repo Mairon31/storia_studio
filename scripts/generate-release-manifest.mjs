@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
- * Generates `latest-stable.json` or `latest-nightly.json` + `SHA256SUMS.txt`
- * from a directory of built desktop packages for Storia Studio's in-app auto-updater.
+ * Generates `latest-stable.json` or `latest-nightly.json`, `SHA256SUMS.txt`,
+ * and an optional Markdown release body (`--body-out`) with a clean direct-download table.
  *
  * Publishes:
  *   - `runtime`: cross-platform internal runtime bundle (`storia-runtime-*.tar.gz`)
  *     used for instant in-place app updates without launching an OS installer.
- *   - `assets`: per-platform native installers (Windows, macOS, Linux) with GitHub-safe URLs.
+ *   - `assets`: per-platform native installers (Windows, macOS ARM64, macOS Intel, Linux)
+ *     with GitHub-safe URLs.
  */
 import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
@@ -48,8 +49,12 @@ function inferPlatformKey(filename) {
   if (lower.includes("launcher") || lower.startsWith("storia-runtime-")) return null;
   if (lower.endsWith(".exe") || lower.endsWith(".msi")) return "windows-x64";
   if (lower.endsWith(".dmg")) {
-    if (lower.includes("aarch64") || lower.includes("arm64")) return "macos-arm64";
-    if (lower.includes("x64") || lower.includes("x86_64") || lower.includes("intel")) return "macos-x64";
+    if (lower.includes("aarch64") || lower.includes("arm64") || lower.includes("apple-silicon")) {
+      return "macos-arm64";
+    }
+    if (lower.includes("x64") || lower.includes("x86_64") || lower.includes("intel")) {
+      return "macos-x64";
+    }
     return "macos-arm64";
   }
   if (lower.endsWith(".appimage") || lower.endsWith(".deb") || lower.endsWith(".rpm")) {
@@ -85,6 +90,11 @@ function sanitizeReleaseFilename(filename) {
   return filename.replace(/\s+/g, "-").replace(/[^a-zA-Z0-9._-]/g, "-");
 }
 
+function formatSizeMb(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "—";
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 function safeGit(args) {
   try {
     return execFileSync("git", args, { cwd: ROOT_DIR, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
@@ -93,11 +103,82 @@ function safeGit(args) {
   }
 }
 
+function buildReleaseMarkdownBody({ channel, tag, version, commitSha, commitShort, commitMessage, platformAssets }) {
+  const rows = [
+    {
+      key: "windows-x64",
+      os: "**Windows** (64-bit)",
+      note: "Instalador directo `.exe`",
+    },
+    {
+      key: "macos-arm64",
+      os: "**macOS** (Apple Silicon M1–M4)",
+      note: "Arrastra a Aplicaciones (`.dmg`)",
+    },
+    {
+      key: "macos-x64",
+      os: "**macOS** (Intel)",
+      note: "Arrastra a Aplicaciones (`.dmg`)",
+    },
+    {
+      key: "linux-x64",
+      os: "**Linux** (x64 universal)",
+      note: "Ejecutable `.AppImage` (`chmod +x`)",
+    },
+  ];
+
+  const tableLines = [
+    "## Descarga directa",
+    "",
+    "| Sistema operativo | Instalador | Tamaño | Notas |",
+    "|---|---|---|---|",
+  ];
+
+  for (const row of rows) {
+    const asset = platformAssets[row.key];
+    if (!asset) continue;
+    tableLines.push(
+      `| ${row.os} | [**Descargar \`${asset.filename}\`**](${asset.url}) | ${formatSizeMb(asset.size)} | ${row.note} |`,
+    );
+  }
+
+  const lines = [];
+  if (channel === "nightly") {
+    lines.push(
+      `Compilación automática **Nightly** (\`v${version}\`) desde \`master\`.`,
+      "",
+      `- **Commit:** \`${commitSha || commitShort}\``,
+      `- **Último cambio:** ${commitMessage || "Últimos cambios de desarrollo"}`,
+      "",
+      ...tableLines,
+      "",
+      "### Actualización automática integrada",
+      "Si ya tienes Storia Studio instalado, abre **Ajustes › Actualizaciones**, elige el canal **Nightly** y pulsa **Actualizar y reiniciar**.",
+      "",
+      "> ℹ️ Los archivos `latest-nightly.json`, `storia-runtime-nightly.tar.gz` y `SHA256SUMS.txt` en **Assets** son usados internamente por el auto-actualizador y verificación de integridad; no necesitas descargarlos manualmente.",
+    );
+  } else {
+    lines.push(
+      `Lanzamiento estable **Storia Studio ${tag}**.`,
+      "",
+      ...tableLines,
+      "",
+      "### Actualización automática integrada",
+      "Si ya tienes Storia Studio instalado en el canal **Estable**, abre **Ajustes › Actualizaciones** y pulsa **Actualizar y reiniciar**.",
+      "",
+      "> ℹ️ Los archivos `latest-stable.json`, `storia-runtime-stable.tar.gz` y `SHA256SUMS.txt` en **Assets** son usados internamente por el auto-actualizador y verificación de integridad; no necesitas descargarlos manualmente.",
+    );
+  }
+
+  return lines.join("\n") + "\n";
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const assetsDir = path.resolve(args.dir || "release-assets");
   const channel = args.channel === "nightly" ? "nightly" : "stable";
   const repo = (args.repo || process.env.GITHUB_REPOSITORY || "Mairon31/storia_studio").trim();
+  const bodyOut = args["body-out"] ? path.resolve(args["body-out"]) : null;
 
   const rootPkg = JSON.parse(await fs.readFile(path.join(ROOT_DIR, "package.json"), "utf8"));
   const baseVersion = rootPkg.version || "0.2.2";
@@ -183,8 +264,23 @@ async function main() {
 
   const manifestFilename = channel === "nightly" ? "latest-nightly.json" : "latest-stable.json";
   await fs.writeFile(path.join(assetsDir, manifestFilename), JSON.stringify(manifest, null, 2) + "\n", "utf8");
+
+  if (bodyOut) {
+    const md = buildReleaseMarkdownBody({
+      channel,
+      tag,
+      version,
+      commitSha,
+      commitShort,
+      commitMessage,
+      platformAssets,
+    });
+    await fs.mkdir(path.dirname(bodyOut), { recursive: true });
+    await fs.writeFile(bodyOut, md, "utf8");
+  }
+
   console.log(
-    `[release-manifest] Wrote ${manifestFilename} (runtime=${runtimeAsset ? runtimeAsset.filename : "none"}, ${Object.keys(platformAssets).length} platforms) + SHA256SUMS.txt (${checksumLines.length} files).`,
+    `[release-manifest] Wrote ${manifestFilename} (runtime=${runtimeAsset ? runtimeAsset.filename : "none"}, ${Object.keys(platformAssets).length} platforms) + SHA256SUMS.txt (${checksumLines.length} files)${bodyOut ? ` + ${path.basename(bodyOut)}` : ""}.`,
   );
 }
 
