@@ -122,14 +122,27 @@ function main() {
     run("node", [path.join(ROOT_DIR, "scripts", "prepare-desktop-bundle.mjs")]);
   }
 
-  // 4. Locate Tauri CLI (`cargo tauri` or `pnpm dlx @tauri-apps/cli`)
-  const hasCargoTauri = hasCommand("cargo", ["tauri", "--version"]);
-  if (hasCargoTauri) {
-    run("cargo", ["tauri", isDev ? "dev" : "build"], TAURI_DIR);
+  // 4. Locate Tauri CLI (prefer pinned @tauri-apps/cli@2.12.6 from apps/desktop/package.json)
+  const tauriCmd = isDev ? "dev" : "build";
+  const desktopDir = path.join(ROOT_DIR, "apps", "desktop");
+  const localTauriBin = path.join(
+    desktopDir,
+    "node_modules",
+    ".bin",
+    process.platform === "win32" ? "tauri.cmd" : "tauri",
+  );
+  if (fs.existsSync(localTauriBin)) {
+    if (process.platform === "win32") {
+      run("cmd.exe", ["/d", "/s", "/c", "pnpm", "tauri", tauriCmd], desktopDir);
+    } else {
+      run("pnpm", ["tauri", tauriCmd], desktopDir);
+    }
+  } else if (hasCommand("cargo", ["tauri", "--version"])) {
+    run("cargo", ["tauri", tauriCmd], TAURI_DIR);
   } else if (process.platform === "win32") {
-    run("cmd.exe", ["/d", "/s", "/c", "pnpm", "dlx", "@tauri-apps/cli@^2", isDev ? "dev" : "build"], TAURI_DIR);
+    run("cmd.exe", ["/d", "/s", "/c", "pnpm", "dlx", "@tauri-apps/cli@2.12.6", tauriCmd], TAURI_DIR);
   } else {
-    run("pnpm", ["dlx", "@tauri-apps/cli@^2", isDev ? "dev" : "build"], TAURI_DIR);
+    run("pnpm", ["dlx", "@tauri-apps/cli@2.12.6", tauriCmd], TAURI_DIR);
   }
 
   if (!isDev) {

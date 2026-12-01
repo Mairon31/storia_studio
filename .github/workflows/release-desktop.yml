@@ -92,6 +92,7 @@ jobs:
           STORIA_BUILD_CHANNEL: stable
         with:
           projectPath: apps/desktop
+          tauriScript: pnpm tauri
           args: --target ${{ matrix.target }}
           includeDebug: false
 
