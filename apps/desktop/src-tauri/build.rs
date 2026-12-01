@@ -1,6 +1,18 @@
 use std::env;
 use std::process::Command;
 
+const APP_COMMANDS: &[&str] = &[
+    "get_boot_state",
+    "retry_boot",
+    "restart_server",
+    "open_data_dir",
+    "open_external_url",
+    "pick_folder",
+    "pick_media_files",
+    "install_update_and_restart",
+    "get_desktop_build_info",
+];
+
 fn git_stdout(args: &[&str]) -> String {
     Command::new("git")
         .args(args)
@@ -42,5 +54,9 @@ fn main() {
     println!("cargo:rerun-if-env-changed=GITHUB_REPOSITORY");
     println!("cargo:rerun-if-env-changed=STORIA_UPDATE_REPO");
 
-    tauri_build::build();
+    tauri_build::try_build(
+        tauri_build::Attributes::new()
+            .app_manifest(tauri_build::AppManifest::new().commands(APP_COMMANDS)),
+    )
+    .expect("failed to run tauri-build");
 }

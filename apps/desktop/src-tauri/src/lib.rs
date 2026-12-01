@@ -9,7 +9,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, RunEvent, State, Url};
@@ -69,6 +69,7 @@ fn spawn_boot_sequence(
     thread::spawn(move || {
         if force_restart {
             supervisor.stop();
+            thread::sleep(Duration::from_millis(180));
         }
 
         update_snapshot(&snapshot, &supervisor, |s| {
@@ -148,7 +149,16 @@ fn spawn_boot_sequence(
         });
 
         if let Some(window) = app.get_webview_window("main") {
-            if let Ok(target) = Url::parse(&server_url) {
+            let nav_url = if force_restart {
+                let ts = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map(|d| d.as_millis())
+                    .unwrap_or(0);
+                format!("{}/?restarted={}", server_url, ts)
+            } else {
+                server_url.clone()
+            };
+            if let Ok(target) = Url::parse(&nav_url) {
                 let _ = window.navigate(target);
             }
         }
@@ -504,4 +514,44 @@ pub fn run() {
             supervisor_for_exit.stop();
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use tauri::utils::acl::RemoteUrlPattern;
+    use tauri::Url;
+
+    #[test]
+    fn loopback_remote_url_patterns_match_studio_server_and_reject_external_hosts() {
+        let ip_pat: RemoteUrlPattern = "http://127.0.0.1:*".parse().unwrap();
+        let host_pat: RemoteUrlPattern = "http://localhost:*".parse().unwrap();
+
+        for allowed in [
+            "http://127.0.0.1:4310/",
+            "http://127.0.0.1:4310/?restarted=12345",
+            "http://127.0.0.1:4310/projects/demo",
+            "http://127.0.0.1:5173/",
+        ] {
+            let u = Url::parse(allowed).unwrap();
+            assert!(ip_pat.test(&u), "expected 127.0.0.1 pattern to match {}", allowed);
+        }
+
+        for allowed in [
+            "http://localhost:4310/",
+            "http://localhost:5173/projects/demo",
+        ] {
+            let u = Url::parse(allowed).unwrap();
+            assert!(host_pat.test(&u), "expected localhost pattern to match {}", allowed);
+        }
+
+        for blocked in [
+            "https://evil.example.com/",
+            "https://127.0.0.1:4310/",
+            "http://192.168.1.50:4310/",
+        ] {
+            let u = Url::parse(blocked).unwrap();
+            assert!(!ip_pat.test(&u), "expected 127.0.0.1 pattern to reject {}", blocked);
+            assert!(!host_pat.test(&u), "expected localhost pattern to reject {}", blocked);
+        }
+    }
 }

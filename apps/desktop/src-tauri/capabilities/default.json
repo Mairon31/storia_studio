@@ -1,11 +1,27 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default least-privilege capability for Storia Studio desktop launcher and editor window.",
+  "description": "Default least-privilege capability for Storia Studio desktop launcher and local loopback editor window.",
   "windows": ["main"],
+  "local": true,
+  "remote": {
+    "urls": [
+      "http://127.0.0.1:*",
+      "http://localhost:*"
+    ]
+  },
   "permissions": [
     "core:default",
     "dialog:default",
-    "opener:default"
+    "opener:default",
+    "allow-get-boot-state",
+    "allow-retry-boot",
+    "allow-restart-server",
+    "allow-open-data-dir",
+    "allow-open-external-url",
+    "allow-pick-folder",
+    "allow-pick-media-files",
+    "allow-install-update-and-restart",
+    "allow-get-desktop-build-info"
   ]
 }

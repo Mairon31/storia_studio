@@ -67,7 +67,7 @@
         "depends": ["ffmpeg"]
       },
       "appimage": {
-        "bundleMediaFramework": true
+        "bundleMediaFramework": false
       }
     }
   }
