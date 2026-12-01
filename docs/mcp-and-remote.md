@@ -1,46 +1,60 @@
-# MCP para IAs y acceso remoto
+# Referencia técnica: MCP para IAs y acceso remoto
 
-Storia Studio incluye integración nativa con el **Model Context Protocol (MCP)** para que agentes y clientes de IA (Claude, ChatGPT, Gemini, Codex, Cursor, OpenCode, etc.) puedan inspeccionar fotogramas reales, editar escenas, sincronizar subtítulos, importar recursos y lanzar exportaciones en vivo mientras ves los cambios al instante en el editor.
+Storia Studio implementa el estándar **Model Context Protocol (MCP `2025-11-25`)** sobre `stdio` y **Streamable HTTP (`/mcp`)** con autenticación **OAuth 2.1 + PKCE (`S256`)**, **Dynamic Client Registration (RFC 7591)** y **Client ID Metadata Documents (CIMD)** para compatibilidad completa con:
 
-## 1. Modo local (`stdio`)
+- **Claude Code CLI** y **Claude (Web / Desktop)**
+- **ChatGPT Web** (*Apps & Connectors*) y **OpenAI Codex CLI**
+- **Gemini Web** y **Google Antigravity**
+- **OpenCode**, **Cursor**, **Windsurf** y **VS Code**
 
-1. Compila el proyecto (`pnpm build`).
-2. Usa la plantilla `scripts/mcp-config.example.json` del repositorio en la configuración de tu cliente MCP reemplazando la ruta hacia `apps/mcp/dist/index.js`:
-
-```json
-{
-  "mcpServers": {
-    "storia-studio": {
-      "command": "node",
-      "args": ["/ruta/a/storia_studio/apps/mcp/dist/index.js"],
-      "env": {
-        "STORIA_SERVER_HOST": "127.0.0.1",
-        "STORIA_SERVER_PORT": "4310"
-      }
-    }
-  }
-}
-```
-
-## 2. Modo remoto (`Streamable HTTP` en `/mcp` y OAuth 2.1)
-
-Desde la interfaz de Storia Studio ve a **Ajustes › Remoto (Túnel)** o **Ajustes › MCP para IAs**:
-
-- **Túneles HTTPS integrados:** soporta **ngrok** y **Cloudflare Tunnel** (con instalación guiada de binarios desde la interfaz).
-- **Autenticación Zero-Trust:**
-  - **OAuth 2.1 + PKCE (`S256`)** con registro dinámico de clientes (DCR), pantalla de consentimiento local, rotación de *refresh tokens* y revocación inmediata.
-  - **Bearer Token** rotatorio para integraciones directas.
-  - **Enlace móvil de 1 clic:** emite una cookie de sesión firmada `HttpOnly; SameSite=Lax; Secure` para abrir y controlar el estudio desde tu teléfono o tablet; al rotar el enlace se revocan al instante todas las sesiones activas.
-
-## 3. Protecciones de seguridad integradas
-
-- **Bóveda cifrada (`AES-256-GCM`):** las claves de API (TTS) y tokens de túnel se cifran en disco con una clave maestra local de 256 bits almacenada fuera del proyecto (`~/.storia-studio/.vault.key`). Nunca se exponen en texto plano vía REST.
-- **Aislamiento estricto de administración local:** las rutas de credenciales, túneles, OAuth, librerías, onboarding y actualizaciones solo aceptan peticiones directas desde `127.0.0.1` sin cabeceras de proxy ni de cliente MCP (`403 Forbidden` en cualquier otro caso).
-- **Restricción de disco en MCP HTTP:** sobre `/mcp` remoto se deshabilitan todas las herramientas de lectura/escritura arbitraria del sistema de archivos del host (`import_local_asset`, `replace_project_asset(local_file)`, `capture_frame(saveToPath)`).
-- **Anti-SSRF y Anti-XSS:** las descargas externas validan HTTPS + resolución DNS (bloqueando rangos privados/loopback/metadatos cloud en cada salto de redirección) y los SVG subidos se sanitizan y sirven con `Content-Security-Policy` de sandbox.
-
-Consulta todos los detalles técnicos en la [Política de seguridad](./security.md).
+> ¿Buscas una guía práctica para montar tu primer video con una IA? Ve directo al **[Tutorial paso a paso de MCP](./mcp-tutorial.md)**.
 
 ---
 
-[← Arquitectura](./architecture.md) · [Siguiente: Releases y actualizaciones →](./releases-and-updates.md)
+## 1. Endpoints de descubrimiento y autorización
+
+El servidor local expone todos los endpoints estándar requeridos por clientes web y CLI:
+
+| Endpoint | Estándar / Uso |
+|---|---|
+| `GET /.well-known/oauth-protected-resource` y `/mcp` | RFC 9728 — Metadatos del recurso protegido (`/mcp`). |
+| `GET /.well-known/oauth-authorization-server` (+ alias `/mcp` y `openid-configuration`) | RFC 8414 — Metadatos del servidor OAuth 2.1 (`S256`, `client_id_metadata_document_supported: true`). |
+| `POST /oauth/register` | RFC 7591 — Registro dinámico de clientes (DCR). |
+| `GET` / `POST /oauth/authorize` | Pantalla local de consentimiento con CSRF y verificación de Token MCP. |
+| `POST /oauth/token` | Intercambio `authorization_code` + PKCE `S256` y rotación de `refresh_token`. |
+| `POST /oauth/revoke` | RFC 7009 — Revocación de tokens. |
+| `GET` / `POST` / `DELETE /mcp` (y `/mcp/`) | Transporte Streamable HTTP sin estado (JSON-RPC) + `401 WWW-Authenticate` con `resource_metadata`. |
+
+### Compatibilidad avanzada incluida
+- **Puertos loopback efímeros (RFC 8252 §7.3):** permite puertos dinámicos en `localhost`, `127.0.0.1` y `[::1]` usados por **Claude Code**, **Codex CLI** y **OpenCode**.
+- **CIMD (Client ID Metadata Documents):** permite que clientes como **Google Antigravity** se autentiquen pasando su URL HTTPS como `client_id` sin registro previo, validado contra SSRF mediante `safeFetchPublicUrl`.
+- **Normalización de cabeceras HTTP:** normaliza `Accept` y `Content-Type` en `req.headers` y `req.rawHeaders` para evitar respuestas `406 Not Acceptable` en proxies o clientes estrictos.
+
+---
+
+## 2. Túneles HTTPS recomendados
+
+Desde **Ajustes › Remoto (Túnel)**:
+
+| Proveedor | Recomendado para | Nota importante |
+|---|---|---|
+| **Cloudflare Tunnel (`cloudflared`)** | **Todos los clientes (Recomendado)** | Sirve HTTPS limpio sin pantallas intersticiales; funciona con OAuth 2.1 en ChatGPT Web, Claude Web, Gemini Web y CLI. Soporta modo *Quick* gratis o *Zero Trust Named Tunnel* con dominio fijo. |
+| **ngrok** | Clientes CLI o dominios pagos sin pantalla intersticial | En cuentas gratuitas `*.ngrok-free.*`, ngrok inyecta HTML de advertencia que bloquea OAuth en navegadores/conectores web. Para CLI, Storia incluye automáticamente `ngrok-skip-browser-warning: true` en los snippets. |
+
+### Acceso remoto desde móvil o tablet (1 clic)
+Al activar cualquier túnel, **Ajustes › Remoto (Túnel)** muestra una **URL segura para móvil** (`/auth/remote?code=...`) que guarda una cookie firmada `HttpOnly; SameSite=Lax; Secure` (7 días) y limpia el código de la URL. Pulsar **Revocar** cierra al instante todas las sesiones móviles activas.
+
+---
+
+## 3. Protecciones de seguridad Zero-Trust
+
+- **Bóveda cifrada (`AES-256-GCM`):** las claves de API (TTS) y tokens de túnel se cifran en disco con una clave maestra local fuera del proyecto (`~/.storia-studio/.vault.key`).
+- **Aislamiento de administración local:** credenciales, túneles, OAuth, librerías, onboarding y actualizaciones solo aceptan peticiones directas desde el equipo local (`localhost` / `127.0.0.1`) sin cabeceras de proxy ni de cliente MCP (`403 Forbidden`).
+- **Restricción de disco en MCP HTTP:** sobre `/mcp` remoto se deshabilitan las herramientas de lectura/escritura arbitraria del disco local (`import_local_asset`, `replace_project_asset(local_file)`, `capture_frame(saveToPath)`).
+- **Anti-SSRF y Anti-XSS:** validación DNS/HTTPS en cada redirección y sanitización + CSP sandbox en SVGs.
+
+Consulta todos los detalles en la **[Política de seguridad](./security.md)**.
+
+---
+
+[← Tutorial paso a paso MCP](./mcp-tutorial.md) · [Siguiente: Releases y actualizaciones →](./releases-and-updates.md)

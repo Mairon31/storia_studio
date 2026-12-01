@@ -11,7 +11,10 @@ const HTTPS_SCHEME = "https://";
 const SAMPLE_TUNNEL_HOST = ["storia-demo", "ngrok-free", "dev"].join(".");
 const SAMPLE_TUNNEL_ORIGIN = `${HTTPS_SCHEME}${SAMPLE_TUNNEL_HOST}`;
 const CHATGPT_ORIGIN = `${HTTPS_SCHEME}${["chatgpt", "com"].join(".")}`;
+const CLAUDE_ORIGIN = `${HTTPS_SCHEME}${["claude", "ai"].join(".")}`;
 const GEMINI_ORIGIN = `${HTTPS_SCHEME}${["gemini", "google", "com"].join(".")}`;
+const ANTIGRAVITY_CIMD_URL = `${HTTPS_SCHEME}${["antigravity", "google"].join(".")}/oauth/client-metadata.json`;
+const ANTIGRAVITY_REDIRECT = `${HTTPS_SCHEME}${["antigravity", "google"].join(".")}/oauth-callback`;
 
 describe("@storia/server — OAuth 2.1 + PKCE S256, CORS & Standard /mcp (ChatGPT / Gemini / Claude Web)", () => {
   let tmpDir: string;
@@ -30,6 +33,22 @@ describe("@storia/server — OAuth 2.1 + PKCE S256, CORS & Standard /mcp (ChatGP
       stickmanDirectorDir: path.join(tmpDir, "empty-director"),
       connectivityConfigPath: path.join(tmpDir, "connectivity.json"),
       oauthStorePath,
+      oauthCimdFetchImpl: async (url: string) => {
+        if (url === ANTIGRAVITY_CIMD_URL) {
+          return new Response(
+            JSON.stringify({
+              client_id: ANTIGRAVITY_CIMD_URL,
+              client_name: "Google Antigravity IDE",
+              redirect_uris: [ANTIGRAVITY_REDIRECT],
+              grant_types: ["authorization_code", "refresh_token"],
+              response_types: ["code"],
+              token_endpoint_auth_method: "none",
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response("Not Found", { status: 404 });
+      },
       logger: false,
     });
     const addr = await app.listen({ port: 0, host: LOOPBACK });
@@ -72,6 +91,18 @@ describe("@storia/server — OAuth 2.1 + PKCE S256, CORS & Standard /mcp (ChatGP
     expect(asm.json().token_endpoint).toBe(`${SAMPLE_TUNNEL_ORIGIN}/oauth/token`);
     expect(asm.json().registration_endpoint).toBe(`${SAMPLE_TUNNEL_ORIGIN}/oauth/register`);
     expect(asm.json().code_challenge_methods_supported).toEqual(["S256"]);
+    expect(asm.json().client_id_metadata_document_supported).toBe(true);
+
+    // Additional OIDC / subpath discovery aliases used by Claude Code, Codex & OpenCode
+    for (const alias of [
+      "/.well-known/openid-configuration/mcp",
+      "/mcp/.well-known/oauth-authorization-server",
+      "/mcp/.well-known/openid-configuration",
+      "/.well-known/oauth-protected-resource/mcp/",
+    ]) {
+      const r = await app.inject({ method: "GET", url: alias, headers: forwardedHeaders });
+      expect(r.statusCode).toBe(200);
+    }
 
     // CORS preflight on /mcp
     const preflight = await app.inject({
@@ -105,6 +136,18 @@ describe("@storia/server — OAuth 2.1 + PKCE S256, CORS & Standard /mcp (ChatGP
       `resource_metadata="${SAMPLE_TUNNEL_ORIGIN}/.well-known/oauth-protected-resource/mcp"`,
     );
 
+    // Unauthenticated GET /mcp (even without Accept: text/event-stream) -> 401 with resource_metadata
+    const unauthProbe = await app.inject({
+      method: "GET",
+      url: "/mcp",
+      headers: {
+        "x-forwarded-proto": "https",
+        "x-forwarded-host": SAMPLE_TUNNEL_HOST,
+      },
+    });
+    expect(unauthProbe.statusCode).toBe(401);
+    expect(String(unauthProbe.headers["www-authenticate"])).toContain("oauth-protected-resource/mcp");
+
     // Unauthenticated GET /mcp requesting SSE -> 401 with resource_metadata
     const unauthSse = await app.inject({
       method: "GET",
@@ -117,7 +160,7 @@ describe("@storia/server — OAuth 2.1 + PKCE S256, CORS & Standard /mcp (ChatGP
     // Authenticated GET /mcp requesting SSE -> 405 Method Not Allowed (stateless spec)
     const authSse = await app.inject({
       method: "GET",
-      url: "/mcp",
+      url: "/mcp/",
       headers: {
         accept: "text/event-stream",
         authorization: `Bearer ${ownerMcpToken}`,
@@ -293,5 +336,106 @@ describe("@storia/server — OAuth 2.1 + PKCE S256, CORS & Standard /mcp (ChatGP
       body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }),
     });
     expect(afterRevoke.status).toBe(401);
+  });
+
+  it("supports RFC 8252 ephemeral loopback ports (Claude Code/Codex/OpenCode), CIMD (Antigravity), trailing /mcp/, Accept:*/*, and CORS credentials", async () => {
+    // 1. RFC 8252 §7.3 loopback ephemeral port match (Claude Code / Codex / OpenCode)
+    const regLoopback = await app.inject({
+      method: "POST",
+      url: "/oauth/register",
+      payload: {
+        client_name: "Claude Code CLI",
+        redirect_uris: ["http://127.0.0.1/callback"],
+        token_endpoint_auth_method: "none",
+      },
+    });
+    expect(regLoopback.statusCode).toBe(201);
+    const cliClientId = regLoopback.json().client_id as string;
+
+    const cliVerifier = crypto.randomBytes(32).toString("base64url");
+    const cliChallenge = crypto.createHash("sha256").update(cliVerifier).digest("base64url");
+
+    // Different ephemeral port (:54321) with same path MUST succeed
+    const okLoopbackAuth = await app.inject({
+      method: "GET",
+      url: `/oauth/authorize?response_type=code&client_id=${encodeURIComponent(cliClientId)}&redirect_uri=${encodeURIComponent("http://127.0.0.1:54321/callback")}&code_challenge=${encodeURIComponent(cliChallenge)}&code_challenge_method=S256&resource=${encodeURIComponent(`${SAMPLE_TUNNEL_ORIGIN}/mcp/`)}`,
+    });
+    expect(okLoopbackAuth.statusCode).toBe(200);
+
+    // Different path on loopback MUST still be rejected
+    const badPathAuth = await app.inject({
+      method: "GET",
+      url: `/oauth/authorize?response_type=code&client_id=${encodeURIComponent(cliClientId)}&redirect_uri=${encodeURIComponent("http://127.0.0.1:54321/evil")}&code_challenge=${encodeURIComponent(cliChallenge)}&code_challenge_method=S256`,
+    });
+    expect(badPathAuth.statusCode).toBe(400);
+
+    // 2. CIMD (MCP 2025-11-25) full OAuth flow without prior /oauth/register (Google Antigravity)
+    const cimdVerifier = crypto.randomBytes(32).toString("base64url");
+    const cimdChallenge = crypto.createHash("sha256").update(cimdVerifier).digest("base64url");
+    const cimdAuth = await app.inject({
+      method: "GET",
+      url: `/oauth/authorize?response_type=code&client_id=${encodeURIComponent(ANTIGRAVITY_CIMD_URL)}&redirect_uri=${encodeURIComponent(ANTIGRAVITY_REDIRECT)}&code_challenge=${encodeURIComponent(cimdChallenge)}&code_challenge_method=S256&state=anti_1&resource=${encodeURIComponent(`${SAMPLE_TUNNEL_ORIGIN}/mcp/`)}`,
+    });
+    expect(cimdAuth.statusCode).toBe(200);
+    const grantId = cimdAuth.body.match(/name="grant_id" value="([^"]+)"/)![1]!;
+    const csrf = cimdAuth.body.match(/name="csrf" value="([^"]+)"/)![1]!;
+
+    const cimdApprove = await app.inject({
+      method: "POST",
+      url: "/oauth/authorize",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      payload: new URLSearchParams({
+        grant_id: grantId,
+        csrf,
+        action: "approve",
+        access_token_pass: ownerMcpToken,
+      }).toString(),
+    });
+    expect(cimdApprove.statusCode).toBe(302);
+    const cimdCode = new URL(String(cimdApprove.headers.location)).searchParams.get("code")!;
+
+    const cimdTok = await app.inject({
+      method: "POST",
+      url: "/oauth/token",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      payload: new URLSearchParams({
+        grant_type: "authorization_code",
+        code: cimdCode,
+        client_id: ANTIGRAVITY_CIMD_URL,
+        redirect_uri: ANTIGRAVITY_REDIRECT,
+        code_verifier: cimdVerifier,
+        resource: `${SAMPLE_TUNNEL_ORIGIN}/mcp`,
+      }).toString(),
+    });
+    expect(cimdTok.statusCode).toBe(200);
+    const cimdAccess = cimdTok.json().access_token as string;
+    expect(cimdAccess).toMatch(/^storia_oat_/);
+
+    // 3. Real HTTP POST to /mcp/ (trailing slash) with Accept: */* and Origin: https://claude.ai
+    //    must NOT return 406 (rawHeaders fix) and MUST include Access-Control-Allow-Credentials: true
+    const mcpTrailing = await fetch(`${baseUrl}/mcp/`, {
+      method: "POST",
+      headers: {
+        Origin: CLAUDE_ORIGIN,
+        "Content-Type": "application/json",
+        Accept: "*/*",
+        Authorization: `Bearer ${cimdAccess}`,
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 7,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-11-25",
+          capabilities: {},
+          clientInfo: { name: "claude-code", version: "2.0.0" },
+        },
+      }),
+    });
+    expect(mcpTrailing.status).toBe(200);
+    expect(mcpTrailing.headers.get("access-control-allow-origin")).toBe(CLAUDE_ORIGIN);
+    expect(mcpTrailing.headers.get("access-control-allow-credentials")).toBe("true");
+    const initPayload = (await mcpTrailing.json()) as { result?: { serverInfo?: { name?: string } } };
+    expect(initPayload.result?.serverInfo?.name).toBe("storia-studio-mcp");
   });
 });

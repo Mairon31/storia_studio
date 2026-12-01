@@ -16,7 +16,7 @@
 </p>
 
 <p>
-  <img src="docs/assets/badge-version.svg" alt="v0.2.1" />
+  <img src="docs/assets/badge-version.svg" alt="v0.2.2" />
   <img src="docs/assets/badge-platforms.svg" alt="Windows · macOS · Linux" />
   <img src="docs/assets/badge-engine.svg" alt="WebGL2 · Rust Tauri v2" />
   <a href="https://discord.gg/ahJM3hyFWr">
@@ -73,13 +73,16 @@ pnpm dev
 
 ## Documentación
 
-Toda la documentación técnica y guías detalladas viven en [`docs/`](docs/README.md):
+Toda la documentación técnica, tutoriales y guías detalladas viven en [`docs/`](docs/README.md):
 
-- **[Primeros pasos e instalación](docs/getting-started.md)** — Requisitos, Onboarding inicial, comandos de desarrollo y variables de entorno.
+- **[Primeros pasos e instalación](docs/getting-started.md)** — Requisitos por SO, Onboarding inicial, primer video en 3 minutos y solución de problemas.
+- **[Guía rápida del editor](docs/editor-guide.md)** — Paneles, importación de audios/SFX/música propios, atajos y exportación MP4.
+- **[Tutorial paso a paso con IA (MCP)](docs/mcp-tutorial.md)** — Conectar sin túnel o con túnel a Gemini, ChatGPT, Claude Code, Codex, OpenCode o Antigravity + prompt maestro y demo real.
 - **[Arquitectura y motor creativo](docs/architecture.md)** — Paquetes del monorepo, 23 estilos, rigs, subtítulos y exportación FFmpeg.
-- **[MCP para IAs y acceso remoto](docs/mcp-and-remote.md)** — Configuración `stdio` y HTTP `/mcp`, OAuth 2.1, túneles y modelo Zero-Trust.
-- **[Releases, canales y actualizaciones](docs/releases-and-updates.md)** — Auto-actualizador Estable/Nightly y compilación Desktop en Rust.
+- **[Referencia técnica MCP y túneles](docs/mcp-and-remote.md)** — OAuth 2.1 + PKCE, CIMD, Cloudflare Tunnel vs ngrok y Zero-Trust.
+- **[Releases, canales y actualizaciones](docs/releases-and-updates.md)** — Auto-actualizador interno Estable/Nightly y compilación Desktop en Rust.
 - **[Política de seguridad](SECURITY.md)** — Arquitectura de seguridad y reporte responsable.
+- **[Contribuir (CONTRIBUTING.md)](CONTRIBUTING.md)** — Cómo hacer fork para enviar arreglos de bugs y mejoras.
 
 ## Comunidad
 

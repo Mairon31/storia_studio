@@ -90,6 +90,15 @@ describe("@storia/server — Connectivity (Local/LAN, ngrok/Cloudflare persisten
     expect(claude.configFormat).toBe("json");
     expect(claude.structuredPrompt).toContain("direct_and_assemble_video");
     expect(claude.structuredPrompt).toContain("claude mcp add");
+    expect(claude.structuredPrompt).toContain("ngrok-skip-browser-warning");
+
+    const chatgptRes = await app.inject({
+      method: "GET",
+      url: "/api/connectivity/ai-prompt?harness=chatgpt&mode=tunnel",
+    });
+    expect(chatgptRes.statusCode).toBe(200);
+    expect(chatgptRes.json().configSnippet).toContain("OAuth 2.1");
+    expect(chatgptRes.json().structuredPrompt).toContain("Cloudflare Tunnel");
 
     const codexRes = await app.inject({
       method: "GET",
@@ -100,6 +109,7 @@ describe("@storia/server — Connectivity (Local/LAN, ngrok/Cloudflare persisten
     expect(codex.configFormat).toBe("toml");
     expect(codex.configSnippet).toContain("[mcp_servers.storia_studio]");
     expect(codex.configSnippet).toContain(`url = "${expectedMcpUrl}"`);
+    expect(codex.configSnippet).toContain('ngrok-skip-browser-warning = "true"');
 
     const opencodeRes = await app.inject({
       method: "GET",

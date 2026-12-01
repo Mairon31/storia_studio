@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useState } from "react";
 import {
   AudioLines,
   Captions,
@@ -27,6 +27,14 @@ import type { AssetKind, Layer } from "@storia/schema";
 import { SHADER_PRESET_PLUGINS } from "@storia/renderer";
 import { studioApi } from "../lib/api";
 import { audioEngine } from "../lib/audioEngine";
+import {
+  ALL_ASSET_EXTENSIONS,
+  isAudioFilename,
+  isFontFilename,
+  PickedLocalFile,
+  pickLocalFiles,
+  readDroppedFiles,
+} from "../lib/mediaPicker";
 import { LeftTab, useStudioStore } from "../store/useStudioStore";
 import { AnimationStylesPanel } from "./AnimationStylesPanel";
 import { AudioLibraryPanel } from "./AudioLibraryPanel";
@@ -69,10 +77,12 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
   const setProjectFromRemote = useStudioStore((s) => s.setProjectFromRemote);
   const restoreSnapshot = useStudioStore((s) => s.restoreSnapshot);
   const openSvgEditor = useStudioStore((s) => s.openSvgEditor);
+  const setBusyNotice = useStudioStore((s) => s.setBusyNotice);
 
-  const fileRef = useRef<HTMLInputElement | null>(null);
   const [uploadAsPixelArt, setUploadAsPixelArt] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [assetDragOver, setAssetDragOver] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   const activeScene = project.scenes.find((s) => s.id === selectedSceneId) ?? project.scenes[0]!;
 
@@ -126,67 +136,114 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
     selectLayer(layer.id);
   };
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const uploadPickedAssets = async (picked: PickedLocalFile[]) => {
+    if (picked.length === 0) return;
     setUploading(true);
+    setUploadError(null);
     try {
-      const base64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result ?? ""));
-        reader.onerror = () => reject(reader.error);
-        reader.readAsDataURL(file);
-      });
+      let latestCount = 0;
+      for (const file of picked) {
+        const ext = file.filename.split(".").pop()?.toLowerCase() ?? "";
+        let kind: AssetKind = "image";
+        if (ext === "svg") kind = "svg";
+        else if (isAudioFilename(file.filename)) kind = "audio";
+        else if (isFontFilename(file.filename)) kind = "font";
+        else if (uploadAsPixelArt) kind = "pixel_art";
 
-      const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
-      let kind: AssetKind = "image";
-      if (ext === "svg") kind = "svg";
-      else if (["mp3", "wav", "ogg", "m4a", "flac"].includes(ext)) kind = "audio";
-      else if (["ttf", "otf", "woff", "woff2"].includes(ext)) kind = "font";
-      else if (uploadAsPixelArt) kind = "pixel_art";
+        const res = await studioApi.uploadAsset(project.id, {
+          name: file.filename.replace(/\.[^.]+$/, ""),
+          filename: file.filename,
+          kind,
+          scaleMode: kind === "pixel_art" ? "nearest" : "linear",
+          mimeType: file.mimeType,
+          base64: file.base64,
+        });
+        setProjectFromRemote(res.project, res.receipt);
 
-      const res = await studioApi.uploadAsset(project.id, {
-        name: file.name.replace(/\.[^.]+$/, ""),
-        filename: file.name,
-        kind,
-        scaleMode: kind === "pixel_art" ? "nearest" : "linear",
-        mimeType: file.type || undefined,
-        base64,
-      });
-      setProjectFromRemote(res.project, res.receipt);
-
-      if (kind === "audio") {
-        void audioEngine.loadAssetAudio(res.asset);
+        if (kind === "audio") {
+          void audioEngine.loadAssetAudio(res.asset);
+        }
+        latestCount++;
       }
+      if (latestCount > 0) {
+        setBusyNotice(
+          latestCount === 1
+            ? `Archivo "${picked[0]!.filename}" importado al proyecto.`
+            : `${latestCount} archivos importados al proyecto.`,
+        );
+        window.setTimeout(() => setBusyNotice(null), 2600);
+      }
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : String(err));
     } finally {
       setUploading(false);
-      if (fileRef.current) fileRef.current.value = "";
     }
   };
 
-  const addAudioAssetToTimeline = (assetId: string, name: string) => {
-    const track = project.audioTracks[0];
-    if (!track) return;
-    dispatchOps([
-      {
-        op: "audioClip.upsert",
-        trackId: track.id,
-        clip: {
-          id: `clip_${Date.now().toString(36)}`,
-          name,
-          assetId,
-          start: Number(currentTime.toFixed(2)),
-          duration: 6,
-          trimStart: 0,
-          gainDb: 0,
-          pan: 0,
-          fadeIn: 0.2,
-          fadeOut: 0.4,
-          fadeCurve: "smooth",
-          loop: false,
+  const handlePickAssets = async () => {
+    setUploadError(null);
+    try {
+      const files = await pickLocalFiles({
+        title: "Importar SVG, imagen, audio o fuente",
+        filterName: "Assets de Storia Studio",
+        extensions: ALL_ASSET_EXTENSIONS,
+        acceptAttr:
+          "image/*,audio/*,.svg,.png,.jpg,.jpeg,.webp,.gif,.mp3,.wav,.m4a,.aac,.aiff,.aif,.caf,.ogg,.opus,.flac,.webm,.ttf,.otf,.woff,.woff2",
+        multiple: true,
+      });
+      await uploadPickedAssets(files);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const addAudioAssetToTimeline = async (asset: (typeof project.assets)[number]) => {
+    let dur = asset.durationSec;
+    if (!dur || dur <= 0) {
+      const decoded = await audioEngine.loadAssetAudio(asset);
+      dur = decoded?.buffer.duration;
+    }
+    const safeDuration = Number(Math.max(0.15, dur ?? 4).toFixed(3));
+    const existingTrack =
+      project.audioTracks.find((t) => t.role === "sfx") ??
+      project.audioTracks.find((t) => t.role === "music") ??
+      project.audioTracks[0];
+    const targetTrackId = existingTrack?.id ?? "track_sfx";
+    const ops: Parameters<typeof dispatchOps>[0] = [];
+    if (!existingTrack) {
+      ops.push({
+        op: "audioTrack.upsert",
+        track: {
+          id: targetTrackId,
+          name: "Efectos SFX",
+          role: "sfx",
+          volume: 0.9,
+          muted: false,
+          solo: false,
+          duckAmountDb: -6,
+          clips: [],
         },
+      });
+    }
+    ops.push({
+      op: "audioClip.upsert",
+      trackId: targetTrackId,
+      clip: {
+        id: `clip_${Date.now().toString(36)}`,
+        name: asset.name,
+        assetId: asset.id,
+        start: Number(currentTime.toFixed(2)),
+        duration: safeDuration,
+        trimStart: 0,
+        gainDb: 0,
+        pan: 0,
+        fadeIn: 0.02,
+        fadeOut: 0.05,
+        fadeCurve: "smooth",
+        loop: false,
       },
-    ]);
+    });
+    dispatchOps(ops);
   };
 
   const addCharacterToCast = () => {
@@ -329,22 +386,40 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
 
         {activeTab === "assets" && (
           <div className="flex flex-col gap-3">
-            {/* Upload local file */}
-            <div className="rounded-lg p-2.5 flex flex-col gap-2" style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}>
-              <input
-                ref={fileRef}
-                type="file"
-                accept=".png,.jpg,.jpeg,.webp,.svg,.gif,.mp3,.wav,.ogg,.ttf,.otf,.woff2"
-                className="hidden"
-                onChange={handleFileUpload}
-              />
+            {/* Upload local file (native OS picker + drag & drop) */}
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setAssetDragOver(true);
+              }}
+              onDragLeave={() => setAssetDragOver(false)}
+              onDrop={async (e) => {
+                e.preventDefault();
+                setAssetDragOver(false);
+                if (!e.dataTransfer?.files?.length) return;
+                const dropped = await readDroppedFiles(e.dataTransfer.files);
+                await uploadPickedAssets(dropped);
+              }}
+              className="rounded-lg p-2.5 flex flex-col gap-2 transition-colors"
+              style={{
+                background: assetDragOver ? "var(--glass-active)" : "var(--glass-hover)",
+                border: `1px ${assetDragOver ? "solid var(--accent-primary)" : "solid var(--border-subtle)"}`,
+              }}
+            >
               <button
+                type="button"
                 className="studio-btn studio-btn-accent w-full py-2"
-                onClick={() => fileRef.current?.click()}
+                onClick={() => void handlePickAssets()}
                 disabled={uploading}
               >
                 <Upload size={14} />
-                <span>{uploading ? "Subiendo..." : "Importar SVG / PNG / Audio / Fuente"}</span>
+                <span>
+                  {uploading
+                    ? "Subiendo..."
+                    : assetDragOver
+                      ? "Suelta los archivos aquí"
+                      : "Importar SVG / PNG / Audio / Fuente"}
+                </span>
               </button>
               <label className="flex items-center gap-1.5 text-[11px] cursor-pointer" style={{ color: "var(--text-secondary)" }}>
                 <input
@@ -354,6 +429,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
                 />
                 <span>Tratar imagen como Pixel-Art (nítido, sin suavizado)</span>
               </label>
+              {uploadError && (
+                <div
+                  className="rounded px-2 py-1 text-[10px]"
+                  style={{ background: "rgba(255, 100, 112, 0.14)", color: "#fecaca" }}
+                >
+                  {uploadError}
+                </div>
+              )}
             </div>
 
             {/* Quick Add Creative Layers */}
@@ -497,7 +580,10 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
                     <div className="min-w-0">
                       <div className="text-xs font-medium truncate">{asset.name}</div>
                       <div className="text-[10px] font-mono-code" style={{ color: "var(--text-muted)" }}>
-                        {asset.kind} · {asset.scaleMode}
+                        {asset.kind}
+                        {asset.kind === "audio" && asset.durationSec
+                          ? ` · ${asset.durationSec.toFixed(1)}s`
+                          : ` · ${asset.scaleMode}`}
                       </div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
@@ -516,7 +602,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
                       {asset.kind === "audio" ? (
                         <button
                           className="studio-btn studio-btn-accent px-2 py-1 text-[11px]"
-                          onClick={() => addAudioAssetToTimeline(asset.id, asset.name)}
+                          title="Insertar este audio en el Timeline en el cursor actual"
+                          onClick={() => void addAudioAssetToTimeline(asset)}
                         >
                           <Music size={12} /> +
                         </button>

@@ -5,7 +5,11 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { StickmanDirectorBridge } from "./stickmanDirector.js";
-import { resolveDefaultLibrariesConfigPath, resolveDefaultLibraryCacheDir } from "./dataPaths.js";
+import {
+  resolveDefaultLibrariesConfigPath,
+  resolveDefaultLibraryCacheDir,
+  resolveDefaultUserAudioDir,
+} from "./dataPaths.js";
 import { assertSafePublicRemoteUrl, safeFetchPublicUrl } from "./secretVault.js";
 import { BUILTIN_SVG_BACKGROUNDS, findBuiltinSvgBackground } from "./svgBackgroundCatalog.js";
 
@@ -456,6 +460,7 @@ interface IndexedLocalFile {
 export interface LibraryPathsConfig {
   videosDir: string;
   workspaceAssetsDir: string;
+  userAudioDir?: string;
   directorBridge?: StickmanDirectorBridge;
   librariesConfigPath?: string;
 }
@@ -522,6 +527,53 @@ async function walkFiles(
   }
 }
 
+/**
+ * Audio extensions that Safari / macOS WKWebView cannot decode reliably via Web Audio `decodeAudioData`
+ * or `<audio>`. When FFmpeg is present, we transcode them cleanly to 48 kHz stereo PCM WAV on import.
+ */
+export const WEBKIT_UNSAFE_AUDIO_EXTS = new Set([
+  ".ogg",
+  ".oga",
+  ".opus",
+  ".aiff",
+  ".aif",
+  ".caf",
+  ".wma",
+  ".webm",
+  ".weba",
+]);
+
+/**
+ * Transcodes any audio file to universal 48 kHz stereo WAV for 100% playback parity across
+ * macOS WKWebView, iOS Safari, Windows WebView2, and Linux WebKitGTK.
+ */
+export async function transcodeAudioFileToWav(inputPath: string, outWavPath: string): Promise<boolean> {
+  try {
+    await execFileAsync(
+      "ffmpeg",
+      [
+        "-y",
+        "-v",
+        "error",
+        "-i",
+        inputPath,
+        "-vn",
+        "-ar",
+        "48000",
+        "-ac",
+        "2",
+        "-c:a",
+        "pcm_s16le",
+        outWavPath,
+      ],
+      { timeout: 30_000 },
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function probeAudioDurationSec(filePath: string): Promise<number | undefined> {
   try {
     const { stdout } = await execFileAsync(
@@ -555,6 +607,7 @@ function classifyAudioCategory(filePath: string, name: string): AudioCategory {
 export class LibraryManager {
   private readonly videosDir: string;
   private workspaceAssetsDir: string;
+  readonly userAudioDir: string;
   private readonly directorBridge?: StickmanDirectorBridge;
   private readonly librariesConfigPath: string;
   private readonly exposeLocalVideos: boolean;
@@ -574,10 +627,15 @@ export class LibraryManager {
   constructor(config: LibraryPathsConfig) {
     this.videosDir = (config.videosDir ?? "").trim();
     this.workspaceAssetsDir = (config.workspaceAssetsDir ?? "").trim();
+    this.userAudioDir = path.resolve(config.userAudioDir ?? resolveDefaultUserAudioDir());
     this.directorBridge = config.directorBridge;
     this.librariesConfigPath = path.resolve(config.librariesConfigPath ?? DEFAULT_LIBRARIES_CONFIG_PATH);
     this.exposeLocalVideos = this.videosDir.length > 0;
     this.exposeLocalWorkspace = this.workspaceAssetsDir.length > 0;
+  }
+
+  invalidateAudioIndex(): void {
+    this.audioIndexedAt = 0;
   }
 
   setCustomAssetsDir(dirPath: string): void {
@@ -757,7 +815,51 @@ export class LibraryManager {
 
     const items: IndexedLocalFile[] = [];
     const byId = new Map<string, IndexedLocalFile>();
-    const audioExts = new Set([".wav", ".mp3", ".ogg", ".flac", ".m4a"]);
+    const audioExts = new Set([
+      ".wav",
+      ".mp3",
+      ".ogg",
+      ".flac",
+      ".m4a",
+      ".aac",
+      ".aiff",
+      ".aif",
+      ".opus",
+      ".webm",
+      ".weba",
+      ".caf",
+    ]);
+
+    // 0. User's personal imported audio library (<modelsDir>/user-audio/{sfx,music,ambience,voice})
+    const userAudioFiles: string[] = [];
+    await walkFiles(this.userAudioDir, audioExts, userAudioFiles, 4);
+    for (const absPath of userAudioFiles) {
+      const rel = path.relative(this.userAudioDir, absPath).replace(/\\/g, "/");
+      const stem = path.parse(absPath).name;
+      const folder = path.dirname(rel) === "." ? "sfx" : path.dirname(rel).split("/")[0] || "sfx";
+      const id = stableId("aud_usr", absPath);
+      const category: AudioCategory =
+        folder === "music"
+          ? "music"
+          : folder === "ambience"
+            ? "ambience"
+            : folder === "sfx" || folder === "psx"
+              ? "sfx"
+              : classifyAudioCategory(rel, stem);
+      const item: AudioLibraryItem = {
+        id,
+        name: humanizeStem(stem) || stem,
+        source: "local_workspace",
+        provider: "Mis Audios",
+        category,
+        license: "Local / Propio",
+        previewUrl: `/api/libraries/audio/preview?id=${encodeURIComponent(id)}`,
+        tags: Array.from(new Set([...tokenize(stem), ...tokenize(folder), category, "usuario", "local"])),
+      };
+      const entry: IndexedLocalFile = { id, absPath, item };
+      items.push(entry);
+      byId.set(id, entry);
+    }
 
     // 1. Workspace SFX library (assets/sfx)
     const wsSfxRoot = path.join(this.workspaceAssetsDir, "sfx");
@@ -1544,6 +1646,8 @@ export class LibraryManager {
     const q = (params.q ?? "").trim();
 
     const enabledLocalEntries = this.audioIndex.filter((entry) => {
+      // User's own imported audios (<modelsDir>/user-audio) are always enabled
+      if (entry.id.startsWith("aud_usr_")) return true;
       const a = entry.item as AudioLibraryItem;
       if (a.source === "local_videos" && !enabled.local_videos) return false;
       if (a.source === "local_workspace" && !enabled.local_workspace) return false;
@@ -1571,8 +1675,10 @@ export class LibraryManager {
         if (category !== "all" && category !== "psx" && a.category !== category) continue;
 
         const haystack = `${a.name} ${a.id} ${a.author ?? ""} ${a.tags.join(" ")} ${a.provider} ${a.video ?? ""}`;
-        const score = matchesQuery(haystack, qTokens);
-        if (score <= 0) continue;
+        const baseScore = matchesQuery(haystack, qTokens);
+        if (baseScore <= 0) continue;
+        // Surface user's own imported audio ("Mis Audios") ahead of bundled/workspace catalogs
+        const score = entry.id.startsWith("aud_usr_") ? baseScore + 100 : baseScore;
         scored.push({ item: a, score });
       }
       scored.sort((a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name));
@@ -1580,7 +1686,7 @@ export class LibraryManager {
     };
 
     if (source === "local") {
-      if (!enabled.local_videos && !enabled.local_workspace) {
+      if (!enabled.local_videos && !enabled.local_workspace && localCount === 0) {
         return emptyDisabled("Librerías Locales");
       }
       const allLocal = searchLocal();

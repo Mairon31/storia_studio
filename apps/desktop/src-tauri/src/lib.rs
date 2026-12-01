@@ -5,6 +5,7 @@ use runtime::{
     open_in_system, probe_ffmpeg, probe_node, read_bind_config, resolve_storia_paths, BootSnapshot,
     ServerSupervisor, ToolProbe, DEFAULT_PORT, LOOPBACK_ADDR,
 };
+use std::fs;
 use std::path::PathBuf;
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
@@ -227,6 +228,121 @@ async fn pick_folder(app: AppHandle, title: Option<String>) -> Result<Option<Str
         .map_err(|e| format!("No se pudo abrir el selector de carpetas: {}", e))
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PickedMediaFile {
+    filename: String,
+    base64: String,
+    size_bytes: usize,
+}
+
+fn encode_base64(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((triple >> 18) & 0x3f) as usize] as char);
+        out.push(TABLE[((triple >> 12) & 0x3f) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[((triple >> 6) & 0x3f) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[(triple & 0x3f) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
+}
+
+/// Native OS file picker (NSOpenPanel on macOS, Win32 IFileOpenDialog on Windows, GTK/Portal on Linux).
+/// Bypasses macOS WKWebView `<input type="file">` extension grey-out issues for `.m4a`, `.aiff`, `.aac`, `.caf`, `.ogg`, etc.
+#[tauri::command]
+async fn pick_media_files(
+    app: AppHandle,
+    title: Option<String>,
+    filter_name: Option<String>,
+    extensions: Option<Vec<String>>,
+    multiple: Option<bool>,
+) -> Result<Vec<PickedMediaFile>, String> {
+    const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
+    let (tx, rx) = mpsc::channel::<Vec<PathBuf>>();
+
+    let mut builder = app.dialog().file();
+    if let Some(t) = title.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        builder = builder.set_title(t);
+    }
+    if let Some(ref exts) = extensions {
+        let cleaned: Vec<String> = exts
+            .iter()
+            .map(|e| e.trim().trim_start_matches('.').to_lowercase())
+            .filter(|e| !e.is_empty())
+            .collect();
+        if !cleaned.is_empty() {
+            let ext_refs: Vec<&str> = cleaned.iter().map(String::as_str).collect();
+            let label = filter_name
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("Archivos multimedia");
+            builder = builder.add_filter(label, &ext_refs);
+        }
+    }
+
+    if multiple.unwrap_or(false) {
+        builder.pick_files(move |paths| {
+            let resolved: Vec<PathBuf> = paths
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|fp| fp.into_path().ok().map(normalize_host_path))
+                .collect();
+            let _ = tx.send(resolved);
+        });
+    } else {
+        builder.pick_file(move |path| {
+            let resolved: Vec<PathBuf> = path
+                .and_then(|fp| fp.into_path().ok().map(normalize_host_path))
+                .into_iter()
+                .collect();
+            let _ = tx.send(resolved);
+        });
+    }
+
+    let picked_paths = tauri::async_runtime::spawn_blocking(move || rx.recv().unwrap_or_default())
+        .await
+        .map_err(|e| format!("No se pudo abrir el selector de archivos: {}", e))?;
+
+    let mut results = Vec::with_capacity(picked_paths.len());
+    for path in picked_paths {
+        let meta = fs::metadata(&path)
+            .map_err(|e| format!("No se pudo leer '{}': {}", path.display(), e))?;
+        if meta.len() > MAX_FILE_BYTES {
+            return Err(format!(
+                "El archivo '{}' supera el límite de 64 MB.",
+                path.file_name().and_then(|n| n.to_str()).unwrap_or("archivo")
+            ));
+        }
+        let bytes = fs::read(&path)
+            .map_err(|e| format!("No se pudo leer '{}': {}", path.display(), e))?;
+        let filename = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("media.bin")
+            .to_string();
+        results.push(PickedMediaFile {
+            filename,
+            size_bytes: bytes.len(),
+            base64: encode_base64(&bytes),
+        });
+    }
+    Ok(results)
+}
+
 #[tauri::command]
 fn install_update_and_restart(
     app: AppHandle,
@@ -286,6 +402,7 @@ pub fn run() {
             open_data_dir,
             open_external_url,
             pick_folder,
+            pick_media_files,
             install_update_and_restart,
             get_desktop_build_info
         ])

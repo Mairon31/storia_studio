@@ -268,7 +268,14 @@ export interface TtsPublicConfig {
 export type AccessMode = "local" | "lan";
 export type TunnelProvider = "none" | "ngrok" | "cloudflare";
 export type CloudflareTunnelMode = "quick" | "named_token";
-export type AiHarnessId = "universal" | "claude" | "codex" | "antigravity" | "opencode" | "cursor";
+export type AiHarnessId =
+  | "universal"
+  | "claude"
+  | "chatgpt"
+  | "codex"
+  | "antigravity"
+  | "opencode"
+  | "cursor";
 export type AiTransportMode = "tunnel" | "lan" | "stdio";
 
 export interface ConnectivityPublicConfig {
@@ -500,15 +507,28 @@ export const studioApi = {
       height?: number;
       durationSec?: number;
       base64: string;
+      insertToTimeline?: boolean;
+      audioCategory?: "voice" | "music" | "sfx" | "ambience";
+      startSec?: number;
+      saveToUserLibrary?: boolean;
     },
-  ): Promise<{ asset: Asset; project: Project; receipt: EditReceipt }> {
-    return fetchJson<{ asset: Asset; project: Project; receipt: EditReceipt }>(
-      `/api/projects/${encodeURIComponent(projectId)}/assets`,
-      {
-        method: "POST",
-        body: JSON.stringify(payload),
-      },
-    );
+  ): Promise<{
+    asset: Asset;
+    insertedClipId?: string;
+    targetTrackId?: string;
+    project: Project;
+    receipt: EditReceipt;
+  }> {
+    return fetchJson<{
+      asset: Asset;
+      insertedClipId?: string;
+      targetTrackId?: string;
+      project: Project;
+      receipt: EditReceipt;
+    }>(`/api/projects/${encodeURIComponent(projectId)}/assets`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
   },
 
   async getCapabilities(): Promise<SystemCapabilities> {

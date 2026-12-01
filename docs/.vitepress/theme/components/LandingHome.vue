@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { withBase } from "vitepress";
+import ShortsDemoCard from "./ShortsDemoCard.vue";
 
 const DISCORD_URL = "https://discord.gg/ahJM3hyFWr";
 const REPO_URL = ["https://", "github.com/", "Mairon31/storia_studio"].join("");
@@ -46,7 +47,7 @@ const specs = [
     label: "Dirección por IA",
     value: "68+ Tools MCP",
     detail:
-      "Control bidireccional en vivo por stdio o HTTP /mcp con OAuth 2.1 + PKCE, auditoría visual y captura de fotogramas 1:1.",
+      "Compatible con Claude Code, Claude, ChatGPT, Codex, OpenCode, Antigravity y Gemini vía stdio o HTTP /mcp con OAuth 2.1 + PKCE y CIMD.",
   },
   {
     index: "05",
@@ -60,7 +61,7 @@ const specs = [
     label: "Distribución nativa",
     value: "Estable & Nightly",
     detail:
-      "Aplicación nativa en Rust (Tauri v2) para Windows, macOS y Linux con actualizador integrado verificado por SHA-256 y reinicio automático.",
+      "Aplicación nativa en Rust (Tauri v2) para Windows, macOS y Linux con actualización interna verificada por SHA-256 y reinicio automático.",
   },
 ];
 
@@ -68,29 +69,41 @@ const guides = [
   {
     step: "01",
     title: "Primeros pasos e instalación",
-    desc: "Instaladores nativos, asistente inicial de 6 pasos, requisitos previos y ejecución desde código fuente.",
+    desc: "Requisitos por sistema operativo, instaladores Desktop, asistente inicial de 6 pasos y solución de problemas.",
     href: "/getting-started",
   },
   {
     step: "02",
+    title: "Guía rápida del editor",
+    desc: "Paneles del espacio de trabajo, importación de tus propios audios/SFX/música, atajos y exportación 1:1.",
+    href: "/editor-guide",
+  },
+  {
+    step: "03",
+    title: "Tutorial paso a paso con IA (MCP)",
+    desc: "Conecta Gemini, ChatGPT, Claude Code, Codex, OpenCode o Antigravity (con o sin túnel) + prompt maestro y demo.",
+    href: "/mcp-tutorial",
+  },
+  {
+    step: "04",
     title: "Arquitectura y motor creativo",
     desc: "Estructura del monorepo, los 23 estilos integrales, rigs articulados 2D, subtítulos y exportación FFmpeg.",
     href: "/architecture",
   },
   {
-    step: "03",
-    title: "MCP para IAs y acceso remoto",
-    desc: "Conexión stdio y Streamable HTTP /mcp, OAuth 2.1 + PKCE, túneles ngrok/Cloudflare y control móvil.",
+    step: "05",
+    title: "Referencia técnica MCP y túneles",
+    desc: "Endpoints RFC 9728 / OAuth 2.1 / CIMD, Cloudflare Tunnel vs ngrok, enlace móvil y seguridad Zero-Trust.",
     href: "/mcp-and-remote",
   },
   {
-    step: "04",
-    title: "Releases y canales",
-    desc: "Cómo funcionan los canales Estable y Nightly, actualización automática en 1 clic y builds locales en Rust.",
+    step: "06",
+    title: "Releases, canales y actualizaciones",
+    desc: "Cómo funcionan los canales Estable y Nightly, actualización interna en 1 clic y builds locales en Rust.",
     href: "/releases-and-updates",
   },
   {
-    step: "05",
+    step: "07",
     title: "Política de seguridad",
     desc: "Bóveda AES-256-GCM, aislamiento loopback, sanitización SVG y reporte responsable de vulnerabilidades.",
     href: "/security",
@@ -104,7 +117,7 @@ const guides = [
     <section class="st-hero">
       <div class="st-container">
         <div class="st-meta-row">
-          <span class="st-pill">v0.2.1</span>
+          <span class="st-pill">v0.2.2</span>
           <span class="st-meta-sep" aria-hidden="true">/</span>
           <span class="st-meta-text">Windows · macOS · Linux · Local-First</span>
         </div>
@@ -191,7 +204,7 @@ const guides = [
               </div>
               <div class="st-kv">
                 <span>Integración IA</span>
-                <strong>MCP stdio / HTTP + OAuth 2.1</strong>
+                <strong>MCP + OAuth 2.1 + CIMD</strong>
               </div>
             </div>
 
@@ -232,12 +245,33 @@ const guides = [
       </div>
     </section>
 
-    <!-- Documentation Index -->
+    <!-- Real Production Test Demo -->
     <section class="st-section st-section-alt">
+      <div class="st-container">
+        <div class="st-section-head st-section-head-row">
+          <div>
+            <span class="st-eyebrow">Prueba real con IA y MCP</span>
+            <h2>De un guion a un video listo para publicar</h2>
+          </div>
+          <a class="st-inline-link" :href="withBase('/mcp-tutorial')">
+            Ver tutorial paso a paso →
+          </a>
+        </div>
+
+        <ShortsDemoCard
+          video-id="z7JmIlhiaOs"
+          title="La máquina del tiempo que te impide regresar"
+          subtitle="Resultado real de prueba ensamblado con el flujo de Storia Studio: ritmo narrativo, subtítulos karaoke, música y efectos de sonido."
+        />
+      </div>
+    </section>
+
+    <!-- Documentation Index -->
+    <section class="st-section">
       <div class="st-container">
         <div class="st-section-head">
           <span class="st-eyebrow">Documentación</span>
-          <h2>Guías técnicas y de uso</h2>
+          <h2>Guías técnicas, tutoriales y referencia</h2>
         </div>
 
         <div class="st-doc-list">
@@ -267,6 +301,7 @@ const guides = [
         </div>
         <nav class="st-footer-links" aria-label="Enlaces del pie de página">
           <a :href="withBase('/getting-started')">Documentación</a>
+          <a :href="withBase('/mcp-tutorial')">Tutorial MCP</a>
           <a :href="RELEASES_URL" target="_blank" rel="noopener noreferrer">Releases</a>
           <a :href="withBase('/security')">Seguridad</a>
           <a :href="DISCORD_URL" target="_blank" rel="noopener noreferrer">Discord</a>
@@ -281,6 +316,7 @@ const guides = [
 .st-landing {
   color: var(--st-ink);
   background: var(--st-surface);
+  overflow-x: clip;
 }
 
 .st-container {
@@ -298,8 +334,9 @@ const guides = [
 
 .st-meta-row {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
   font-size: 12px;
   color: var(--st-ink-subtle);
   margin-bottom: 28px;
@@ -328,7 +365,7 @@ const guides = [
 }
 
 .st-title {
-  font-size: clamp(2.15rem, 4.4vw, 3.35rem);
+  font-size: clamp(2rem, 4.4vw, 3.35rem);
   line-height: 1.08;
   letter-spacing: -0.04em;
   font-weight: 700;
@@ -360,13 +397,13 @@ const guides = [
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 44px;
+  min-height: 44px;
   padding: 0 20px;
   border-radius: 10px;
   font-size: 14px;
   font-weight: 500;
   text-decoration: none !important;
-  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
   cursor: pointer;
 }
 
@@ -407,6 +444,7 @@ const guides = [
   display: flex;
   flex-direction: column;
   gap: 20px;
+  min-width: 0;
 }
 
 .st-hero-card-top {
@@ -465,6 +503,7 @@ const guides = [
 
 .st-kv span {
   color: var(--st-ink-subtle);
+  flex-shrink: 0;
 }
 
 .st-kv strong {
@@ -473,6 +512,7 @@ const guides = [
   font-weight: 500;
   color: var(--st-ink);
   text-align: right;
+  word-break: break-word;
 }
 
 .st-terminal {
@@ -484,6 +524,7 @@ const guides = [
   border: 1px solid var(--st-border);
   border-radius: 9px;
   padding: 10px 12px;
+  min-width: 0;
 }
 
 .st-terminal code {
@@ -492,6 +533,8 @@ const guides = [
   color: var(--st-ink-muted);
   overflow-x: auto;
   white-space: nowrap;
+  min-width: 0;
+  flex: 1;
 }
 
 .st-copy-btn {
@@ -501,7 +544,8 @@ const guides = [
   background: var(--st-surface-hover);
   border: 1px solid var(--st-border);
   border-radius: 6px;
-  padding: 4px 10px;
+  padding: 5px 10px;
+  min-height: 30px;
   cursor: pointer;
   flex-shrink: 0;
   transition: background-color 0.15s ease, border-color 0.15s ease;
@@ -525,6 +569,27 @@ const guides = [
   margin-bottom: 36px;
 }
 
+.st-section-head-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.st-inline-link {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--st-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--st-border-strong);
+  text-underline-offset: 4px;
+}
+
+.st-inline-link:hover {
+  text-decoration-color: var(--st-ink);
+}
+
 .st-eyebrow {
   display: inline-block;
   font-family: var(--vp-font-family-mono);
@@ -536,7 +601,7 @@ const guides = [
 }
 
 .st-section-head h2 {
-  font-size: clamp(1.45rem, 2.5vw, 1.95rem);
+  font-size: clamp(1.4rem, 2.5vw, 1.95rem);
   letter-spacing: -0.03em;
   font-weight: 600;
   margin: 0;
@@ -601,7 +666,6 @@ const guides = [
 .st-doc-list {
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--st-border);
   background: var(--st-surface);
   border-radius: 12px;
   border: 1px solid var(--st-border);
@@ -692,7 +756,7 @@ const guides = [
 .st-footer-links {
   display: flex;
   flex-wrap: wrap;
-  gap: 20px;
+  gap: 14px 20px;
 }
 
 .st-footer-links a {
@@ -724,11 +788,26 @@ const guides = [
 
 @media (max-width: 640px) {
   .st-container {
-    padding: 0 18px;
+    padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
   }
 
   .st-hero {
-    padding: 36px 0 44px;
+    padding: 32px 0 40px;
+  }
+
+  .st-meta-row {
+    margin-bottom: 18px;
+    font-size: 11.5px;
+  }
+
+  .st-title {
+    font-size: clamp(1.75rem, 8vw, 2.25rem);
+    margin-bottom: 16px;
+  }
+
+  .st-lead {
+    font-size: 15px;
+    margin-bottom: 24px;
   }
 
   .st-actions {
@@ -737,20 +816,58 @@ const guides = [
 
   .st-btn {
     width: 100%;
+    min-height: 46px;
+  }
+
+  .st-hero-card {
+    padding: 18px;
+    gap: 16px;
   }
 
   .st-spec-grid {
     grid-template-columns: 1fr;
   }
 
+  .st-spec-cell {
+    padding: 20px 18px;
+  }
+
   .st-doc-row {
-    grid-template-columns: 32px minmax(0, 1fr) 18px;
+    grid-template-columns: 30px minmax(0, 1fr) 16px;
     gap: 10px;
-    padding: 16px;
+    padding: 16px 14px;
+  }
+
+  .st-doc-title {
+    font-size: 14.5px;
+  }
+
+  .st-doc-desc {
+    font-size: 13px;
   }
 
   .st-section {
-    padding: 48px 0;
+    padding: 44px 0;
+  }
+
+  .st-section-head {
+    margin-bottom: 24px;
+  }
+
+  .st-footer-inner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 420px) {
+  .st-kv {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .st-kv strong {
+    text-align: left;
   }
 }
 </style>

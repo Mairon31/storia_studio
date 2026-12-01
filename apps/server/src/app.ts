@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import cors from "@fastify/cors";
 import websocket from "@fastify/websocket";
-import Fastify, { FastifyInstance } from "fastify";
+import Fastify, { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { WebSocket } from "ws";
 import { z, ZodError } from "zod";
 import {
@@ -52,7 +52,9 @@ import {
   LibraryId,
   LibraryManager,
   probeAudioDurationSec,
+  transcodeAudioFileToWav,
   VectorSource,
+  WEBKIT_UNSAFE_AUDIO_EXTS,
 } from "./libraries.js";
 import { StickmanDirectorBridge } from "./stickmanDirector.js";
 import { McpOAuthProvider, resolvePublicBaseUrl } from "./mcpOAuth.js";
@@ -97,6 +99,7 @@ export interface BuildServerOptions {
   connectivityConfigPath?: string;
   librariesConfigPath?: string;
   oauthStorePath?: string;
+  oauthCimdFetchImpl?: (url: string, init?: RequestInit) => Promise<Response>;
   onboardingConfigPath?: string;
   bootstrapConfigPath?: string;
   updatesConfigPath?: string;
@@ -125,8 +128,16 @@ const MIME_BY_EXT: Record<string, string> = {
   ".mp3": "audio/mpeg",
   ".wav": "audio/wav",
   ".ogg": "audio/ogg",
+  ".oga": "audio/ogg",
+  ".opus": "audio/opus",
   ".m4a": "audio/mp4",
+  ".m4b": "audio/mp4",
+  ".aac": "audio/aac",
+  ".aiff": "audio/aiff",
+  ".aif": "audio/aiff",
+  ".caf": "audio/x-caf",
   ".flac": "audio/flac",
+  ".weba": "audio/webm",
   ".ttf": "font/ttf",
   ".otf": "font/otf",
   ".woff": "font/woff",
@@ -168,6 +179,14 @@ const UploadAssetBodySchema = z.object({
   durationSec: z.number().min(0).optional(),
   /** Base64-encoded file bytes (raw or data URL). */
   base64: z.string().min(1),
+  /** Optional: automatically insert uploaded audio onto the matching timeline track. */
+  insertToTimeline: z.boolean().optional().default(false),
+  /** Optional audio role/category for track routing and user library organization. */
+  audioCategory: z.enum(["voice", "music", "sfx", "ambience"]).optional(),
+  /** Timeline insertion timestamp in seconds when `insertToTimeline` is true. */
+  startSec: z.number().min(0).optional().default(0),
+  /** Optional: also copy uploaded audio into the persistent local user audio library. */
+  saveToUserLibrary: z.boolean().optional().default(false),
 });
 
 const StartExportBodySchema = z.object({
@@ -371,7 +390,10 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
 
   const directorBridge = new StickmanDirectorBridge(options.stickmanDirectorDir);
   const connectivityManager = new ConnectivityManager(options.connectivityConfigPath);
-  const mcpOAuth = new McpOAuthProvider(options.oauthStorePath);
+  const mcpOAuth = new McpOAuthProvider({
+    storePath: options.oauthStorePath,
+    cimdFetchImpl: options.oauthCimdFetchImpl,
+  });
 
   const effectiveVideosDir = options.videosDir ?? process.env.STORIA_VIDEOS_DIR ?? "";
   const effectiveWorkspaceAssetsDir = options.workspaceAssetsDir ?? process.env.STORIA_WORKSPACE_ASSETS_DIR ?? "";
@@ -380,6 +402,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   const libraryManager = new LibraryManager({
     videosDir: effectiveVideosDir,
     workspaceAssetsDir: effectiveWorkspaceAssetsDir,
+    userAudioDir: path.join(effectiveModelsDir, "user-audio"),
     directorBridge,
     librariesConfigPath: options.librariesConfigPath,
   });
@@ -921,33 +944,118 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
 
     const rawBase64 = body.base64.includes(",") ? body.base64.split(",")[1] ?? "" : body.base64;
     let buffer = Buffer.from(rawBase64, "base64");
-    const ext = path.extname(safeFile).toLowerCase();
-    const mimeType = body.mimeType ?? MIME_BY_EXT[ext] ?? "application/octet-stream";
+    let finalSafeFile = safeFile;
+    let finalFullPath = fullPath;
+    let ext = path.extname(finalSafeFile).toLowerCase();
+    let mimeType = body.mimeType ?? MIME_BY_EXT[ext] ?? "application/octet-stream";
 
     // Sanitize uploaded SVG markup to prevent stored XSS (<script>, foreignObject, on*, javascript:)
     if (ext === ".svg" || body.kind === "svg" || mimeType.toLowerCase().includes("svg")) {
       const cleanSvg = sanitizeSvgMarkup(buffer.toString("utf8"));
       buffer = Buffer.from(cleanSvg, "utf8");
     }
-    await fs.writeFile(fullPath, buffer);
-    const assetId = body.id ?? sanitizeId(`asset_${path.parse(safeFile).name}_${Date.now().toString(36)}`);
+    await fs.writeFile(finalFullPath, buffer);
+
+    let resolvedDurationSec = body.durationSec;
+    if (body.kind === "audio") {
+      // Transcode formats that Safari / macOS WKWebView cannot decode natively (.ogg, .opus, .aiff, .caf, .wma, .webm)
+      if (WEBKIT_UNSAFE_AUDIO_EXTS.has(ext)) {
+        const wavName = sanitizeFilename(`${path.parse(finalSafeFile).name}.wav`);
+        const wavPath = path.resolve(assetsDir, wavName);
+        if (wavPath.startsWith(assetsDir + path.sep) && (await transcodeAudioFileToWav(finalFullPath, wavPath))) {
+          await fs.rm(finalFullPath, { force: true }).catch(() => {});
+          finalSafeFile = wavName;
+          finalFullPath = wavPath;
+          ext = ".wav";
+          mimeType = "audio/wav";
+        }
+      }
+      if (!mimeType || mimeType === "application/octet-stream") {
+        mimeType = MIME_BY_EXT[ext] ?? "audio/mpeg";
+      }
+      const probed = await probeAudioDurationSec(finalFullPath);
+      if (probed && probed > 0) {
+        resolvedDurationSec = probed;
+      }
+
+      if (body.saveToUserLibrary) {
+        const bucket = body.audioCategory ?? "sfx";
+        const targetBucketDir = path.join(libraryManager.userAudioDir, bucket);
+        await fs.mkdir(targetBucketDir, { recursive: true });
+        const libCopyPath = path.join(targetBucketDir, finalSafeFile);
+        await fs.copyFile(finalFullPath, libCopyPath).catch(() => {});
+        libraryManager.invalidateAudioIndex();
+      }
+    }
+
+    const assetId = body.id ?? sanitizeId(`asset_${path.parse(finalSafeFile).name}_${Date.now().toString(36)}`);
     const asset = {
       id: assetId,
       name: body.name,
       kind: body.kind,
-      src: `/api/projects/${id}/assets/${encodeURIComponent(safeFile)}`,
+      src: `/api/projects/${encodeURIComponent(id)}/assets/${encodeURIComponent(finalSafeFile)}`,
       mimeType,
       width: body.width,
       height: body.height,
-      durationSec: body.durationSec,
+      durationSec: resolvedDurationSec,
       scaleMode: body.kind === "pixel_art" ? ("nearest" as const) : body.scaleMode,
-      tags: [],
+      tags: body.kind === "audio" && body.audioCategory ? ["user", body.audioCategory] : [],
       provenance: { source: "local" as const },
     };
 
-    const { project: saved, receipt } = await storage.applyOperations(id, [{ op: "asset.upsert", asset }], "ui");
+    const ops: ProjectOperation[] = [{ op: "asset.upsert", asset }];
+    let insertedClipId: string | undefined;
+    let targetTrackId: string | undefined;
+
+    if (body.kind === "audio" && body.insertToTimeline) {
+      const role = body.audioCategory ?? "sfx";
+      let track = project.audioTracks.find((t) => t.role === role);
+      if (!track) {
+        const trackMeta: Record<typeof role, { id: string; name: string; volume: number; duckAmountDb: number }> = {
+          voice: { id: "track_voice", name: "Voz Principal", volume: 1, duckAmountDb: -10 },
+          music: { id: "track_music", name: "Música / BGM", volume: 0.35, duckAmountDb: -10 },
+          sfx: { id: "track_sfx", name: "Efectos SFX", volume: 0.9, duckAmountDb: -6 },
+          ambience: { id: "track_ambience", name: "Ambiente", volume: 0.45, duckAmountDb: -10 },
+        };
+        const meta = trackMeta[role];
+        track = {
+          id: meta.id,
+          name: meta.name,
+          role,
+          volume: meta.volume,
+          muted: false,
+          solo: false,
+          duckAmountDb: meta.duckAmountDb,
+          clips: [],
+        };
+        ops.push({ op: "audioTrack.upsert", track });
+      }
+      targetTrackId = track.id;
+      insertedClipId = sanitizeId(`clip_usr_${Date.now().toString(36)}`);
+      const clipDuration = Number(Math.max(0.15, resolvedDurationSec ?? 4).toFixed(3));
+      ops.push({
+        op: "audioClip.upsert",
+        trackId: track.id,
+        clip: {
+          id: insertedClipId,
+          name: body.name,
+          assetId,
+          start: Number(Math.max(0, body.startSec ?? 0).toFixed(3)),
+          duration: clipDuration,
+          trimStart: 0,
+          gainDb: 0,
+          pan: 0,
+          fadeIn: role === "music" || role === "ambience" ? 0.35 : 0.02,
+          fadeOut: role === "music" || role === "ambience" ? 0.6 : 0.05,
+          fadeCurve: "smooth",
+          loop: false,
+        },
+      });
+    }
+
+    const { project: saved, receipt } = await storage.applyOperations(id, ops, "ui");
     broadcastProjectUpdate(saved, "ui", receipt);
-    return reply.status(201).send({ asset, project: saved, receipt });
+    return reply.status(201).send({ asset, insertedClipId, targetTrackId, project: saved, receipt });
   });
 
   app.get("/api/projects/:id/assets/:filename", async (req, reply) => {
@@ -967,10 +1075,27 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       const ext = path.extname(safeFile).toLowerCase();
       reply.header("Content-Type", MIME_BY_EXT[ext] ?? "application/octet-stream");
       reply.header("X-Content-Type-Options", "nosniff");
+      reply.header("Accept-Ranges", "bytes");
       if (ext === ".svg") {
         reply.header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox");
       }
       reply.header("Cache-Control", ext === ".svg" ? "no-cache" : "public, max-age=3600");
+
+      // Support HTTP 206 Partial Content Range requests (required by macOS WKWebView / Safari <audio> & <video>)
+      const total = data.byteLength;
+      const rangeHeader = req.headers.range;
+      if (rangeHeader && /^bytes=\d*-\d*$/i.test(rangeHeader) && total > 0) {
+        const [startStr, endStr] = rangeHeader.replace(/^bytes=/i, "").split("-");
+        const start = startStr ? Math.min(total - 1, Math.max(0, Number.parseInt(startStr, 10))) : 0;
+        const end = endStr ? Math.min(total - 1, Math.max(start, Number.parseInt(endStr, 10))) : total - 1;
+        const chunk = data.subarray(start, end + 1);
+        reply.status(206);
+        reply.header("Content-Range", `bytes ${start}-${end}/${total}`);
+        reply.header("Content-Length", String(chunk.byteLength));
+        return reply.send(chunk);
+      }
+
+      reply.header("Content-Length", String(total));
       return reply.send(data);
     } catch {
       return reply.status(404).send({ error: "not_found", message: `Asset '${safeFile}' not found` });
@@ -1817,10 +1942,32 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
 
   app.get("/api/libraries/audio/preview", async (req, reply) => {
     const q = (req.query ?? {}) as Record<string, string | undefined>;
-    const { buffer, mimeType } = await libraryManager.fetchAudioBytes({
+    let { buffer, mimeType } = await libraryManager.fetchAudioBytes({
       id: q.id,
       url: q.url,
     });
+
+    // macOS WKWebView / Safari cannot play OGG/Opus/AIFF/CAF natively in <audio>; transcode preview to WAV on demand
+    const ua = String(req.headers["user-agent"] ?? "");
+    const isWebKitSafari = /AppleWebKit/i.test(ua) && !/Chrome|Chromium|Edg/i.test(ua);
+    const needsWavPreview =
+      (q.compat === "wav" || isWebKitSafari) &&
+      /ogg|opus|aiff|caf|webm|wma/i.test(mimeType);
+    if (needsWavPreview) {
+      const tmpPreviewDir = await fs.mkdtemp(path.join(os.tmpdir(), "storia-aud-prev-"));
+      try {
+        const srcTmp = path.join(tmpPreviewDir, "in.bin");
+        const wavTmp = path.join(tmpPreviewDir, "out.wav");
+        await fs.writeFile(srcTmp, buffer);
+        if (await transcodeAudioFileToWav(srcTmp, wavTmp)) {
+          buffer = await fs.readFile(wavTmp);
+          mimeType = "audio/wav";
+        }
+      } finally {
+        await fs.rm(tmpPreviewDir, { recursive: true, force: true }).catch(() => {});
+      }
+    }
+
     const total = buffer.byteLength;
     const rangeHeader = req.headers.range;
     reply.header("Content-Type", mimeType);
@@ -1855,11 +2002,25 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       url: body.remoteUrl,
     });
 
-    const safeFile = sanitizeFilename(fetched.filename);
+    let safeFile = sanitizeFilename(fetched.filename);
     const assetsDir = path.resolve(storage.rootDir, id, "assets");
     await fs.mkdir(assetsDir, { recursive: true });
-    const fullDiskPath = path.join(assetsDir, safeFile);
+    let fullDiskPath = path.join(assetsDir, safeFile);
+    let finalMimeType = fetched.mimeType;
     await fs.writeFile(fullDiskPath, fetched.buffer);
+
+    // Transcode OGG/Opus/AIFF/CAF library imports to universal WAV so macOS WKWebView can always decode them
+    const importedExt = path.extname(safeFile).toLowerCase();
+    if (WEBKIT_UNSAFE_AUDIO_EXTS.has(importedExt) || /ogg|opus|aiff|caf/i.test(finalMimeType)) {
+      const wavFile = sanitizeFilename(`${path.parse(safeFile).name}.wav`);
+      const wavPath = path.join(assetsDir, wavFile);
+      if (await transcodeAudioFileToWav(fullDiskPath, wavPath)) {
+        await fs.rm(fullDiskPath, { force: true }).catch(() => {});
+        safeFile = wavFile;
+        fullDiskPath = wavPath;
+        finalMimeType = "audio/wav";
+      }
+    }
 
     const probedDuration = (await probeAudioDurationSec(fullDiskPath)) ?? body.durationSec ?? 2.5;
     const assetId = sanitizeId(`aud_${path.parse(safeFile).name}_${Date.now().toString(36).slice(-4)}`);
@@ -1869,7 +2030,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       name: body.name,
       kind: "audio" as const,
       src: `/api/projects/${encodeURIComponent(id)}/assets/${encodeURIComponent(safeFile)}`,
-      mimeType: fetched.mimeType,
+      mimeType: finalMimeType,
       durationSec: probedDuration,
       scaleMode: "linear" as const,
       tags: [body.source, body.category],
@@ -4452,7 +4613,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     const q = z
       .object({
         harness: z
-          .enum(["universal", "claude", "codex", "antigravity", "opencode", "cursor"])
+          .enum(["universal", "claude", "chatgpt", "codex", "antigravity", "opencode", "cursor"])
           .optional()
           .default("universal"),
         mode: z.enum(["tunnel", "lan", "stdio"]).optional().default("tunnel"),
@@ -4497,9 +4658,12 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     req: { headers: Record<string, string | string[] | undefined> },
     res: ServerResponse,
   ): void => {
-    const origin = typeof req.headers.origin === "string" && req.headers.origin ? req.headers.origin : "*";
-    res.setHeader("Access-Control-Allow-Origin", origin);
-    res.setHeader("Vary", "Origin");
+    const origin = typeof req.headers.origin === "string" && req.headers.origin ? req.headers.origin : "";
+    res.setHeader("Access-Control-Allow-Origin", origin || "*");
+    if (origin) {
+      res.setHeader("Access-Control-Allow-Credentials", "true");
+      res.setHeader("Vary", "Origin");
+    }
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
     res.setHeader(
       "Access-Control-Allow-Headers",
@@ -4520,24 +4684,31 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   };
 
   // Protected Resource Metadata (RFC 9728) — root & /mcp variants
-  app.get("/.well-known/oauth-protected-resource", async (req, reply) => {
+  const serveProtectedResourceMetadata = async (
+    req: { headers: Record<string, string | string[] | undefined> },
+    reply: { header: (k: string, v: string) => void },
+  ) => {
     reply.header("Cache-Control", "no-store");
     return mcpOAuth.buildProtectedResourceMetadata(getPublicOrigin(req));
-  });
+  };
+  app.get("/.well-known/oauth-protected-resource", serveProtectedResourceMetadata);
+  app.get("/.well-known/oauth-protected-resource/mcp", serveProtectedResourceMetadata);
+  app.get("/.well-known/oauth-protected-resource/mcp/", serveProtectedResourceMetadata);
 
-  app.get("/.well-known/oauth-protected-resource/mcp", async (req, reply) => {
-    reply.header("Cache-Control", "no-store");
-    return mcpOAuth.buildProtectedResourceMetadata(getPublicOrigin(req));
-  });
-
-  // Authorization Server Metadata (RFC 8414 + OpenID fallback)
-  const serveAuthServerMetadata = async (req: { headers: Record<string, string | string[] | undefined> }, reply: { header: (k: string, v: string) => void }) => {
+  // Authorization Server Metadata (RFC 8414 + OpenID Connect Discovery aliases)
+  const serveAuthServerMetadata = async (
+    req: { headers: Record<string, string | string[] | undefined> },
+    reply: { header: (k: string, v: string) => void },
+  ) => {
     reply.header("Cache-Control", "no-store");
     return mcpOAuth.buildAuthorizationServerMetadata(getPublicOrigin(req));
   };
   app.get("/.well-known/oauth-authorization-server", serveAuthServerMetadata);
   app.get("/.well-known/oauth-authorization-server/mcp", serveAuthServerMetadata);
   app.get("/.well-known/openid-configuration", serveAuthServerMetadata);
+  app.get("/.well-known/openid-configuration/mcp", serveAuthServerMetadata);
+  app.get("/mcp/.well-known/oauth-authorization-server", serveAuthServerMetadata);
+  app.get("/mcp/.well-known/openid-configuration", serveAuthServerMetadata);
 
   // Dynamic Client Registration (RFC 7591) with sliding-window rate limiting
   app.post("/oauth/register", async (req, reply) => {
@@ -4677,8 +4848,8 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     return mcpOAuth.revokeAll();
   });
 
-  // Standard Streamable HTTP MCP Endpoint (`/mcp`): GET, POST, DELETE (+ OPTIONS via CORS)
-  app.get("/mcp", async (req, reply) => {
+  // Standard Streamable HTTP MCP Endpoint (`/mcp` & `/mcp/`): GET, POST, DELETE (+ OPTIONS via CORS)
+  const handleMcpGet = async (req: FastifyRequest, reply: FastifyReply) => {
     const cfg = await connectivityManager.readConfig();
     if (!cfg.mcpHttpEnabled) {
       return reply.status(503).send({
@@ -4691,16 +4862,19 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     const wantsSse = accept.includes("text/event-stream");
     const query = req.query as { token?: string } | undefined;
     const baseUrl = getPublicOrigin(req);
+    const authOk = await validateMcpAccess(req.headers.authorization, query?.token);
+
+    if (!authOk) {
+      // Return RFC 9728 401 + WWW-Authenticate on unauthenticated GET /mcp probes so
+      // Claude Code, Claude Web, ChatGPT, Codex, OpenCode & Antigravity auto-discover OAuth 2.1.
+      reply.header("WWW-Authenticate", mcpOAuth.buildWwwAuthenticateHeader(baseUrl));
+      return reply.status(401).send({
+        error: "unauthorized",
+        message: "Unauthorized: complete OAuth 2.1 login or provide a valid Storia Studio Bearer token.",
+      });
+    }
 
     if (wantsSse) {
-      const authOk = await validateMcpAccess(req.headers.authorization, query?.token);
-      if (!authOk) {
-        reply.header("WWW-Authenticate", mcpOAuth.buildWwwAuthenticateHeader(baseUrl));
-        return reply.status(401).send({
-          error: "unauthorized",
-          message: "Unauthorized: complete OAuth 2.1 login or provide a valid Storia Studio Bearer token.",
-        });
-      }
       // Per MCP Streamable HTTP spec, stateless servers without standalone SSE MUST respond 405
       reply.header("Allow", "POST, DELETE, OPTIONS");
       return reply.status(405).send({
@@ -4720,13 +4894,16 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       endpoint: "/mcp",
       authRequired: cfg.mcpAuthEnabled,
       oauthSupported: true,
+      cimdSupported: true,
       oauthProtectedResourceMetadata: `${baseUrl}/.well-known/oauth-protected-resource/mcp`,
       oauthAuthorizationServerMetadata: `${baseUrl}/.well-known/oauth-authorization-server`,
-      hint: "Conecta ChatGPT, Gemini, Claude u otro cliente MCP compatible con Streamable HTTP mediante POST /mcp.",
+      hint: "Conecta Claude Code, Claude, ChatGPT, Codex, OpenCode, Antigravity o Gemini mediante POST /mcp.",
     });
-  });
+  };
+  app.get("/mcp", handleMcpGet);
+  app.get("/mcp/", handleMcpGet);
 
-  app.post("/mcp", async (req, reply) => {
+  const handleMcpPost = async (req: FastifyRequest, reply: FastifyReply) => {
     const cfg = await connectivityManager.readConfig();
     if (!cfg.mcpHttpEnabled) {
       return reply.status(503).send({
@@ -4779,11 +4956,15 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
         });
       }
     }
-  });
+  };
+  app.post("/mcp", handleMcpPost);
+  app.post("/mcp/", handleMcpPost);
 
-  app.delete("/mcp", async (_req, reply) => {
+  const handleMcpDelete = async (_req: FastifyRequest, reply: FastifyReply) => {
     return reply.status(200).send({ ok: true, stateless: true });
-  });
+  };
+  app.delete("/mcp", handleMcpDelete);
+  app.delete("/mcp/", handleMcpDelete);
 
   // ============================================================================
   // LIVE WEBSOCKET ROOMS

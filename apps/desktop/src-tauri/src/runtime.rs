@@ -482,12 +482,27 @@ pub fn probe_node(runtime_root: &Path) -> ToolProbe {
         candidates.push(PathBuf::from("node"));
         candidates.push(PathBuf::from("/opt/homebrew/bin/node"));
         candidates.push(PathBuf::from("/usr/local/bin/node"));
+        candidates.push(PathBuf::from("/opt/local/bin/node"));
         candidates.push(PathBuf::from("/usr/bin/node"));
         if let Some(home) = dirs::home_dir() {
             candidates.push(home.join(".volta").join("bin").join("node"));
             candidates.push(home.join(".fnm").join("current").join("bin").join("node"));
             candidates.push(home.join(".asdf").join("shims").join("node"));
             candidates.push(home.join(".nvm").join("current").join("bin").join("node"));
+            // Scan nvm installed node versions (newest first) for macOS/Linux GUI launches
+            let nvm_dir = home.join(".nvm").join("versions").join("node");
+            if let Ok(entries) = fs::read_dir(&nvm_dir) {
+                let mut versions: Vec<PathBuf> = entries
+                    .flatten()
+                    .map(|e| e.path())
+                    .filter(|p| p.is_dir())
+                    .collect();
+                versions.sort();
+                versions.reverse();
+                for vdir in versions {
+                    candidates.push(vdir.join("bin").join("node"));
+                }
+            }
         }
     }
 
@@ -526,6 +541,7 @@ pub fn probe_ffmpeg(runtime_root: &Path) -> ToolProbe {
         candidates.push(PathBuf::from("ffmpeg"));
         candidates.push(PathBuf::from("/opt/homebrew/bin/ffmpeg"));
         candidates.push(PathBuf::from("/usr/local/bin/ffmpeg"));
+        candidates.push(PathBuf::from("/opt/local/bin/ffmpeg"));
         candidates.push(PathBuf::from("/usr/bin/ffmpeg"));
     }
 
@@ -732,6 +748,59 @@ impl ServerSupervisor {
         }
         if let Some(ref custom_assets) = paths.custom_assets_dir {
             cmd.env("STORIA_WORKSPACE_ASSETS_DIR", custom_assets);
+        }
+
+        // macOS Finder / GUI .app bundles inherit a minimal PATH (/usr/bin:/bin:/usr/sbin:/sbin)
+        // missing Homebrew (/opt/homebrew/bin, /usr/local/bin), nvm, volta, etc.
+        // Enrich PATH so child ffmpeg, ffprobe, python3, cloudflared, and ngrok always resolve.
+        #[cfg(not(target_os = "windows"))]
+        {
+            let mut path_entries: Vec<PathBuf> = Vec::new();
+            let runtime_bin = paths.runtime_root.join("bin");
+            if runtime_bin.is_dir() {
+                path_entries.push(runtime_bin);
+            }
+            if let Some(node_dir) = Path::new(node_bin).parent() {
+                if !node_dir.as_os_str().is_empty() && node_dir.is_dir() {
+                    path_entries.push(node_dir.to_path_buf());
+                }
+            }
+            for dir in [
+                "/opt/homebrew/bin",
+                "/opt/homebrew/sbin",
+                "/usr/local/bin",
+                "/usr/local/sbin",
+                "/opt/local/bin",
+            ] {
+                let p = PathBuf::from(dir);
+                if p.is_dir() {
+                    path_entries.push(p);
+                }
+            }
+            if let Some(home) = dirs::home_dir() {
+                for rel in [
+                    ".volta/bin",
+                    ".fnm/current/bin",
+                    ".asdf/shims",
+                    ".nvm/current/bin",
+                    ".local/bin",
+                ] {
+                    let p = home.join(rel);
+                    if p.is_dir() {
+                        path_entries.push(p);
+                    }
+                }
+            }
+            if let Ok(cur_path) = env::var("PATH") {
+                for existing in env::split_paths(&cur_path) {
+                    if !path_entries.contains(&existing) {
+                        path_entries.push(existing);
+                    }
+                }
+            }
+            if let Ok(joined) = env::join_paths(&path_entries) {
+                cmd.env("PATH", joined);
+            }
         }
 
         #[cfg(target_os = "windows")]

@@ -115,3 +115,10 @@ export function resolveDefaultRuntimeReleasesDir(): string {
     ? path.resolve(override)
     : path.join(resolveDefaultModelsRootDir(), "runtime-releases");
 }
+
+export function resolveDefaultUserAudioDir(): string {
+  const override = process.env.STORIA_USER_AUDIO_DIR?.trim();
+  return override
+    ? path.resolve(override)
+    : path.join(resolveDefaultModelsRootDir(), "user-audio");
+}

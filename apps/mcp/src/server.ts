@@ -319,7 +319,7 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
   const server = new McpServer(
     {
       name: "storia-studio-mcp",
-      version: "0.2.0",
+      version: "0.2.2",
     },
     {
       instructions:

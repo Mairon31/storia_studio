@@ -5,7 +5,7 @@ All Rights Reserved.
 
 1. LIMITED LICENSE GRANT
 
-Permission is granted to access, view, download, and use this software solely for personal, educational, evaluation, or non-commercial purposes.
+Permission is granted to access, view, download, and use this software solely for personal, educational, evaluation, or non-commercial purposes, as well as to submit authorized contributions to the official repository under the limited exception in Section 4.
 
 Users may create content, assets, projects, media, documents, data, creative works, or other outputs using the software for their own lawful purposes.
 
@@ -27,7 +27,9 @@ d) Creation of original content using the software.
 
 e) Commercial distribution, sale, licensing, publication, or monetization of content personally created by the user with the software, provided that such content does not include any portion of the software itself, source code, proprietary assets, or software components.
 
-Examples of permitted activities include:
+f) Forking and locally modifying the official repository solely and exclusively to develop and submit bug fixes, error corrections, performance or usability improvements, translations, or documentation enhancements to the official Storia Studio repository via Pull Request, strictly subject to Section 4 and CONTRIBUTING.md.
+
+Examples of permitted content-creation activities include:
 
 - Selling artwork created with the software.
 - Selling media generated using the software.
@@ -38,13 +40,13 @@ Permission to monetize created content does not grant permission to monetize the
 
 3. RESTRICTIONS
 
-The following actions are strictly prohibited:
+Except as expressly authorized for official upstream contributions in Section 4, the following actions are strictly prohibited:
 
 a) Modifying, adapting, translating, reverse engineering, decompiling, disassembling, analyzing, or otherwise altering the software in whole or in part.
 
-b) Creating derivative works, forks, adaptations, clones, recreations, ports, reproductions, or modified versions of the software.
+b) Creating, maintaining, publishing, or using standalone derivative works, forks, adaptations, clones, recreations, ports, reproductions, or modified distributions of the software for any purpose other than submitting Pull Requests back to the official repository.
 
-c) Copying, redistributing, sublicensing, renting, leasing, publishing, sharing, or making the software available to any third party.
+c) Copying, redistributing, sublicensing, renting, leasing, publishing, sharing, or making the software or builds of a fork available to any third party.
 
 d) Selling, licensing, commercializing, monetizing, reselling, or otherwise exploiting the software for financial gain, directly or indirectly.
 
@@ -52,25 +54,43 @@ e) Including the software, in whole or in part, in any commercial product, servi
 
 f) Offering the software as a service, hosted platform, SaaS product, cloud service, subscription service, or paid solution.
 
-g) Creating, distributing, or monetizing modified, adapted, translated, derived, cloned, or forked versions of the software.
+g) Creating, distributing, releasing installers/binaries from, or monetizing modified, adapted, translated, derived, cloned, or forked versions of the software.
 
 h) Removing, obscuring, modifying, or circumventing copyright notices, ownership notices, licensing notices, attribution requirements, or technological protections.
 
 i) Developing competing software or services based on the software’s architecture, source code, concepts, workflows, features, functions, algorithms, or implementation details.
 
-4. NO MODIFICATIONS OR DERIVATIVE WORKS
+4. LIMITED EXCEPTION FOR AUTHORIZED CONTRIBUTIONS (FORKS & PULL REQUESTS)
 
-Modification of the software is strictly prohibited.
+Creating derivative works or independent modified versions of the software is strictly prohibited without prior written permission from the copyright holder.
 
-No person or entity is authorized to create, distribute, publish, use, or monetize any derivative work, adaptation, enhancement, fork, modified version, clone, recreation, or alternative implementation derived from the software without prior written permission from the copyright holder.
+As a narrow and revocable exception solely for community collaboration, you are permitted to fork the official Storia Studio repository on GitHub and make local modifications strictly for the purpose of:
 
-Any unauthorized modification or derivative work shall constitute a material violation of this License and an infringement of applicable copyright laws.
+- Fixing bugs, regressions, or security issues;
+- Contributing feature improvements, platform compatibility fixes, or optimizations;
+- Improving documentation or translations;
+
+and submitting those changes back to the official repository via a Pull Request in accordance with CONTRIBUTING.md.
+
+This limited contribution exception is subject to all of the following conditions:
+
+a) No Independent Distribution or Releases: You may NOT publish binaries, installers, packages, hosted deployments, or public releases from your fork, nor distribute or market your fork as an independent, alternative, or competing product.
+
+b) Upstream-Only Purpose: Your fork must exist solely to prepare, test, and submit Pull Requests to the official repository (and keep your contribution branch synchronized with upstream). Using a fork to maintain a permanent private or public modified product for third-party or commercial use is strictly prohibited.
+
+c) Contribution Rights Grant: By submitting a Pull Request, patch, issue snippet, or other contribution to the official repository, you represent that you have the legal right to submit it and you grant the copyright holder a perpetual, irrevocable, worldwide, non-exclusive, royalty-free, transferable, and sublicensable license to use, reproduce, modify, incorporate, distribute, and relicense your contribution as part of Storia Studio under this License or any future license chosen by the copyright holder.
+
+d) Unmerged or Rejected Contributions: Rejection, closure, or non-acceptance of a Pull Request does not grant any right to distribute, publish, commercialize, or operate a standalone modified version of the software.
+
+e) All Other Restrictions Apply: All restrictions in Sections 3, 5, 7, 8, and 9 remain in full force for every fork and contribution.
+
+Any unauthorized modification, redistribution, or derivative work outside this limited contribution exception shall constitute a material violation of this License and an infringement of applicable copyright laws.
 
 5. NO COMMERCIAL USE OF THE SOFTWARE
 
 Commercial use of the software is strictly prohibited.
 
-Neither the original software nor any unauthorized copy, modification, adaptation, derivative work, recreation, clone, fork, or portion thereof may be:
+Neither the original software nor any copy, fork, modification, adaptation, derivative work, recreation, clone, or portion thereof may be:
 
 - Sold;
 - Licensed;
@@ -79,7 +99,7 @@ Neither the original software nor any unauthorized copy, modification, adaptatio
 - Commercialized;
 - Monetized;
 - Offered as a paid service;
-- Used in a revenue-generating business;
+- Used in a revenue-generating business offering the software;
 - Integrated into commercial products;
 - Included in commercial software offerings.
 
@@ -114,13 +134,13 @@ The Software, including but not limited to its source code, object code, archite
 - Autonomous agent development;
 - Software replication;
 - Competitive analysis;
-- AI-assisted implementation.
+- AI-assisted competitive reimplementation.
 
 The following actions are expressly prohibited:
 
 a) Using the software or any portion thereof as training data.
 
-b) Uploading, submitting, exposing, indexing, transmitting, or providing the software to artificial intelligence systems, coding assistants, large language models, machine learning services, autonomous agents, AI research systems, or automated analysis tools.
+b) Uploading, submitting, exposing, indexing, transmitting, or providing the software to artificial intelligence systems, coding assistants, large language models, machine learning services, autonomous agents, AI research systems, or automated analysis tools for training, cloning, or competitive analysis.
 
 c) Using the software as reference material for prompts designed to reproduce, imitate, recreate, clone, port, or derive any functionality, feature, workflow, architecture, design pattern, algorithm, or implementation.
 
@@ -160,9 +180,9 @@ Where technically feasible, AI operators, autonomous agents, code assistants, an
 
 Publication of the software in a public repository shall not be interpreted as granting permission to:
 
-- Copy the software;
-- Reproduce the software;
-- Modify the software;
+- Copy or redistribute the software;
+- Create independent forks or commercial distributions;
+- Modify the software outside the limited upstream contribution exception in Section 4;
 - Train AI systems on the software;
 - Learn implementation details for replication;
 - Recreate features or functionality;
@@ -173,7 +193,7 @@ All rights not expressly granted are reserved by the copyright holder.
 
 11. ENFORCEMENT AND LEGAL REMEDIES
 
-Any unauthorized use, reproduction, modification, distribution, commercialization, monetization, AI training activity, feature replication, derivative work creation, or software recreation shall constitute a material breach of this License and an infringement of applicable intellectual property rights.
+Any unauthorized use, reproduction, modification, distribution, commercialization, monetization, AI training activity, feature replication, derivative work creation, or software recreation shall constitute a material breach of this License and an infringement of applicable copyright laws.
 
 The copyright holder expressly reserves all rights to pursue any available legal remedies, including but not limited to:
 
@@ -212,4 +232,4 @@ IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES, LOSSES,
 
 This License shall be governed by and construed in accordance with the laws applicable in the jurisdiction of the copyright holder, without regard to conflict of law principles.
 
-BY ACCESSING, VIEWING, DOWNLOADING, COPYING, USING, ANALYZING, INDEXING, TRAINING UPON, OR OTHERWISE INTERACTING WITH THIS SOFTWARE OR REPOSITORY, THE USER ACKNOWLEDGES THAT THEY HAVE READ, UNDERSTOOD, AND AGREED TO BE BOUND BY THE TERMS OF THIS LICENSE.
+BY ACCESSING, VIEWING, DOWNLOADING, FORKING, COPYING, USING, ANALYZING, INDEXING, TRAINING UPON, OR OTHERWISE INTERACTING WITH THIS SOFTWARE OR REPOSITORY, THE USER ACKNOWLEDGES THAT THEY HAVE READ, UNDERSTOOD, AND AGREED TO BE BOUND BY THE TERMS OF THIS LICENSE.

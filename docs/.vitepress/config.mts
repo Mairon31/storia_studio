@@ -15,6 +15,7 @@ export default defineConfig({
   srcExclude: ["README.md", "i18n/**"],
 
   head: [
+    ["meta", { name: "viewport", content: "width=device-width, initial-scale=1.0, viewport-fit=cover" }],
     ["link", { rel: "icon", type: "image/svg+xml", href: "/storia_studio/favicon.svg" }],
     ["meta", { name: "theme-color", content: "#ffffff" }],
     ["meta", { property: "og:title", content: "Storia Studio — Documentación" }],
@@ -38,31 +39,39 @@ export default defineConfig({
 
     nav: [
       { text: "Inicio", link: "/" },
-      { text: "Documentación", link: "/getting-started", activeMatch: "^/(getting-started|architecture|mcp-and-remote|releases-and-updates|security)" },
-      { text: "Arquitectura", link: "/architecture" },
-      { text: "MCP & Remoto", link: "/mcp-and-remote" },
+      {
+        text: "Documentación",
+        link: "/getting-started",
+        activeMatch:
+          "^/(getting-started|editor-guide|architecture|mcp-tutorial|mcp-and-remote|releases-and-updates|security)",
+      },
+      { text: "Tutorial IA (MCP)", link: "/mcp-tutorial" },
       { text: "Releases", link: "/releases-and-updates" },
       { text: "Discord", link: DISCORD_URL },
     ],
 
     sidebar: [
       {
-        text: "Guía principal",
+        text: "Comenzar",
         items: [
           { text: "Primeros pasos e instalación", link: "/getting-started" },
+          { text: "Guía rápida del editor", link: "/editor-guide" },
           { text: "Arquitectura y motor creativo", link: "/architecture" },
         ],
       },
       {
-        text: "Conectividad y distribución",
+        text: "IA (MCP) y acceso remoto",
         items: [
-          { text: "MCP para IAs y acceso remoto", link: "/mcp-and-remote" },
-          { text: "Releases, canales y actualizaciones", link: "/releases-and-updates" },
+          { text: "Tutorial paso a paso con IA (MCP)", link: "/mcp-tutorial" },
+          { text: "Referencia técnica MCP y túneles", link: "/mcp-and-remote" },
         ],
       },
       {
-        text: "Confianza",
-        items: [{ text: "Política de seguridad", link: "/security" }],
+        text: "Distribución y confianza",
+        items: [
+          { text: "Releases, canales y actualizaciones", link: "/releases-and-updates" },
+          { text: "Política de seguridad", link: "/security" },
+        ],
       },
     ],
 

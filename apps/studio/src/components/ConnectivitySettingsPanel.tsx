@@ -34,9 +34,10 @@ import { useStudioStore } from "../store/useStudioStore";
 
 const HARNESS_OPTIONS: { id: AiHarnessId; label: string }[] = [
   { id: "universal", label: "Universal (Cualquier IA)" },
-  { id: "claude", label: "Claude (Desktop / Code / Web)" },
+  { id: "claude", label: "Claude (Code CLI / Web / Desktop)" },
+  { id: "chatgpt", label: "ChatGPT (Web / Connectors)" },
   { id: "codex", label: "OpenAI Codex CLI" },
-  { id: "antigravity", label: "Antigravity / Gemini" },
+  { id: "antigravity", label: "Google Antigravity / Gemini" },
   { id: "opencode", label: "OpenCode" },
   { id: "cursor", label: "Cursor / Windsurf" },
 ];
@@ -595,7 +596,7 @@ export const ConnectivitySettingsPanel: React.FC<{ view: ConnectivityPanelView }
               }}
             >
               <div className="flex items-center justify-between">
-                <span className="text-[12px] font-semibold">Cloudflare Tunnel</span>
+                <span className="text-[12px] font-semibold">Cloudflare Tunnel (Recomendado IA)</span>
                 <span
                   className="text-[9.5px] font-mono-code px-1.5 py-0.5 rounded"
                   style={{
@@ -607,7 +608,7 @@ export const ConnectivitySettingsPanel: React.FC<{ view: ConnectivityPanelView }
                 </span>
               </div>
               <div className="text-[10px] mt-1 truncate" style={{ color: "var(--text-muted)" }}>
-                {status?.binaries.cloudflared.version ?? "Quick gratis o Named Tunnel persistente con token"}
+                {status?.binaries.cloudflared.version ?? "HTTPS limpio para ChatGPT, Claude, Codex, OpenCode y Antigravity"}
               </div>
             </button>
           </div>
@@ -669,6 +670,16 @@ export const ConnectivitySettingsPanel: React.FC<{ view: ConnectivityPanelView }
                   onChange={(e) => setNgrokAuthtoken(e.target.value)}
                 />
               </label>
+              <div
+                className="rounded-lg px-2.5 py-2 text-[10.5px] leading-snug"
+                style={{
+                  background: "rgba(250,204,21,0.09)",
+                  border: "1px solid rgba(250,204,21,0.26)",
+                  color: "#fde68a",
+                }}
+              >
+                <strong>Compatibilidad con IAs web:</strong> los dominios gratuitos <code className="font-mono-code">*.ngrok-free.*</code> insertan una página HTML intersticial que bloquea el descubrimiento OAuth de <strong>ChatGPT Web</strong> y <strong>Claude Web</strong>. Usa <strong>Cloudflare Tunnel</strong> para máxima compatibilidad con todas las IAs (ChatGPT, Claude, Claude Code, Codex, OpenCode y Antigravity).
+              </div>
             </div>
           )}
 

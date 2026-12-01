@@ -24,7 +24,14 @@ const HTTPS_SCHEME = "https://";
 export type AccessMode = "local" | "lan";
 export type TunnelProvider = "none" | "ngrok" | "cloudflare";
 export type CloudflareTunnelMode = "quick" | "named_token";
-export type AiHarnessId = "universal" | "claude" | "codex" | "antigravity" | "opencode" | "cursor";
+export type AiHarnessId =
+  | "universal"
+  | "claude"
+  | "chatgpt"
+  | "codex"
+  | "antigravity"
+  | "opencode"
+  | "cursor";
 export type AiTransportMode = "tunnel" | "lan" | "stdio";
 
 export interface ConnectivityStoredConfig {
@@ -714,19 +721,36 @@ export class ConnectivityManager {
       return bins.ngrok;
     }
 
-    // Cloudflare cloudflared direct binary release
+    // Cloudflare cloudflared direct binary release (Windows .exe, macOS .tgz, Linux binary)
     const targetBin = path.join(LOCAL_BIN_DIR, isWin ? "cloudflared.exe" : "cloudflared");
-    const cfUrl = isWin
-      ? `https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-${arch}.exe`
-      : `https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-${arch}`;
-    const res = await fetch(cfUrl, { redirect: "follow", signal: AbortSignal.timeout(90_000) });
-    if (!res.ok) {
-      throw new Error(`No se pudo descargar cloudflared (HTTP ${res.status})`);
-    }
-    const buf = Buffer.from(await res.arrayBuffer());
-    await fs.writeFile(targetBin, buf);
-    if (!isWin) {
-      await fs.chmod(targetBin, 0o755).catch(() => {});
+    if (process.platform === "darwin") {
+      const cfUrl = `https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-darwin-${arch}.tgz`;
+      const archivePath = path.join(LOCAL_BIN_DIR, `cloudflared_dl_${Date.now()}.tgz`);
+      const res = await fetch(cfUrl, { redirect: "follow", signal: AbortSignal.timeout(90_000) });
+      if (!res.ok) {
+        throw new Error(`No se pudo descargar cloudflared para macOS (HTTP ${res.status})`);
+      }
+      const buf = Buffer.from(await res.arrayBuffer());
+      await fs.writeFile(archivePath, buf);
+      try {
+        await execFileAsync("tar", ["-xzf", archivePath, "-C", LOCAL_BIN_DIR], { timeout: 60_000 });
+        await fs.chmod(targetBin, 0o755).catch(() => {});
+      } finally {
+        await fs.rm(archivePath, { force: true }).catch(() => {});
+      }
+    } else {
+      const cfUrl = isWin
+        ? `https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-${arch}.exe`
+        : `https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-${arch}`;
+      const res = await fetch(cfUrl, { redirect: "follow", signal: AbortSignal.timeout(90_000) });
+      if (!res.ok) {
+        throw new Error(`No se pudo descargar cloudflared (HTTP ${res.status})`);
+      }
+      const buf = Buffer.from(await res.arrayBuffer());
+      await fs.writeFile(targetBin, buf);
+      if (!isWin) {
+        await fs.chmod(targetBin, 0o755).catch(() => {});
+      }
     }
     const bins = await this.detectBinaries(true);
     if (!bins.cloudflared.installed) {
@@ -1167,12 +1191,21 @@ export class ConnectivityManager {
     const authRequired = opts.mode !== "stdio" && cfg.mcpAuthEnabled;
     const authHeader = authRequired ? `Bearer ${cfg.mcpAuthToken}` : null;
     const mcpUrlWithToken = authRequired ? `${mcpUrl}?token=${cfg.mcpAuthToken}` : mcpUrl;
+    const isNgrokUrl =
+      opts.mode === "tunnel" &&
+      (/ngrok(?:-free)?\.(?:app|dev|io)/i.test(studioUrl) || cfg.tunnel.provider === "ngrok");
+
+    const httpHeadersObj: Record<string, string> = {};
+    if (authHeader) httpHeadersObj.Authorization = authHeader;
+    if (isNgrokUrl) httpHeadersObj["ngrok-skip-browser-warning"] = "true";
+    const hasHttpHeaders = Object.keys(httpHeadersObj).length > 0;
 
     const HARNESS_LABELS: Record<AiHarnessId, string> = {
       universal: "Universal (Cualquier IA / Harness MCP)",
-      claude: "Claude (Desktop / Code / Web)",
+      claude: "Claude (Claude Code CLI / Web / Desktop)",
+      chatgpt: "ChatGPT (Web / Connectors)",
       codex: "OpenAI Codex CLI",
-      antigravity: "Antigravity / Gemini CLI",
+      antigravity: "Google Antigravity / Gemini CLI",
       opencode: "OpenCode",
       cursor: "Cursor / Windsurf / VS Code",
     };
@@ -1197,8 +1230,13 @@ export class ConnectivityManager {
         configSnippet = [
           "[mcp_servers.storia_studio]",
           `url = "${mcpUrl}"`,
-          ...(authHeader
-            ? ["", "[mcp_servers.storia_studio.http_headers]", `Authorization = "${authHeader}"`]
+          ...(hasHttpHeaders
+            ? [
+                "",
+                "[mcp_servers.storia_studio.http_headers]",
+                ...(authHeader ? [`Authorization = "${authHeader}"`] : []),
+                ...(isNgrokUrl ? ['ngrok-skip-browser-warning = "true"'] : []),
+              ]
             : []),
         ].join("\n");
       }
@@ -1208,6 +1246,7 @@ export class ConnectivityManager {
       if (opts.mode === "stdio") {
         configSnippet = JSON.stringify(
           {
+            $schema: "https://opencode.ai/config.json",
             mcp: {
               storia_studio: {
                 type: "local",
@@ -1225,11 +1264,12 @@ export class ConnectivityManager {
       } else {
         configSnippet = JSON.stringify(
           {
+            $schema: "https://opencode.ai/config.json",
             mcp: {
               storia_studio: {
                 type: "remote",
                 url: mcpUrl,
-                ...(authHeader ? { headers: { Authorization: authHeader } } : {}),
+                ...(hasHttpHeaders ? { headers: httpHeadersObj } : {}),
                 enabled: true,
               },
             },
@@ -1238,6 +1278,20 @@ export class ConnectivityManager {
           2,
         );
       }
+    } else if (opts.harness === "chatgpt") {
+      configFormat = "json";
+      configFilename = "ChatGPT › Settings › Apps & Connectors";
+      configSnippet = JSON.stringify(
+        {
+          name: "Storia Studio",
+          mcp_server_url: mcpUrl,
+          authentication: "OAuth 2.1 (PKCE S256) — auto-descubierto",
+          recommended_tunnel: "Cloudflare Tunnel (sin pantalla HTML intersticial)",
+          owner_token_for_consent_screen: authRequired ? cfg.mcpAuthToken : "desactivado",
+        },
+        null,
+        2,
+      );
     } else {
       configFormat = "json";
       configFilename =
@@ -1270,12 +1324,12 @@ export class ConnectivityManager {
           opts.harness === "antigravity"
             ? {
                 serverUrl: mcpUrl,
-                ...(authHeader ? { headers: { Authorization: authHeader } } : {}),
+                ...(hasHttpHeaders ? { headers: httpHeadersObj } : {}),
               }
             : {
                 type: "http",
                 url: mcpUrl,
-                ...(authHeader ? { headers: { Authorization: authHeader } } : {}),
+                ...(hasHttpHeaders ? { headers: httpHeadersObj } : {}),
               };
         configSnippet = JSON.stringify(
           {
@@ -1291,30 +1345,51 @@ export class ConnectivityManager {
 
     const modeLabel =
       opts.mode === "tunnel"
-        ? "Remoto HTTPS (Túnel persistente ngrok / Cloudflare)"
+        ? "Remoto HTTPS (Túnel persistente Cloudflare / ngrok)"
         : opts.mode === "lan"
           ? "Red Local (LAN / Otro dispositivo en el mismo Wi-Fi)"
           : "Local (stdio en este mismo equipo)";
 
+    const claudeCliArgs = [
+      `claude mcp add --transport http storia-studio "${mcpUrl}"`,
+      ...(authHeader ? [`--header "Authorization: ${authHeader}"`] : []),
+      ...(isNgrokUrl ? ['--header "ngrok-skip-browser-warning: true"'] : []),
+    ].join(" ");
+
+    const harnessExtraNote =
+      opts.harness === "claude"
+        ? `\n> **Comando rápido para Claude Code CLI (Bearer directo):**\n> \`${claudeCliArgs}\`\n>\n> **Claude Code CLI con OAuth 2.1 automático (recomendado sobre Cloudflare Tunnel):**\n> \`claude mcp add --transport http storia-studio "${mcpUrl}"\`\n>\n> **Claude Web / Desktop:** ve a *Settings › Connectors › Add custom connector*, pega \`${mcpUrl}\` e ingresa tu token MCP en la pantalla de autorización OAuth 2.1.\n`
+        : opts.harness === "chatgpt"
+          ? `\n> **ChatGPT Web (Developer Mode › Apps & Connectors):** usa **Cloudflare Tunnel** (ngrok gratuito inyecta una página HTML que bloquea OAuth en ChatGPT Web), pega \`${mcpUrl}\`, deja autenticación en **OAuth** y aprueba con tu token MCP en la pantalla de consentimiento.\n`
+          : opts.harness === "codex"
+            ? `\n> **OpenAI Codex CLI:** también puedes autenticarte por OAuth 2.1 omitiendo \`http_headers\` y ejecutando \`codex mcp login storia_studio\`.\n`
+            : opts.harness === "antigravity"
+              ? `\n> **Google Antigravity:** soporta tanto \`headers\` Bearer directo como **OAuth 2.1 con CIMD** nativo al conectar \`${mcpUrl}\` sin token estático.\n`
+              : "";
+
+    const ngrokWarningNote = isNgrokUrl
+      ? "\n> **Nota sobre ngrok gratuito:** si usas conectores web (ChatGPT Web, Claude Web o Gemini Web) con OAuth 2.1, cambia a **Cloudflare Tunnel** para evitar la página HTML intersticial de ngrok. En clientes CLI (Claude Code, Codex, OpenCode, Antigravity) ya se incluyó la cabecera `ngrok-skip-browser-warning: true`.\n"
+      : "";
+
     const structuredPrompt = `# Integración de Storia Studio MCP (${HARNESS_LABELS[opts.harness]})
 
-Quiero conectar y operar **Storia Studio** (estudio profesional local de animación 2D/Stickman/Retro con WebGL2, 18 estilos visuales, 890 audios CC0/CC-BY, 5 fuentes OFL, TTS multi-proveedor y exportación MP4 con FFmpeg) mediante **Model Context Protocol (MCP)**.
+Quiero conectar y operar **Storia Studio** (estudio profesional local de animación 2D/Stickman/Retro con WebGL2, 23 estilos visuales, 890 audios CC0/CC-BY, 5 fuentes OFL, TTS multi-proveedor y exportación MP4 con FFmpeg) mediante **Model Context Protocol (MCP)**.
 
 ## 1. Datos de conexión activos
 - **Modo de conexión:** ${modeLabel}
 - **URL del Editor Web (Storia Studio):** ${studioUrl}
 - **Endpoint MCP Streamable HTTP:** ${mcpUrl}
-${authRequired ? `- **Autenticación (Header HTTP):** \`Authorization: ${authHeader}\`\n- **URL alternativa con token (para conectores web sin headers personalizados):** ${mcpUrlWithToken}` : "- **Autenticación:** Desactivada (acceso abierto en esta red)"}
+${authRequired ? `- **Autenticación (Header HTTP):** \`Authorization: ${authHeader}\`\n- **OAuth 2.1 + PKCE S256 + CIMD:** habilitado automáticamente en \`${mcpUrl}\`\n- **URL alternativa con token (para conectores sin headers personalizados):** ${mcpUrlWithToken}` : "- **Autenticación:** Desactivada (acceso abierto en esta red)"}
 - **Entrada local stdio (Linux/WSL):** \`node ${status.runtime.mcpStdioEntry}\`
 - **Entrada local stdio (Windows):** \`node "${status.runtime.mcpStdioWindowsEntry}"\`
-
+${ngrokWarningNote}
 ## 2. Configuración MCP exacta (\`${configFilename}\`)
 Si tienes acceso a archivos de configuración de tu entorno (${HARNESS_LABELS[opts.harness]}), agrega o verifica esta entrada MCP:
 
 \`\`\`${configFormat}
 ${configSnippet}
 \`\`\`
-${opts.harness === "claude" ? `\n> **Comando rápido para Claude Code CLI:**\n> \`claude mcp add --transport http storia-studio "${mcpUrl}"${authHeader ? ` --header "Authorization: ${authHeader}"` : ""}\`\n` : ""}
+${harnessExtraNote}
 ## 3. Capacidades y herramientas MCP disponibles en Storia Studio
 Una vez conectado el servidor \`storia_studio\`, dispones de control completo en tiempo real (los cambios se reflejan en vivo vía WebSocket en el editor):
 

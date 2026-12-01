@@ -4,10 +4,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { resolveDefaultOAuthStorePath } from "./dataPaths.js";
+import { safeFetchPublicUrl } from "./secretVault.js";
 
 const DEFAULT_OAUTH_STORE_PATH = resolveDefaultOAuthStorePath();
 
 export const MCP_OAUTH_DEFAULT_SCOPE = "storia:mcp";
+const CIMD_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const CIMD_MAX_BODY_BYTES = 64 * 1024;
 const AUTH_CODE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const PENDING_GRANT_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const ACCESS_TOKEN_TTL_SEC = 24 * 60 * 60; // 24 hours
@@ -116,6 +119,11 @@ function escapeHtml(raw: string): string {
     .replace(/'/g, "&#39;");
 }
 
+function isLoopbackHost(hostname: string): boolean {
+  const h = hostname.toLowerCase();
+  return h === "localhost" || h === "127.0.0.1" || h === "[::1]" || h === "::1";
+}
+
 function isAllowedRedirectUri(uri: string): boolean {
   try {
     const parsed = new URL(uri);
@@ -123,14 +131,82 @@ function isAllowedRedirectUri(uri: string): boolean {
     if (proto === "javascript:" || proto === "data:" || proto === "vbscript:") return false;
     if (proto === "https:") return true;
     if (proto === "http:") {
-      const host = parsed.hostname.toLowerCase();
-      return host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "::1";
+      return isLoopbackHost(parsed.hostname);
     }
-    // Native desktop / editor OAuth callbacks (e.g. cursor://, claude://, vscode://)
+    // Native desktop / editor OAuth callbacks (e.g. cursor://, claude://, vscode://, antigravity://)
     return /^[a-z][a-z0-9+.-]*:$/i.test(proto);
   } catch {
     return false;
   }
+}
+
+/**
+ * Matches OAuth redirect_uri per RFC 8252 §7.3:
+ * - Non-loopback URIs require exact string equality.
+ * - Loopback HTTP URIs (`http://127.0.0.1`, `http://localhost`, `http://[::1]`)
+ *   allow any ephemeral port while requiring matching scheme, loopback host, and path.
+ *   This is required by Claude Code CLI, OpenAI Codex CLI, and OpenCode.
+ */
+function matchesRegisteredRedirectUri(registeredUris: readonly string[], requestedUri: string): boolean {
+  if (!requestedUri) return false;
+  if (registeredUris.includes(requestedUri)) return true;
+
+  let reqUrl: URL;
+  try {
+    reqUrl = new URL(requestedUri);
+  } catch {
+    return false;
+  }
+  if (reqUrl.protocol.toLowerCase() !== "http:" || !isLoopbackHost(reqUrl.hostname)) {
+    return false;
+  }
+
+  const normHost = (h: string) => {
+    const low = h.toLowerCase();
+    return low === "[::1]" ? "::1" : low;
+  };
+  const reqHost = normHost(reqUrl.hostname);
+
+  for (const reg of registeredUris) {
+    try {
+      const regUrl = new URL(reg);
+      if (
+        regUrl.protocol.toLowerCase() === "http:" &&
+        isLoopbackHost(regUrl.hostname) &&
+        normHost(regUrl.hostname) === reqHost &&
+        regUrl.pathname === reqUrl.pathname
+      ) {
+        return true;
+      }
+    } catch {
+      // ignore invalid stored URI
+    }
+  }
+  return false;
+}
+
+/**
+ * Validates an MCP 2025-11-25 Client ID Metadata Document (CIMD) URL (`client_id`).
+ * Must be an HTTPS URL with a non-root path, no credentials, no fragment, and no path traversal.
+ */
+function isValidCimdClientId(raw: string): boolean {
+  if (!raw || raw.length > 512) return false;
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "https:") return false;
+    if (u.username || u.password || u.hash) return false;
+    if (!u.pathname || u.pathname === "/") return false;
+    if (u.pathname.split("/").some((seg) => seg === "..")) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function normalizeResourceIndicator(raw?: string): string | undefined {
+  const s = raw?.trim();
+  if (!s) return undefined;
+  return s.replace(/\/+$/, "");
 }
 
 function safeRedirectHost(uri: string): string {
@@ -177,14 +253,27 @@ export function extractBearerFromHeader(authHeader?: string): string | null {
   return match?.[1]?.trim() || null;
 }
 
+export interface McpOAuthProviderOptions {
+  storePath?: string;
+  /** Optional fetch implementation for Client ID Metadata Documents (CIMD) in tests. */
+  cimdFetchImpl?: (url: string, init?: RequestInit) => Promise<Response>;
+}
+
 export class McpOAuthProvider {
   readonly storePath: string;
+  private readonly cimdFetchImpl?: (url: string, init?: RequestInit) => Promise<Response>;
+  private readonly cimdCache = new Map<string, { client: RegisteredOAuthClient; expiresAt: number }>();
   private state: OAuthPersistedState | null = null;
   private readonly authCodes = new Map<string, AuthorizationCodeRecord>();
   private readonly pendingGrants = new Map<string, PendingConsentGrant>();
 
-  constructor(storePath?: string) {
-    this.storePath = path.resolve(storePath ?? DEFAULT_OAUTH_STORE_PATH);
+  constructor(storePathOrOptions?: string | McpOAuthProviderOptions) {
+    if (typeof storePathOrOptions === "string" || storePathOrOptions === undefined) {
+      this.storePath = path.resolve(storePathOrOptions ?? DEFAULT_OAUTH_STORE_PATH);
+    } else {
+      this.storePath = path.resolve(storePathOrOptions.storePath ?? DEFAULT_OAUTH_STORE_PATH);
+      this.cimdFetchImpl = storePathOrOptions.cimdFetchImpl;
+    }
   }
 
   private async loadState(): Promise<OAuthPersistedState> {
@@ -247,7 +336,7 @@ export class McpOAuthProvider {
     return {
       resource: `${clean}/mcp`,
       authorization_servers: [clean],
-      scopes_supported: [MCP_OAUTH_DEFAULT_SCOPE],
+      scopes_supported: [MCP_OAUTH_DEFAULT_SCOPE, "mcp:tools"],
       bearer_methods_supported: ["header"],
       resource_name: "Storia Studio MCP",
     };
@@ -266,7 +355,8 @@ export class McpOAuthProvider {
       grant_types_supported: ["authorization_code", "refresh_token"],
       token_endpoint_auth_methods_supported: ["none", "client_secret_post", "client_secret_basic"],
       code_challenge_methods_supported: ["S256"],
-      scopes_supported: [MCP_OAUTH_DEFAULT_SCOPE],
+      scopes_supported: [MCP_OAUTH_DEFAULT_SCOPE, "mcp:tools"],
+      client_id_metadata_document_supported: true,
       service_documentation: clean,
     };
   }
@@ -389,6 +479,99 @@ export class McpOAuthProvider {
     };
   }
 
+  /**
+   * Resolves an OAuth client by `client_id`, supporting both RFC 7591 Dynamic Client Registration
+   * and MCP 2025-11-25 Client ID Metadata Documents (CIMD, e.g. Google Antigravity).
+   */
+  private async resolveClient(
+    st: OAuthPersistedState,
+    clientId: string,
+    allowCimdFetch: boolean,
+  ): Promise<RegisteredOAuthClient | null> {
+    const existing = st.clients[clientId];
+    if (existing && !isValidCimdClientId(clientId)) {
+      return existing;
+    }
+
+    if (!isValidCimdClientId(clientId)) {
+      return null;
+    }
+
+    const cached = this.cimdCache.get(clientId);
+    if (cached && cached.expiresAt > Date.now()) {
+      if (!st.clients[clientId]) {
+        st.clients[clientId] = cached.client;
+      }
+      return cached.client;
+    }
+
+    if (!allowCimdFetch) {
+      return existing ?? null;
+    }
+
+    try {
+      let res: Response;
+      if (this.cimdFetchImpl) {
+        res = await this.cimdFetchImpl(clientId, {
+          headers: { Accept: "application/json", "User-Agent": "StoriaStudio-OAuth/0.2" },
+          signal: AbortSignal.timeout(8_000),
+        });
+      } else {
+        const fetched = await safeFetchPublicUrl(clientId, {
+          headers: { Accept: "application/json", "User-Agent": "StoriaStudio-OAuth/0.2" },
+          signal: AbortSignal.timeout(8_000),
+        });
+        res = fetched.res;
+      }
+      if (!res.ok) return existing ?? null;
+      const rawText = await res.text();
+      if (rawText.length > CIMD_MAX_BODY_BYTES) return existing ?? null;
+      const doc = JSON.parse(rawText) as Record<string, unknown>;
+
+      // Per MCP CIMD spec: document's client_id MUST exactly match the fetched URL
+      if (typeof doc.client_id !== "string" || doc.client_id.trim() !== clientId) {
+        return null;
+      }
+      if (!Array.isArray(doc.redirect_uris) || doc.redirect_uris.length === 0 || doc.redirect_uris.length > 10) {
+        return null;
+      }
+      const redirectUris: string[] = [];
+      for (const u of doc.redirect_uris) {
+        if (typeof u !== "string" || !isAllowedRedirectUri(u.trim())) return null;
+        redirectUris.push(u.trim());
+      }
+      const rawMethod =
+        typeof doc.token_endpoint_auth_method === "string" ? doc.token_endpoint_auth_method.trim() : "none";
+      if (rawMethod !== "none") {
+        // CIMD clients MUST be public PKCE clients without symmetric secrets
+        return null;
+      }
+
+      const clientName =
+        typeof doc.client_name === "string" && doc.client_name.trim().length > 0
+          ? doc.client_name.trim().slice(0, 120)
+          : new URL(clientId).hostname;
+
+      const resolved: RegisteredOAuthClient = {
+        clientId,
+        clientName,
+        redirectUris,
+        tokenEndpointAuthMethod: "none",
+        grantTypes: ["authorization_code", "refresh_token"],
+        responseTypes: ["code"],
+        scope: typeof doc.scope === "string" && doc.scope.trim() ? doc.scope.trim() : MCP_OAUTH_DEFAULT_SCOPE,
+        createdAt: existing?.createdAt ?? new Date().toISOString(),
+      };
+
+      this.cimdCache.set(clientId, { client: resolved, expiresAt: Date.now() + CIMD_CACHE_TTL_MS });
+      st.clients[clientId] = resolved;
+      await this.saveState();
+      return resolved;
+    } catch {
+      return existing ?? null;
+    }
+  }
+
   /** Step 1 of Authorization Code + PKCE: validate query params and create a short-lived consent grant */
   async prepareAuthorization(query: Record<string, string | undefined>): Promise<
     | { ok: true; grant: PendingConsentGrant }
@@ -401,20 +584,21 @@ export class McpOAuthProvider {
     const codeChallengeMethod = (query.code_challenge_method?.trim() ?? "").toUpperCase();
     const state = query.state?.trim() || undefined;
     const scope = query.scope?.trim() || MCP_OAUTH_DEFAULT_SCOPE;
-    const resource = query.resource?.trim() || undefined;
+    const resource = normalizeResourceIndicator(query.resource);
 
     const st = await this.loadState();
-    const client = st.clients[clientId];
+    const client = await this.resolveClient(st, clientId, true);
     if (!client) {
       return {
         ok: false,
         statusCode: 400,
         error: "invalid_client",
-        errorDescription: "Unknown OAuth client_id. Register first via /oauth/register.",
+        errorDescription:
+          "Unknown OAuth client_id. Register via /oauth/register or provide a valid HTTPS Client ID Metadata Document URL.",
       };
     }
 
-    if (!redirectUri || !client.redirectUris.includes(redirectUri)) {
+    if (!redirectUri || !matchesRegisteredRedirectUri(client.redirectUris, redirectUri)) {
       return {
         ok: false,
         statusCode: 400,
@@ -767,6 +951,16 @@ export class McpOAuthProvider {
         return {
           statusCode: 400,
           payload: { error: "invalid_grant", error_description: "redirect_uri mismatch." },
+        };
+      }
+
+      const requestedResource = normalizeResourceIndicator(
+        typeof body.resource === "string" ? body.resource : undefined,
+      );
+      if (requestedResource && record.resource && requestedResource !== record.resource) {
+        return {
+          statusCode: 400,
+          payload: { error: "invalid_target", error_description: "resource indicator does not match authorization grant." },
         };
       }
 

@@ -27,6 +27,14 @@ import {
   VectorLibrarySource,
 } from "../lib/api";
 import { audioEngine } from "../lib/audioEngine";
+import {
+  AUDIO_EXTENSIONS,
+  IMAGE_EXTENSIONS,
+  isAudioFilename,
+  PickedLocalFile,
+  pickLocalFiles,
+  readDroppedFiles,
+} from "../lib/mediaPicker";
 import { useStudioStore } from "../store/useStudioStore";
 import { TtsStudioPanel } from "./TtsStudioPanel";
 
@@ -88,8 +96,8 @@ export const ReplaceResourceModal: React.FC = () => {
     [enabledLibraries],
   );
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+  const [dropActive, setDropActive] = useState(false);
 
   const [layerTab, setLayerTab] = useState<LayerTab>("vectors");
   const [audioTab, setAudioTab] = useState<AudioTab>("library");
@@ -367,22 +375,13 @@ export const ReplaceResourceModal: React.FC = () => {
     }
   };
 
-  // --- LOCAL FILE UPLOAD HANDLER (BOTH LAYER & AUDIO) ---
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  // --- LOCAL FILE UPLOAD HANDLER (BOTH LAYER & AUDIO, NATIVE MACOS/DESKTOP + DRAG & DROP) ---
+  const processPickedReplacementFile = async (picked: PickedLocalFile) => {
     setBusy(true);
     setError(null);
     try {
-      const base64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(new Error("No se pudo leer el archivo"));
-        reader.readAsDataURL(file);
-      });
-
-      const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
-      const isAudio = replaceTarget.kind === "audio" || ["mp3", "wav", "ogg", "m4a", "flac"].includes(ext);
+      const ext = picked.filename.split(".").pop()?.toLowerCase() ?? "";
+      const isAudio = replaceTarget.kind === "audio" || isAudioFilename(picked.filename);
       const kind: AssetKind = isAudio
         ? "audio"
         : ext === "svg"
@@ -392,18 +391,18 @@ export const ReplaceResourceModal: React.FC = () => {
             : "image";
 
       const uploaded = await studioApi.uploadAsset(project.id, {
-        name: file.name.replace(/\.[^.]+$/, ""),
-        filename: file.name,
+        name: picked.filename.replace(/\.[^.]+$/, ""),
+        filename: picked.filename,
         kind,
         scaleMode: uploadAsPixelArt ? "nearest" : "linear",
-        mimeType: file.type || undefined,
-        base64,
+        mimeType: picked.mimeType,
+        base64: picked.base64,
       });
       setProjectFromRemote(uploaded.project, uploaded.receipt);
 
       if (replaceTarget.kind === "audio" && targetTrack && targetClip) {
         const decoded = await audioEngine.loadAssetAudio(uploaded.asset);
-        const dur = decoded?.buffer.duration ?? uploaded.asset.durationSec ?? targetClip.duration;
+        const dur = uploaded.asset.durationSec ?? decoded?.buffer.duration ?? targetClip.duration;
         dispatchOps([
           {
             op: "audioClip.upsert",
@@ -431,7 +430,27 @@ export const ReplaceResourceModal: React.FC = () => {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const handlePickReplacementFile = async () => {
+    setError(null);
+    try {
+      const isAudio = replaceTarget.kind === "audio";
+      const files = await pickLocalFiles({
+        title: isAudio ? "Elegir archivo de audio" : "Elegir imagen o SVG",
+        filterName: isAudio ? "Archivos de audio" : "Imágenes y vectores SVG",
+        extensions: isAudio ? AUDIO_EXTENSIONS : IMAGE_EXTENSIONS,
+        acceptAttr: isAudio
+          ? "audio/*,.mp3,.wav,.m4a,.aac,.aiff,.aif,.caf,.ogg,.oga,.opus,.flac,.webm,.weba"
+          : "image/*,.svg,.png,.jpg,.jpeg,.webp,.gif",
+        multiple: false,
+      });
+      if (files[0]) {
+        await processPickedReplacementFile(files[0]);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -566,15 +585,6 @@ export const ReplaceResourceModal: React.FC = () => {
             </div>
           )}
 
-          {/* Hidden File Input */}
-          <input
-            ref={fileInputRef}
-            type="file"
-            className="hidden"
-            accept={replaceTarget.kind === "audio" ? "audio/*,.mp3,.wav,.ogg,.m4a,.flac" : "image/*,.svg"}
-            onChange={(e) => void handleFileUpload(e)}
-          />
-
           {/* === LAYER: CAST === */}
           {replaceTarget.kind === "layer" && layerTab === "cast" && targetLayer?.type === "character" && (
             <div className="grid grid-cols-2 gap-2">
@@ -615,19 +625,38 @@ export const ReplaceResourceModal: React.FC = () => {
 
           {/* === LAYER: UPLOAD === */}
           {replaceTarget.kind === "layer" && layerTab === "upload" && (
-            <div className="rounded-2xl p-6 border border-dashed flex flex-col items-center gap-3 text-center" style={{ borderColor: "var(--border-strong)", background: "var(--glass-hover)" }}>
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDropActive(true);
+              }}
+              onDragLeave={() => setDropActive(false)}
+              onDrop={async (e) => {
+                e.preventDefault();
+                setDropActive(false);
+                if (!e.dataTransfer?.files?.length) return;
+                const dropped = await readDroppedFiles(e.dataTransfer.files);
+                if (dropped[0]) await processPickedReplacementFile(dropped[0]);
+              }}
+              className="rounded-2xl p-6 border border-dashed flex flex-col items-center gap-3 text-center transition-colors"
+              style={{
+                borderColor: dropActive ? "var(--accent-primary)" : "var(--border-strong)",
+                background: dropActive ? "var(--glass-active)" : "var(--glass-hover)",
+              }}
+            >
               <Upload size={28} style={{ color: "var(--accent-primary)" }} />
               <div className="text-[12px] font-medium">
-                Sube una imagen PNG, WebP, JPG o vector SVG desde tu PC
+                Sube o arrastra una imagen PNG, WebP, JPG o vector SVG desde tu equipo
               </div>
               <label className="flex items-center gap-2 text-[11px] cursor-pointer" style={{ color: "var(--text-secondary)" }}>
                 <input type="checkbox" checked={uploadAsPixelArt} onChange={(e) => setUploadAsPixelArt(e.target.checked)} />
                 Tratar como Pixel Art (escalado nítido `nearest`)
               </label>
               <button
+                type="button"
                 disabled={busy}
                 className="studio-btn studio-btn-accent !px-4 !py-2"
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => void handlePickReplacementFile()}
               >
                 {busy ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
                 Elegir archivo y reemplazar
@@ -744,15 +773,34 @@ export const ReplaceResourceModal: React.FC = () => {
 
           {/* === AUDIO: UPLOAD === */}
           {replaceTarget.kind === "audio" && audioTab === "upload" && (
-            <div className="rounded-2xl p-6 border border-dashed flex flex-col items-center gap-3 text-center" style={{ borderColor: "var(--border-strong)", background: "var(--glass-hover)" }}>
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDropActive(true);
+              }}
+              onDragLeave={() => setDropActive(false)}
+              onDrop={async (e) => {
+                e.preventDefault();
+                setDropActive(false);
+                if (!e.dataTransfer?.files?.length) return;
+                const dropped = await readDroppedFiles(e.dataTransfer.files);
+                if (dropped[0]) await processPickedReplacementFile(dropped[0]);
+              }}
+              className="rounded-2xl p-6 border border-dashed flex flex-col items-center gap-3 text-center transition-colors"
+              style={{
+                borderColor: dropActive ? "var(--accent-teal)" : "var(--border-strong)",
+                background: dropActive ? "var(--glass-active)" : "var(--glass-hover)",
+              }}
+            >
               <Upload size={28} style={{ color: "var(--accent-teal)" }} />
               <div className="text-[12px] font-medium">
-                Importa una narración, música o SFX (MP3, WAV, OGG, M4A, FLAC)
+                Importa o arrastra una narración, música o SFX (MP3, WAV, M4A, AAC, AIFF, OGG, FLAC, OPUS)
               </div>
               <button
+                type="button"
                 disabled={busy}
                 className="studio-btn studio-btn-accent !px-4 !py-2"
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => void handlePickReplacementFile()}
               >
                 {busy ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
                 Elegir archivo de audio y reemplazar

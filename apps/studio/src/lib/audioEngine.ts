@@ -67,6 +67,32 @@ class StudioAudioEngine {
     return this.ctx;
   }
 
+  private decodeAudioBufferCompat(ctx: AudioContext, rawBytes: ArrayBuffer): Promise<AudioBuffer> {
+    // Clone the ArrayBuffer because WebKit/Safari detaches the buffer on decodeAudioData
+    const copy = rawBytes.slice(0);
+    return new Promise<AudioBuffer>((resolve, reject) => {
+      let settled = false;
+      const done = (buf: AudioBuffer) => {
+        if (settled) return;
+        settled = true;
+        resolve(buf);
+      };
+      const fail = (err: unknown) => {
+        if (settled) return;
+        settled = true;
+        reject(err instanceof Error ? err : new Error(String(err ?? "decodeAudioData failed")));
+      };
+      try {
+        const maybePromise = ctx.decodeAudioData(copy, done, fail);
+        if (maybePromise && typeof maybePromise.then === "function") {
+          maybePromise.then(done, fail);
+        }
+      } catch (err) {
+        fail(err);
+      }
+    });
+  }
+
   async loadAssetAudio(asset: Asset): Promise<DecodedAudioEntry | null> {
     if (asset.kind !== "audio") return null;
     const cached = this.cache.get(asset.id);
@@ -84,7 +110,7 @@ class StudioAudioEngine {
         });
         if (!res.ok) return null;
         const arr = await res.arrayBuffer();
-        const buffer = await ctx.decodeAudioData(arr);
+        const buffer = await this.decodeAudioBufferCompat(ctx, arr);
         const peaks = computeWaveformPeaks(buffer, 160);
         const entry = { buffer, peaks };
         this.cache.set(asset.id, entry);
