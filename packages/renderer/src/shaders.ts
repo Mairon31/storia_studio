@@ -6,8 +6,7 @@ import type { EvaluatedEffectClip } from "./types.js";
 
 // IMPORTANT: Declare `precision highp float;` in BOTH vertex and fragment shaders so
 // shared uniforms (`uInputSize`, `uOutputFrame`) always match precision in WebGL2.
-const DEFAULT_FILTER_VERT = `
-precision highp float;
+const DEFAULT_FILTER_VERT = `precision highp float;
 
 in vec2 aPosition;
 out vec2 vTextureCoord;
@@ -36,8 +35,11 @@ void main(void)
 }
 `;
 
-const POSTFX_FRAG = `
+const POSTFX_FRAG = `#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
+#else
+precision mediump float;
+#endif
 
 in vec2 vTextureCoord;
 out vec4 finalColor;
@@ -72,6 +74,23 @@ uniform float uBoilStrength;
 uniform float uLetterbox;
 uniform float uPaperStrength;
 uniform float uCelContrast;
+uniform float uDofStrength;
+uniform float uDofFocusY;
+uniform float uFilmicStrength;
+uniform float uAnamorphicStrength;
+uniform float uInkEdgeStrength;
+uniform float uHalftoneStrength;
+uniform float uMotionBlurX;
+uniform float uMotionBlurY;
+
+vec3 acesFilmic(vec3 x) {
+    float a = 2.51;
+    float b = 0.03;
+    float c = 2.43;
+    float d = 0.59;
+    float e = 0.14;
+    return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+}
 
 float hash12(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -141,19 +160,34 @@ void main(void) {
     vec2 uv = sampleNorm * uvMax;
     vec4 col = texture(uTexture, uv);
 
-    // 1b. Optional Dreamy Blur
-    if (uBlurPx > 0.25) {
-        vec2 off = uInputSize.zw * uBlurPx;
-        vec4 b = col * 0.24;
-        b += texture(uTexture, clamp(uv + vec2( off.x,  0.0), vec2(0.0), uvMax)) * 0.12;
-        b += texture(uTexture, clamp(uv + vec2(-off.x,  0.0), vec2(0.0), uvMax)) * 0.12;
-        b += texture(uTexture, clamp(uv + vec2( 0.0,  off.y), vec2(0.0), uvMax)) * 0.12;
-        b += texture(uTexture, clamp(uv + vec2( 0.0, -off.y), vec2(0.0), uvMax)) * 0.12;
-        b += texture(uTexture, clamp(uv + vec2( off.x,  off.y) * 0.75, vec2(0.0), uvMax)) * 0.07;
-        b += texture(uTexture, clamp(uv + vec2(-off.x,  off.y) * 0.75, vec2(0.0), uvMax)) * 0.07;
-        b += texture(uTexture, clamp(uv + vec2( off.x, -off.y) * 0.75, vec2(0.0), uvMax)) * 0.07;
-        b += texture(uTexture, clamp(uv + vec2(-off.x, -off.y) * 0.75, vec2(0.0), uvMax)) * 0.07;
+    // 1b. Optional Dreamy Blur + Tilt-Shift Optical Bokeh Depth-of-Field
+    float dofDist = abs(normUv.y - uDofFocusY);
+    float dofRadius = uDofStrength > 0.01 ? smoothstep(0.15, 0.46, dofDist) * uDofStrength * 7.5 : 0.0;
+    float totalBlurPx = max(uBlurPx, dofRadius);
+    if (totalBlurPx > 0.25) {
+        vec2 off = uInputSize.zw * totalBlurPx;
+        vec4 b = col * 0.20;
+        b += texture(uTexture, clamp(uv + vec2( off.x,  0.0), vec2(0.0), uvMax)) * 0.11;
+        b += texture(uTexture, clamp(uv + vec2(-off.x,  0.0), vec2(0.0), uvMax)) * 0.11;
+        b += texture(uTexture, clamp(uv + vec2( 0.0,  off.y), vec2(0.0), uvMax)) * 0.11;
+        b += texture(uTexture, clamp(uv + vec2( 0.0, -off.y), vec2(0.0), uvMax)) * 0.11;
+        b += texture(uTexture, clamp(uv + vec2( off.x,  off.y) * 0.72, vec2(0.0), uvMax)) * 0.09;
+        b += texture(uTexture, clamp(uv + vec2(-off.x,  off.y) * 0.72, vec2(0.0), uvMax)) * 0.09;
+        b += texture(uTexture, clamp(uv + vec2( off.x, -off.y) * 0.72, vec2(0.0), uvMax)) * 0.09;
+        b += texture(uTexture, clamp(uv + vec2(-off.x, -off.y) * 0.72, vec2(0.0), uvMax)) * 0.09;
         col = b;
+    }
+
+    // 1c. Directional Camera Motion Blur (whip-pans, 3D dolly pushes, fast transitions)
+    float mbLen = abs(uMotionBlurX) + abs(uMotionBlurY);
+    if (mbLen > 0.35) {
+        vec2 mbVec = vec2(uMotionBlurX, uMotionBlurY) * uInputSize.zw;
+        vec4 mbAcc = col * 0.32;
+        mbAcc += texture(uTexture, clamp(uv + mbVec * 0.35, vec2(0.0), uvMax)) * 0.20;
+        mbAcc += texture(uTexture, clamp(uv - mbVec * 0.35, vec2(0.0), uvMax)) * 0.20;
+        mbAcc += texture(uTexture, clamp(uv + mbVec * 0.85, vec2(0.0), uvMax)) * 0.14;
+        mbAcc += texture(uTexture, clamp(uv - mbVec * 0.85, vec2(0.0), uvMax)) * 0.14;
+        col = mbAcc;
     }
 
     // 2. Chromatic aberration + NTSC horizontal chroma bleed + Glitch RGB split
@@ -181,6 +215,61 @@ void main(void) {
         float lum = dot(acc, vec3(0.299, 0.587, 0.114));
         float hi = max(0.0, lum - uHalationThreshold) / max(0.05, 1.0 - uHalationThreshold);
         col.rgb += acc * uHalationTint * hi * uHalationStrength * 0.85;
+    }
+
+    // 3b. Horizontal Anamorphic Cinema Streak Bloom
+    if (uAnamorphicStrength > 0.01) {
+        float hx = uInputSize.z;
+        vec3 streak = vec3(0.0);
+        vec3 s1 = texture(uTexture, clamp(uv + vec2( hx * 10.0, 0.0), vec2(0.0), uvMax)).rgb;
+        vec3 s2 = texture(uTexture, clamp(uv + vec2(-hx * 10.0, 0.0), vec2(0.0), uvMax)).rgb;
+        vec3 s3 = texture(uTexture, clamp(uv + vec2( hx * 24.0, 0.0), vec2(0.0), uvMax)).rgb;
+        vec3 s4 = texture(uTexture, clamp(uv + vec2(-hx * 24.0, 0.0), vec2(0.0), uvMax)).rgb;
+        vec3 s5 = texture(uTexture, clamp(uv + vec2( hx * 42.0, 0.0), vec2(0.0), uvMax)).rgb;
+        vec3 s6 = texture(uTexture, clamp(uv + vec2(-hx * 42.0, 0.0), vec2(0.0), uvMax)).rgb;
+        streak += max(vec3(0.0), s1 - 0.64) * 0.30;
+        streak += max(vec3(0.0), s2 - 0.64) * 0.30;
+        streak += max(vec3(0.0), s3 - 0.68) * 0.22;
+        streak += max(vec3(0.0), s4 - 0.68) * 0.22;
+        streak += max(vec3(0.0), s5 - 0.72) * 0.14;
+        streak += max(vec3(0.0), s6 - 0.72) * 0.14;
+        col.rgb += streak * uHalationTint * uAnamorphicStrength * 1.15;
+    }
+
+    // 3c. Optional ACES Filmic Tone Mapping + Teal/Orange Cinema Split-Toning
+    if (uFilmicStrength > 0.01) {
+        vec3 pre = col.rgb * 1.12;
+        vec3 mapped = acesFilmic(pre);
+        float lumF = dot(mapped, vec3(0.299, 0.587, 0.114));
+        vec3 shadowTint = vec3(0.02, 0.08, 0.12) * (1.0 - smoothstep(0.0, 0.52, lumF));
+        vec3 highTint   = vec3(0.09, 0.05, 0.0)  * smoothstep(0.45, 0.95, lumF);
+        vec3 graded = clamp(mapped + shadowTint + highTint, 0.0, 1.0);
+        col.rgb = mix(col.rgb, graded, clamp(uFilmicStrength * 0.72, 0.0, 0.88));
+    }
+
+    // 3d. Subtle GPU Sobel Ink Edge Accent + Spider-Verse Shadow Ben-Day Halftone
+    if (uInkEdgeStrength > 0.01) {
+        vec2 t1 = uInputSize.zw * 1.25;
+        float lL = dot(texture(uTexture, clamp(uv + vec2(-t1.x, 0.0), vec2(0.0), uvMax)).rgb, vec3(0.3, 0.59, 0.11));
+        float lR = dot(texture(uTexture, clamp(uv + vec2( t1.x, 0.0), vec2(0.0), uvMax)).rgb, vec3(0.3, 0.59, 0.11));
+        float lU = dot(texture(uTexture, clamp(uv + vec2(0.0, -t1.y), vec2(0.0), uvMax)).rgb, vec3(0.3, 0.59, 0.11));
+        float lD = dot(texture(uTexture, clamp(uv + vec2(0.0,  t1.y), vec2(0.0), uvMax)).rgb, vec3(0.3, 0.59, 0.11));
+        float edge = smoothstep(0.14, 0.42, abs(lR - lL) + abs(lD - lU));
+        col.rgb *= 1.0 - edge * uInkEdgeStrength * 0.48;
+    }
+    if (uHalftoneStrength > 0.01) {
+        float lumH = dot(col.rgb, vec3(0.299, 0.587, 0.114));
+        float shadowMask = 1.0 - smoothstep(0.08, 0.42, lumH);
+        if (shadowMask > 0.02) {
+            vec2 pxPos = normUv * outPx;
+            // 45-degree rotated Ben-Day dot grid
+            vec2 rot = vec2(pxPos.x + pxPos.y, pxPos.y - pxPos.x) * 0.14;
+            vec2 cell = fract(rot) - 0.5;
+            float dotDist = length(cell);
+            float dotRad = 0.24 + shadowMask * 0.18;
+            float dotMask = 1.0 - smoothstep(dotRad - 0.06, dotRad + 0.06, dotDist);
+            col.rgb *= 1.0 - dotMask * shadowMask * uHalftoneStrength * 0.34;
+        }
     }
 
     // 4. Aesthetic Color Grades (Noir / Sepia / Cyberpunk Neon)
@@ -288,6 +377,14 @@ export interface PostFxShaderUniforms {
   letterbox: number;
   paperStrength: number;
   celContrast: number;
+  dofStrength: number;
+  dofFocusY: number;
+  filmicStrength: number;
+  anamorphicStrength: number;
+  inkEdgeStrength: number;
+  halftoneStrength: number;
+  motionBlurX: number;
+  motionBlurY: number;
 }
 
 export interface ShaderPresetPlugin {
@@ -371,6 +468,11 @@ export function resolvePostFxUniforms(
     flash?: number;
     flashColor?: string;
     styleShader?: StyleShaderProfile;
+    dofStrength?: number;
+    dofFocusY?: number;
+    motionBlurX?: number;
+    motionBlurY?: number;
+    anamorphicBoost?: number;
   },
 ): PostFxShaderUniforms {
   const base: PostFxShaderUniforms = {
@@ -400,6 +502,14 @@ export function resolvePostFxUniforms(
     letterbox: 0,
     paperStrength: 0,
     celContrast: 0,
+    dofStrength: extra?.dofStrength ?? 0,
+    dofFocusY: extra?.dofFocusY ?? 0.6,
+    filmicStrength: 0,
+    anamorphicStrength: extra?.anamorphicBoost ?? 0,
+    inkEdgeStrength: 0,
+    halftoneStrength: 0,
+    motionBlurX: extra?.motionBlurX ?? 0,
+    motionBlurY: extra?.motionBlurY ?? 0,
   };
 
   const plugin = SHADER_PRESET_PLUGINS[pp.preset];
@@ -427,7 +537,9 @@ export function resolvePostFxUniforms(
         base.halationTint = st.halationTint;
       }
     }
-    if (st.grainStrength !== undefined) base.grainStrength = Math.max(base.grainStrength, st.grainStrength);
+    if (st.grainStrength !== undefined) {
+      base.grainStrength = pp.filmGrain.enabled ? Math.max(base.grainStrength, st.grainStrength) : st.grainStrength;
+    }
     if (st.sepiaStrength !== undefined) base.sepiaStrength = Math.max(base.sepiaStrength, st.sepiaStrength);
     if (st.noirStrength !== undefined) base.noirStrength = Math.max(base.noirStrength, st.noirStrength);
     if (st.neonStrength !== undefined) base.neonStrength = Math.max(base.neonStrength, st.neonStrength);
@@ -435,6 +547,14 @@ export function resolvePostFxUniforms(
     if (st.vignetteStrength !== undefined && !pp.vignette.enabled) {
       base.vignetteStrength = st.vignetteStrength;
     }
+    if (st.dofStrength !== undefined) base.dofStrength = Math.max(base.dofStrength, st.dofStrength);
+    if (st.dofFocusY !== undefined && !(extra?.dofStrength && extra.dofStrength > 0.05)) {
+      base.dofFocusY = st.dofFocusY;
+    }
+    if (st.filmicStrength !== undefined) base.filmicStrength = Math.max(base.filmicStrength, st.filmicStrength);
+    if (st.anamorphicStrength !== undefined) base.anamorphicStrength = Math.max(base.anamorphicStrength, st.anamorphicStrength);
+    if (st.inkEdgeStrength !== undefined) base.inkEdgeStrength = Math.max(base.inkEdgeStrength, st.inkEdgeStrength);
+    if (st.halftoneStrength !== undefined) base.halftoneStrength = Math.max(base.halftoneStrength, st.halftoneStrength);
   }
 
   if (pp.psx.enabled) {
@@ -558,6 +678,24 @@ export function resolvePostFxUniforms(
         base.flashColor = hexToRgbNorm(eff.clip.color, [1, 1, 1]);
         break;
       }
+      case "tilt_shift_dof":
+        base.dofStrength = Math.max(base.dofStrength, clamp(0.95 * w, 0, 1.5));
+        break;
+      case "anamorphic_bloom":
+        base.anamorphicStrength = Math.max(base.anamorphicStrength, clamp(0.92 * w, 0, 1.4));
+        base.halationStrength = Math.max(base.halationStrength, 0.35 * w);
+        base.halationTint = hexToRgbNorm(eff.clip.color, [0.35, 0.78, 1.0]);
+        break;
+      case "spiderverse_halftone":
+        base.halftoneStrength = Math.max(base.halftoneStrength, clamp(0.75 * w, 0, 1.2));
+        base.inkEdgeStrength = Math.max(base.inkEdgeStrength, clamp(0.42 * w, 0, 0.85));
+        base.celContrast = Math.max(base.celContrast, 0.28 * w);
+        break;
+      case "filmic_teal_orange":
+        base.filmicStrength = Math.max(base.filmicStrength, clamp(0.95 * w, 0, 1.2));
+        base.vignetteStrength = Math.max(base.vignetteStrength, 0.34 * w);
+        base.grainStrength = Math.max(base.grainStrength, 0.06 * w);
+        break;
     }
   }
 
@@ -601,6 +739,14 @@ export class StoriaPostFxFilter extends Filter {
       uLetterbox: { value: 0, type: "f32" },
       uPaperStrength: { value: 0, type: "f32" },
       uCelContrast: { value: 0, type: "f32" },
+      uDofStrength: { value: 0, type: "f32" },
+      uDofFocusY: { value: 0.6, type: "f32" },
+      uFilmicStrength: { value: 0, type: "f32" },
+      uAnamorphicStrength: { value: 0, type: "f32" },
+      uInkEdgeStrength: { value: 0, type: "f32" },
+      uHalftoneStrength: { value: 0, type: "f32" },
+      uMotionBlurX: { value: 0, type: "f32" },
+      uMotionBlurY: { value: 0, type: "f32" },
     });
 
     const glProgram = GlProgram.from({
@@ -631,6 +777,11 @@ export class StoriaPostFxFilter extends Filter {
       flash?: number;
       flashColor?: string;
       styleShader?: StyleShaderProfile;
+      dofStrength?: number;
+      dofFocusY?: number;
+      motionBlurX?: number;
+      motionBlurY?: number;
+      anamorphicBoost?: number;
     },
   ): boolean {
     const resolved = resolvePostFxUniforms(pp, chromaticBurst, activeEffects, extra);
@@ -668,6 +819,14 @@ export class StoriaPostFxFilter extends Filter {
     u.uLetterbox = resolved.letterbox;
     u.uPaperStrength = resolved.paperStrength;
     u.uCelContrast = resolved.celContrast;
+    u.uDofStrength = resolved.dofStrength;
+    u.uDofFocusY = resolved.dofFocusY;
+    u.uFilmicStrength = resolved.filmicStrength;
+    u.uAnamorphicStrength = resolved.anamorphicStrength;
+    u.uInkEdgeStrength = resolved.inkEdgeStrength;
+    u.uHalftoneStrength = resolved.halftoneStrength;
+    u.uMotionBlurX = resolved.motionBlurX;
+    u.uMotionBlurY = resolved.motionBlurY;
 
     return (
       resolved.pixelateOn > 0.5 ||
@@ -687,7 +846,248 @@ export class StoriaPostFxFilter extends Filter {
       resolved.boilStrength > 0.005 ||
       resolved.letterbox > 0.005 ||
       resolved.paperStrength > 0.005 ||
-      resolved.celContrast > 0.005
+      resolved.celContrast > 0.005 ||
+      resolved.dofStrength > 0.01 ||
+      resolved.filmicStrength > 0.01 ||
+      resolved.anamorphicStrength > 0.01 ||
+      resolved.inkEdgeStrength > 0.01 ||
+      resolved.halftoneStrength > 0.01 ||
+      Math.abs(resolved.motionBlurX) + Math.abs(resolved.motionBlurY) > 0.35
     );
+  }
+}
+
+const CHROMA_KEY_FRAG = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+
+in vec2 vTextureCoord;
+out vec4 finalColor;
+
+uniform sampler2D uTexture;
+uniform vec3 uKeyColor;
+uniform float uSimilarity;
+uniform float uSmoothness;
+uniform float uSpill;
+
+vec2 rgbToCbCr(vec3 c) {
+    float cb = -0.168736 * c.r - 0.331264 * c.g + 0.5 * c.b;
+    float cr =  0.5 * c.r - 0.418688 * c.g - 0.081312 * c.b;
+    return vec2(cb, cr);
+}
+
+void main(void) {
+    vec4 tex = texture(uTexture, vTextureCoord);
+    vec3 rgb = tex.a > 0.001 ? tex.rgb / tex.a : tex.rgb;
+
+    vec2 keyCC = rgbToCbCr(uKeyColor);
+    vec2 pixCC = rgbToCbCr(rgb);
+    float dist = distance(pixCC, keyCC);
+
+    float edge0 = max(0.005, uSimilarity);
+    float edge1 = edge0 + max(0.005, uSmoothness);
+    float matte = smoothstep(edge0, edge1, dist);
+
+    // Despill: suppress key color reflection along semi-transparent hair/edges
+    float spillZone = 1.0 - smoothstep(edge0, edge1 + 0.14, dist);
+    if (uSpill > 0.005 && spillZone > 0.001) {
+        float luma = dot(rgb, vec3(0.299, 0.587, 0.114));
+        vec3 neutralized = mix(rgb, vec3(luma), spillZone * uSpill * 0.78);
+        // Clamp dominant key channel (green or blue) against average of remaining channels
+        if (uKeyColor.g >= uKeyColor.r && uKeyColor.g >= uKeyColor.b) {
+            float avgRB = 0.5 * (neutralized.r + neutralized.b);
+            neutralized.g = mix(neutralized.g, min(neutralized.g, avgRB), spillZone * uSpill);
+        } else if (uKeyColor.b >= uKeyColor.r && uKeyColor.b >= uKeyColor.g) {
+            float avgRG = 0.5 * (neutralized.r + neutralized.g);
+            neutralized.b = mix(neutralized.b, min(neutralized.b, avgRG), spillZone * uSpill);
+        }
+        rgb = neutralized;
+    }
+
+    float outAlpha = tex.a * matte;
+    finalColor = vec4(rgb * outAlpha, outAlpha);
+}
+`;
+
+/**
+ * WebGL2 YCbCr Chroma Key filter for green/blue/custom screen removal with spill suppression.
+ */
+export class ChromaKeyFilter extends Filter {
+  private readonly ckUniforms: UniformGroup;
+
+  constructor(opts?: {
+    keyColor?: string;
+    similarity?: number;
+    smoothness?: number;
+    spillSuppression?: number;
+  }) {
+    const rgb = hexToRgbNorm(opts?.keyColor ?? "#00ff00");
+    const ckUniforms = new UniformGroup({
+      uKeyColor: { value: new Float32Array(rgb), type: "vec3<f32>" },
+      uSimilarity: { value: clamp(opts?.similarity ?? 0.35, 0.01, 0.95), type: "f32" },
+      uSmoothness: { value: clamp(opts?.smoothness ?? 0.12, 0.005, 0.5), type: "f32" },
+      uSpill: { value: clamp(opts?.spillSuppression ?? 0.55, 0, 1), type: "f32" },
+    });
+
+    const glProgram = GlProgram.from({
+      vertex: DEFAULT_FILTER_VERT,
+      fragment: CHROMA_KEY_FRAG,
+      name: "storia-chroma-key-filter",
+    });
+
+    super({
+      glProgram,
+      resources: {
+        ckUniforms,
+      },
+    });
+    this.ckUniforms = ckUniforms;
+  }
+
+  update(keyColor: string, similarity: number, smoothness: number, spillSuppression: number): void {
+    const rgb = hexToRgbNorm(keyColor);
+    const u = this.ckUniforms.uniforms;
+    const arr = u.uKeyColor as Float32Array;
+    arr[0] = rgb[0];
+    arr[1] = rgb[1];
+    arr[2] = rgb[2];
+    u.uSimilarity = clamp(similarity, 0.01, 0.95);
+    u.uSmoothness = clamp(smoothness, 0.005, 0.5);
+    u.uSpill = clamp(spillSuppression, 0, 1);
+  }
+}
+
+const SPRITE_MATERIAL_FRAG = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+
+in vec2 vTextureCoord;
+out vec4 finalColor;
+
+uniform sampler2D uTexture;
+uniform vec4 uInputSize;
+uniform vec4 uOutputFrame;
+
+uniform vec3  uRimColor;
+uniform float uRimStrength;
+uniform vec2  uRimDir;
+uniform float uRimWidthPx;
+uniform vec3  uAmbientTint;
+uniform float uAmbientMix;
+
+void main(void) {
+    vec4 tex = texture(uTexture, vTextureCoord);
+    if (tex.a < 0.01) {
+        finalColor = vec4(0.0);
+        return;
+    }
+
+    vec2 uvMax = max(uOutputFrame.zw * uInputSize.zw, vec2(0.0001));
+    vec3 rgb = tex.rgb / max(tex.a, 0.001);
+
+    // Sample alpha along key-light direction + flanking ±25deg rays for smooth curved silhouette rim lighting
+    vec2 step1 = uRimDir * uInputSize.zw * uRimWidthPx;
+    vec2 step2 = step1 * 1.95;
+    vec2 perp  = vec2(-uRimDir.y, uRimDir.x);
+    vec2 dirA  = normalize(uRimDir + perp * 0.44) * uInputSize.zw * uRimWidthPx * 1.25;
+    vec2 dirB  = normalize(uRimDir - perp * 0.44) * uInputSize.zw * uRimWidthPx * 1.25;
+
+    float a1 = texture(uTexture, clamp(vTextureCoord + step1, vec2(0.0), uvMax)).a;
+    float a2 = texture(uTexture, clamp(vTextureCoord + step2, vec2(0.0), uvMax)).a;
+    float aA = texture(uTexture, clamp(vTextureCoord + dirA,  vec2(0.0), uvMax)).a;
+    float aB = texture(uTexture, clamp(vTextureCoord + dirB,  vec2(0.0), uvMax)).a;
+    float aBack = texture(uTexture, clamp(vTextureCoord - step1 * 1.35, vec2(0.0), uvMax)).a;
+
+    float lightEdge = clamp(1.0 - min(min(a1, a2), (aA + aB) * 0.5), 0.0, 1.0);
+    float rimMask = lightEdge * smoothstep(0.22, 0.88, tex.a);
+    float shadowEdge = clamp(1.0 - aBack, 0.0, 1.0) * smoothstep(0.25, 0.88, tex.a);
+
+    // Environmental bounce tint so 2D sprites physically belong inside the 3D lighting mood
+    if (uAmbientMix > 0.005) {
+        float lum = dot(rgb, vec3(0.299, 0.587, 0.114));
+        vec3 wrapped = rgb * (1.0 - uAmbientMix * 0.35) + uAmbientTint * uAmbientMix * (0.42 + 0.58 * (1.0 - lum));
+        rgb = mix(rgb, wrapped, clamp(uAmbientMix * 2.2, 0.0, 0.55));
+        // Subtle cool bounce shadow opposite the key light
+        rgb = mix(rgb, rgb * (0.72 + uAmbientTint * 0.38), shadowEdge * uAmbientMix * 1.8);
+    }
+
+    // Crisp scene-matched silhouette rim highlight
+    if (uRimStrength > 0.01) {
+        rgb += uRimColor * rimMask * uRimStrength * 0.88;
+    }
+
+    finalColor = vec4(clamp(rgb, 0.0, 1.0) * tex.a, tex.a);
+}
+`;
+
+/**
+ * WebGL2 per-layer 2D-in-3D Material Lighting Filter:
+ * paints directional scene-matched silhouette rim lighting and ambient bounce wrap
+ * onto 2D characters, sprites, and props so they physically integrate into 3D worlds.
+ */
+export class SpriteMaterialFilter extends Filter {
+  private readonly matUniforms: UniformGroup;
+
+  constructor() {
+    const matUniforms = new UniformGroup({
+      uRimColor: { value: new Float32Array([1.0, 0.72, 0.45]), type: "vec3<f32>" },
+      uRimStrength: { value: 0.65, type: "f32" },
+      uRimDir: { value: new Float32Array([0.78, -0.62]), type: "vec2<f32>" },
+      uRimWidthPx: { value: 4.5, type: "f32" },
+      uAmbientTint: { value: new Float32Array([0.12, 0.18, 0.34]), type: "vec3<f32>" },
+      uAmbientMix: { value: 0.1, type: "f32" },
+    });
+
+    const glProgram = GlProgram.from({
+      vertex: DEFAULT_FILTER_VERT,
+      fragment: SPRITE_MATERIAL_FRAG,
+      name: "storia-sprite-material-filter",
+    });
+
+    super({
+      glProgram,
+      padding: 6,
+      resources: {
+        matUniforms,
+      },
+    });
+    this.matUniforms = matUniforms;
+  }
+
+  update(params: {
+    rimColor: string;
+    rimStrength: number;
+    rimAngleDeg: number;
+    rimWidthPx: number;
+    ambientTint: string;
+    ambientMix: number;
+  }): void {
+    const u = this.matUniforms.uniforms;
+    const rRgb = hexToRgbNorm(params.rimColor, [1, 0.8, 0.5]);
+    const rArr = u.uRimColor as Float32Array;
+    rArr[0] = rRgb[0];
+    rArr[1] = rRgb[1];
+    rArr[2] = rRgb[2];
+
+    u.uRimStrength = clamp(params.rimStrength, 0, 1.4);
+
+    const rad = (params.rimAngleDeg * Math.PI) / 180;
+    const dArr = u.uRimDir as Float32Array;
+    dArr[0] = Math.cos(rad);
+    dArr[1] = Math.sin(rad);
+
+    u.uRimWidthPx = clamp(params.rimWidthPx, 1.5, 14);
+
+    const aRgb = hexToRgbNorm(params.ambientTint, [0.12, 0.18, 0.32]);
+    const aArr = u.uAmbientTint as Float32Array;
+    aArr[0] = aRgb[0];
+    aArr[1] = aRgb[1];
+    aArr[2] = aRgb[2];
+
+    u.uAmbientMix = clamp(params.ambientMix, 0, 0.45);
   }
 }

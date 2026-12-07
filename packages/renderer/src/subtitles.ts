@@ -360,6 +360,55 @@ function drawOverlayContainer(
     return;
   }
 
+  if (overlay === "citation_bar") {
+    // Academic / editorial vertical accent bar on the left (Video 2 citation look)
+    const g = new Graphics();
+    const barCol = hexToNumber(style.accentWordColor || style.activeWordColor, 0x2563eb);
+    g.roundRect(x, y, bw, bh, 6 * scaleRef).fill({
+      color: hexToNumber(style.backgroundBox.color, 0x0b0d12),
+      alpha: 0.72,
+    });
+    g.rect(x, y + 4 * scaleRef, 5 * scaleRef, Math.max(8, bh - 8 * scaleRef)).fill({
+      color: barCol,
+      alpha: 0.98,
+    });
+    row.addChild(g);
+    return;
+  }
+
+  if (overlay === "terminal_pill") {
+    // Sci-Tech rounded dark command bar with thin border + blinking acid-lime cursor block
+    const g = new Graphics();
+    const accentCol = hexToNumber(style.activeWordColor, 0xccff00);
+    const pillR = Math.min(16 * scaleRef, bh * 0.32);
+    // Subtle halftone shadow strip below bar
+    g.roundRect(x + 4 * scaleRef, y + 5 * scaleRef, bw + 18 * scaleRef, bh, pillR).fill({
+      color: 0xffffff,
+      alpha: 0.08,
+    });
+    g.roundRect(x, y, bw + 18 * scaleRef, bh, pillR).fill({
+      color: hexToNumber(style.backgroundBox.color, 0x0b0d12),
+      alpha: 0.94,
+    });
+    g.roundRect(x, y, bw + 18 * scaleRef, bh, pillR).stroke({
+      color: 0xe5e7eb,
+      width: 2 * scaleRef,
+      alpha: 0.85,
+    });
+    // Blinking terminal cursor block at right end
+    const blinkOn = Math.floor(globalTimeSec * 2.6) % 2 === 0;
+    if (blinkOn) {
+      const curW = Math.max(8, 11 * scaleRef);
+      const curH = Math.max(12, bh * 0.54);
+      g.rect(x + bw + 2 * scaleRef, y + (bh - curH) * 0.5, curW, curH).fill({
+        color: accentCol,
+        alpha: 0.96,
+      });
+    }
+    row.addChild(g);
+    return;
+  }
+
   if (style.backgroundBox.enabled) {
     const bg = new Graphics();
     bg.roundRect(x, y, bw, bh, rad).fill({
@@ -711,6 +760,10 @@ export function renderSubtitles(
     } else if (isActive && (style.activeWordEffect === "pill_solid" || style.activeWordEffect === "gradient_pill")) {
       // On solid colored pill, keep crisp white text for maximum CapCut legibility
       fillHex = "#ffffff";
+    } else if (style.activeWordEffect === "dim_focus" || style.activeWordEffect === "selection_box") {
+      // Editorial documentary progressive focus: keep text crisp white (non-active words dim via alpha below)
+      if (w.emphasis === "alert") fillHex = style.alertWordColor;
+      else fillHex = isActive || isKeyword ? "#ffffff" : style.color;
     } else if (isActive && style.activeWordEffect !== "none") {
       if (w.emphasis === "alert") fillHex = style.alertWordColor;
       else if (w.emphasis === "accent") fillHex = style.accentWordColor;
@@ -784,7 +837,14 @@ export function renderSubtitles(
     const textStyle = new TextStyle({
       fontFamily: `${style.fontFamily}, "Figtree", "Inter", system-ui, sans-serif`,
       fontSize,
-      fontWeight: String(w.styleOverride?.fontWeight ?? style.fontWeight) as TextStyle["fontWeight"],
+      fontWeight: String(
+        w.styleOverride?.fontWeight ??
+          (style.activeWordEffect === "dim_focus" && !isActive && !isKeyword
+            ? Math.min(500, style.fontWeight)
+            : style.activeWordEffect === "dim_focus" && (isActive || isKeyword)
+              ? Math.max(800, style.fontWeight)
+              : style.fontWeight),
+      ) as TextStyle["fontWeight"],
       fontStyle: w.styleOverride?.italic ? "italic" : "normal",
       letterSpacing: style.letterSpacing * scaleRef,
       fill: hexToNumber(fillHex, 0xffffff),
@@ -800,6 +860,9 @@ export function renderSubtitles(
     node.scale.set(wordScale);
     if (i >= visibleCount) {
       node.alpha = 0;
+    } else if (style.activeWordEffect === "dim_focus" && !isActive && !isKeyword) {
+      // Documentary editorial dimming on non-active context words
+      node.alpha = 0.48;
     }
 
     builtWords.push({
@@ -875,8 +938,51 @@ export function renderSubtitles(
           : style.activeWordColor);
     const accentNum = hexToNumber(accentHex, 0xffd447);
 
-    // Background word effects (pill_solid, gradient_pill, box, highlight_sweep, fire_badge, comic_burst, keyword badges)
-    if (item.isActive && (style.activeWordEffect === "pill_solid" || style.activeWordEffect === "gradient_pill")) {
+    // Background word effects (selection_box Figma frame, pill_solid, gradient_pill, box, highlight_sweep, fire_badge, comic_burst, keyword badges)
+    if (
+      (item.isActive && style.activeWordEffect === "selection_box") ||
+      (item.isKeyword && item.effectiveKwFx === "selection_box")
+    ) {
+      // Iconic Figma / Design-Tool Selection Bounding Box with 4 square corner handles (Video 1!)
+      const boxG = new Graphics();
+      const selCol = hexToNumber(
+        item.word.styleOverride?.boxColor ?? (style.accentWordColor || "#3b82f6"),
+        0x3b82f6,
+      );
+      const snapK = item.isActive ? evaluateEasing(clamp(state.activeWordProgress * 3.5, 0, 1), "springSnappy") : 1;
+      const px = 10 * scaleRef * (0.85 + 0.15 * snapK);
+      const py = 5 * scaleRef * (0.85 + 0.15 * snapK);
+      const bx = wx - item.width * 0.5 - px;
+      const by = wy - item.height * 0.5 - py;
+      const bw = item.width + px * 2;
+      const bh = item.height + py * 2;
+      const hSize = Math.max(5, 7 * scaleRef);
+
+      // Soft translucent selection tint + razor-sharp 2px blue frame
+      boxG.rect(bx, by, bw, bh).fill({ color: selCol, alpha: 0.18 });
+      boxG.rect(bx, by, bw, bh).stroke({ color: selCol, width: Math.max(2, 2.4 * scaleRef), alpha: 0.98 });
+
+      // 4 crisp corner handles (white center + selection-blue border)
+      const handleCoords: [number, number][] = [
+        [bx, by],
+        [bx + bw, by],
+        [bx, by + bh],
+        [bx + bw, by + bh],
+      ];
+      for (const [hx, hy] of handleCoords) {
+        boxG
+          .rect(hx - hSize * 0.5, hy - hSize * 0.5, hSize, hSize)
+          .fill({ color: 0xffffff, alpha: 0.98 })
+          .stroke({ color: selCol, width: Math.max(1.5, 2 * scaleRef), alpha: 1 });
+      }
+      // Subtle top-left anchor dot (matches the iconic design-editor badge motif)
+      boxG.circle(bx - 12 * scaleRef, by + 2 * scaleRef, Math.max(2.5, 3.2 * scaleRef)).stroke({
+        color: selCol,
+        width: Math.max(1.2, 1.5 * scaleRef),
+        alpha: 0.72,
+      });
+      row.addChild(boxG);
+    } else if (item.isActive && (style.activeWordEffect === "pill_solid" || style.activeWordEffect === "gradient_pill")) {
       const pill = new Graphics();
       const px = 14 * scaleRef;
       const py = 7 * scaleRef;

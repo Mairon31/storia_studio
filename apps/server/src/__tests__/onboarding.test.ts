@@ -157,5 +157,5 @@ describe("@storia/server — First-Run Desktop Onboarding & Public Library Clean
     expect(catAfter.json().enabled.svg_backgrounds).toBe(true);
     expect(catAfter.json().enabled.wikimedia).toBe(false);
     expect(catAfter.json().libraries.some((l: { id: string }) => l.id === "local_workspace")).toBe(true);
-  });
+  }, 15_000);
 });

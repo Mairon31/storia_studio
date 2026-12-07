@@ -1,12 +1,22 @@
 import React, { useEffect } from "react";
+import { AiAgentHud } from "./components/AiAgentHud";
+import { WorkspaceShell } from "./components/AppNavigationRail";
 import { AppSettingsModal } from "./components/AppSettingsModal";
+import { BrandKitsModal } from "./components/BrandKitsModal";
+import { CommandPaletteModal } from "./components/CommandPaletteModal";
 import { ExportModal } from "./components/ExportModal";
 import { HomeDashboard } from "./components/HomeDashboard";
 import { Inspector } from "./components/Inspector";
 import { LeftSidebar } from "./components/LeftSidebar";
 import { MobileStudioLayout } from "./components/MobileStudioLayout";
 import { OnboardingWizard } from "./components/OnboardingWizard";
+import { AccountsCenterView } from "./components/publisher/AccountsCenterView";
+import { AnalyticsDashboardView } from "./components/publisher/AnalyticsDashboardView";
+import { ContentCalendarView } from "./components/publisher/ContentCalendarView";
+import { PublisherWorkspace } from "./components/publisher/PublisherWorkspace";
+import { AiHubView, AssetsWorkspaceHub } from "./components/publisher/WorkspaceHubs";
 import { RemoteUnlockModal } from "./components/RemoteUnlockModal";
+import { ThumbnailModal } from "./components/ThumbnailModal";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { ReplaceResourceModal } from "./components/ReplaceResourceModal";
 import { SvgCodeEditorDrawer } from "./components/SvgCodeEditorDrawer";
@@ -16,9 +26,12 @@ import { Viewport } from "./components/Viewport";
 import { useDeviceLayout } from "./hooks/useDeviceLayout";
 import { setRemoteAuthRequiredListener } from "./lib/api";
 import { ensureBundledFontsLoaded, ensureGoogleFontLoaded, loadLocalFontAsset } from "./lib/fonts";
+import { matchesShortcutCombo } from "./lib/shortcuts";
 import { useStudioStore } from "./store/useStudioStore";
+import { tx, useUiText } from "./i18n";
 
 export const App: React.FC = () => {
+  useUiText();
   const layout = useDeviceLayout();
   const bootstrap = useStudioStore((s) => s.bootstrap);
   const project = useStudioStore((s) => s.project);
@@ -30,6 +43,12 @@ export const App: React.FC = () => {
   const stepFrames = useStudioStore((s) => s.stepFrames);
   const saveProjectNow = useStudioStore((s) => s.saveProjectNow);
   const setExportModalOpen = useStudioStore((s) => s.setExportModalOpen);
+  const setCommandPaletteOpen = useStudioStore((s) => s.setCommandPaletteOpen);
+  const setBrandKitsModalOpen = useStudioStore((s) => s.setBrandKitsModalOpen);
+  const setThumbnailModalOpen = useStudioStore((s) => s.setThumbnailModalOpen);
+  const splitAudioClipAtPlayhead = useStudioStore((s) => s.splitAudioClipAtPlayhead);
+  const toggleSnap = useStudioStore((s) => s.toggleSnap);
+  const customShortcuts = useStudioStore((s) => s.appSettings.customShortcuts);
   const selectedSceneId = useStudioStore((s) => s.selectedSceneId);
   const selectedLayerId = useStudioStore((s) => s.selectedLayerId);
   const selectLayer = useStudioStore((s) => s.selectLayer);
@@ -49,7 +68,7 @@ export const App: React.FC = () => {
       if (url.searchParams.get("remote_auth") === "invalid") {
         setRemoteAuthRequired(
           true,
-          "El enlace de acceso móvil expiró o fue revocado. Copia el nuevo enlace desde tu PC en Ajustes › Conexión Remota.",
+          tx("El enlace de acceso móvil expiró o fue revocado. Copia el nuevo enlace desde tu PC en Ajustes › Conexión Remota."),
         );
         url.searchParams.delete("remote_auth");
         window.history.replaceState({}, "", url.pathname + url.search + url.hash);
@@ -79,17 +98,32 @@ export const App: React.FC = () => {
     }
   }, [project.subtitles.style.fontFamily, project.subtitles.style.fontSource, project.assets]);
 
-  // Global NLE keyboard shortcuts (Space, Left/Right, Undo/Redo, Ctrl+S, Ctrl+E, Delete)
+  // Global customizable NLE keyboard shortcuts (Ctrl+K, Space, Arrows, Undo/Redo, Split, Snap, Brand Kits, Thumbnail, Delete)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      if (matchesShortcutCombo(e, customShortcuts.commandPalette)) {
+        e.preventDefault();
+        setCommandPaletteOpen(!useStudioStore.getState().commandPaletteOpen);
+        return;
+      }
+      if (matchesShortcutCombo(e, customShortcuts.save)) {
         e.preventDefault();
         if (activeView === "editor") void saveProjectNow();
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "e") {
+      if (matchesShortcutCombo(e, customShortcuts.export)) {
         e.preventDefault();
         if (activeView === "editor") setExportModalOpen(true);
+        return;
+      }
+      if (matchesShortcutCombo(e, customShortcuts.openBrandKits)) {
+        e.preventDefault();
+        if (activeView === "editor") setBrandKitsModalOpen(true);
+        return;
+      }
+      if (matchesShortcutCombo(e, customShortcuts.openThumbnail)) {
+        e.preventDefault();
+        if (activeView === "editor") setThumbnailModalOpen(true);
         return;
       }
       if (activeView !== "editor") return;
@@ -104,14 +138,15 @@ export const App: React.FC = () => {
               (target as HTMLInputElement).type?.toLowerCase() ?? "text",
             )));
 
-      // Undo / Redo (Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y) work globally across sliders, selects, checkboxes & panels
-      if ((e.ctrlKey || e.metaKey) && !isTextInput && e.key.toLowerCase() === "z") {
+      // Undo / Redo work globally across sliders, selects, checkboxes & panels
+      if (!isTextInput && matchesShortcutCombo(e, customShortcuts.redo)) {
         e.preventDefault();
-        if (e.shiftKey) {
-          redo();
-        } else {
-          undo();
-        }
+        redo();
+        return;
+      }
+      if (!isTextInput && matchesShortcutCombo(e, customShortcuts.undo)) {
+        e.preventDefault();
+        undo();
         return;
       }
       if ((e.ctrlKey || e.metaKey) && !isTextInput && e.key.toLowerCase() === "y") {
@@ -128,16 +163,22 @@ export const App: React.FC = () => {
           target.isContentEditable);
       if (isEditing) return;
 
-      if (e.code === "Space") {
+      if (matchesShortcutCombo(e, customShortcuts.playPause)) {
         e.preventDefault();
         togglePlay();
-      } else if (e.key === "ArrowLeft") {
+      } else if (matchesShortcutCombo(e, customShortcuts.stepBack, { ignoreShift: true })) {
         e.preventDefault();
         stepFrames(e.shiftKey ? -5 : -1);
-      } else if (e.key === "ArrowRight") {
+      } else if (matchesShortcutCombo(e, customShortcuts.stepForward, { ignoreShift: true })) {
         e.preventDefault();
         stepFrames(e.shiftKey ? 5 : 1);
-      } else if ((e.key === "Delete" || e.key === "Backspace") && selectedSceneId && selectedLayerId) {
+      } else if (matchesShortcutCombo(e, customShortcuts.splitClip)) {
+        e.preventDefault();
+        splitAudioClipAtPlayhead();
+      } else if (matchesShortcutCombo(e, customShortcuts.toggleSnap)) {
+        e.preventDefault();
+        toggleSnap();
+      } else if (matchesShortcutCombo(e, customShortcuts.deleteLayer) && selectedSceneId && selectedLayerId) {
         const scene = project.scenes.find((s) => s.id === selectedSceneId);
         const layer = scene?.layers.find((l) => l.id === selectedLayerId);
         if (layer && layer.type !== "background" && !layer.locked) {
@@ -152,10 +193,16 @@ export const App: React.FC = () => {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
     activeView,
+    customShortcuts,
     togglePlay,
     stepFrames,
     saveProjectNow,
     setExportModalOpen,
+    setCommandPaletteOpen,
+    setBrandKitsModalOpen,
+    setThumbnailModalOpen,
+    splitAudioClipAtPlayhead,
+    toggleSnap,
     selectedSceneId,
     selectedLayerId,
     project.scenes,
@@ -191,63 +238,162 @@ export const App: React.FC = () => {
     };
   }, [beginHistoryBatch, endHistoryBatch]);
 
+  // Keep every <input type="range"> CSS `--range-pct` synchronized for crisp live fill tracks
+  useEffect(() => {
+    const syncRange = (el: HTMLInputElement) => {
+      const min = el.min !== "" ? Number(el.min) : 0;
+      const max = el.max !== "" ? Number(el.max) : 100;
+      const val = Number(el.value);
+      const pct = max > min && Number.isFinite(val) ? Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100)) : 0;
+      el.style.setProperty("--range-pct", `${pct.toFixed(2)}%`);
+    };
+
+    const syncAll = (root: ParentNode = document) => {
+      root.querySelectorAll<HTMLInputElement>('input[type="range"]').forEach(syncRange);
+    };
+
+    let rafId: number | null = null;
+    const scheduleSyncAll = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        syncAll();
+      });
+    };
+
+    syncAll();
+
+    const onInputEvent = (e: Event) => {
+      const target = e.target;
+      if (target instanceof HTMLInputElement && target.type === "range") {
+        syncRange(target);
+      } else {
+        scheduleSyncAll();
+      }
+    };
+
+    const observer = new MutationObserver((records) => {
+      for (const rec of records) {
+        if (rec.type === "attributes" && rec.target instanceof HTMLInputElement && rec.target.type === "range") {
+          syncRange(rec.target);
+        } else if (rec.type === "childList" && rec.addedNodes.length > 0) {
+          scheduleSyncAll();
+          break;
+        }
+      }
+    });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["value", "min", "max"],
+    });
+
+    window.addEventListener("input", onInputEvent, true);
+    window.addEventListener("change", onInputEvent, true);
+    window.addEventListener("click", scheduleSyncAll, true);
+    window.addEventListener("keyup", scheduleSyncAll, true);
+
+    return () => {
+      observer.disconnect();
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("input", onInputEvent, true);
+      window.removeEventListener("change", onInputEvent, true);
+      window.removeEventListener("click", scheduleSyncAll, true);
+      window.removeEventListener("keyup", scheduleSyncAll, true);
+    };
+  }, []);
+
+  const isEditorView = activeView === "editor";
+
   return (
     <div
       className={`h-[100dvh] w-screen flex flex-col overflow-hidden ${
-        layout.isMobileOrTablet ? "p-1.5 gap-1.5 pt-safe px-safe" : "p-2.5 gap-2.5"
+        isEditorView
+          ? layout.isMobileOrTablet
+            ? "p-1.5 gap-1.5 pt-safe px-safe"
+            : "p-2.5 gap-2.5"
+          : ""
       }`}
       style={{ background: "var(--bg-canvas)" }}
     >
       {busyNotice && (
         <div
-          className="px-3 py-1.5 rounded-xl text-[11px] flex items-center justify-between shrink-0"
+          className={`px-3 py-1.5 text-[11px] flex items-center justify-between shrink-0 ${
+            isEditorView ? "rounded-xl" : "border-b"
+          }`}
           style={{
             background: "rgba(76, 230, 200, 0.14)",
-            border: "1px solid rgba(76, 230, 200, 0.42)",
+            borderColor: "rgba(76, 230, 200, 0.35)",
+            borderWidth: isEditorView ? 1 : undefined,
             color: "var(--accent-teal)",
           }}
         >
-          <span className="truncate">{busyNotice}</span>
+          <span className="truncate">{tx(busyNotice)}</span>
         </div>
       )}
 
       {lastError && (
         <div
-          className="px-3 py-1.5 rounded-xl text-[11px] flex items-center justify-between gap-2 shrink-0"
+          className={`px-3 py-1.5 text-[11px] flex items-center justify-between gap-2 shrink-0 ${
+            isEditorView ? "rounded-xl" : "border-b"
+          }`}
           style={{
             background: "rgba(255, 100, 112, 0.14)",
-            border: "1px solid rgba(255, 100, 112, 0.4)",
+            borderColor: "rgba(255, 100, 112, 0.38)",
+            borderWidth: isEditorView ? 1 : undefined,
             color: "var(--text-primary)",
           }}
         >
-          <span className="truncate">{lastError}</span>
+          <span className="truncate">{tx(lastError)}</span>
           <button className="studio-btn !py-0.5 !px-2 !text-[10px] shrink-0" onClick={clearError}>
-            Cerrar
-          </button>
+            {tx("Cerrar")}{" "}</button>
         </div>
       )}
 
-      {activeView === "home" ? (
-        <HomeDashboard />
-      ) : layout.isMobileOrTablet ? (
-        <MobileStudioLayout layout={layout} />
+      {isEditorView ? (
+        layout.isMobileOrTablet ? (
+          <MobileStudioLayout layout={layout} />
+        ) : (
+          <>
+            <TopBar />
+
+            {/* Main Workspace: Left Sidebar | Live 60 FPS Viewport | Right Inspector */}
+            <main className="flex-1 min-h-0 flex gap-2.5">
+              <LeftSidebar />
+              <Viewport />
+              <Inspector />
+            </main>
+
+            {/* Bottom Multi-track Timeline */}
+            <Timeline />
+          </>
+        )
       ) : (
-        <>
-          <TopBar />
-
-          {/* Main Workspace: Left Sidebar | Live 60 FPS Viewport | Right Inspector */}
-          <main className="flex-1 min-h-0 flex gap-2.5">
-            <LeftSidebar />
-            <Viewport />
-            <Inspector />
-          </main>
-
-          {/* Bottom Multi-track Timeline */}
-          <Timeline />
-        </>
+        <WorkspaceShell>
+          {activeView === "home" ? (
+            <HomeDashboard />
+          ) : activeView === "assets" ? (
+            <AssetsWorkspaceHub />
+          ) : activeView === "ai" ? (
+            <AiHubView />
+          ) : activeView === "publisher" ? (
+            <PublisherWorkspace />
+          ) : activeView === "calendar" ? (
+            <ContentCalendarView />
+          ) : activeView === "analytics" ? (
+            <AnalyticsDashboardView />
+          ) : (
+            <AccountsCenterView />
+          )}
+        </WorkspaceShell>
       )}
 
       <ExportModal />
+      <BrandKitsModal />
+      <ThumbnailModal />
+      <CommandPaletteModal />
+      <AiAgentHud />
       <ReplaceResourceModal />
       <SvgCodeEditorDrawer />
       <AppSettingsModal />

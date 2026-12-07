@@ -4,6 +4,7 @@ import type { TransitionSfxPreset, TransitionType } from "@storia/schema";
 import { studioApi } from "../lib/api";
 import { audioEngine } from "../lib/audioEngine";
 import { useStudioStore } from "../store/useStudioStore";
+import { tx, useUiText } from "../i18n";
 
 export interface TransitionDef {
   id: TransitionType;
@@ -22,6 +23,10 @@ export const TRANSITION_CATALOG: TransitionDef[] = [
   { id: "spin_right", label: "Spin Right", group: "zoom", desc: "Giro cámara derecha", defaultSfx: "whip" },
   { id: "match_cut", label: "Match Cut", group: "zoom", desc: "Empalme con destello", defaultSfx: "impact" },
   { id: "morph", label: "Morph Blur", group: "zoom", desc: "Desenfoque con pulso", defaultSfx: "whoosh" },
+  { id: "depth_zoom_3d", label: "Zoom 3D Prof.", group: "zoom", desc: "Inmersión eje Z + bokeh", defaultSfx: "whoosh_deep" },
+  { id: "card_flip_3d", label: "Giro Tarjeta 3D", group: "zoom", desc: "Volteo 3D en perspectiva", defaultSfx: "whip" },
+  { id: "cube_rotate_3d", label: "Cubo 3D", group: "zoom", desc: "Rotación de cubo 3D", defaultSfx: "whoosh_deep" },
+  { id: "portal_vortex", label: "Portal Vórtice", group: "zoom", desc: "Espiral luminosa portal", defaultSfx: "shimmer_gold" },
 
   { id: "whip_left", label: "Whip Left", group: "whip", desc: "Barrido rápido izq.", defaultSfx: "whip" },
   { id: "whip_right", label: "Whip Right", group: "whip", desc: "Barrido rápido der.", defaultSfx: "whip" },
@@ -38,6 +43,8 @@ export const TRANSITION_CATALOG: TransitionDef[] = [
   { id: "film_burn", label: "Film Burn", group: "optical", desc: "Quemado celuloide", defaultSfx: "shimmer_gold" },
   { id: "flash", label: "Flash Impact", group: "optical", desc: "Destello cámara", defaultSfx: "flash" },
   { id: "pixelate", label: "Pixelate", group: "optical", desc: "Mosaico 8-bit/PSX", defaultSfx: "glitch" },
+  { id: "dof_blur_cross", label: "Bokeh DoF Cross", group: "optical", desc: "Desenfoque óptico cine", defaultSfx: "whoosh" },
+  { id: "anamorphic_flare_wipe", label: "Flare Anamórfico", group: "optical", desc: "Barrido destello lente", defaultSfx: "shimmer_gold" },
 
   { id: "liquid_wipe", label: "Liquid Wipe", group: "wipe", desc: "Cortinilla de acento", defaultSfx: "whoosh" },
   { id: "wipe_left", label: "Wipe Left", group: "wipe", desc: "Cortinilla izquierda", defaultSfx: "whoosh" },
@@ -56,6 +63,8 @@ export const TRANSITION_CATALOG: TransitionDef[] = [
   { id: "fade", label: "Fade Negro", group: "wipe", desc: "Fundido a negro", defaultSfx: "none" },
   { id: "dissolve", label: "Disolver", group: "wipe", desc: "Fundido suave A→B", defaultSfx: "none" },
   { id: "fade_white", label: "Fade Blanco", group: "wipe", desc: "Fundido luminoso", defaultSfx: "flash" },
+  { id: "parallax_wipe_25d", label: "Paralaje 2.5D", group: "wipe", desc: "Capas profundas escalonadas", defaultSfx: "whoosh_deep" },
+  { id: "ink_brush_wipe", label: "Pincel Tinta", group: "wipe", desc: "Brochazo orgánico tinta", defaultSfx: "whip" },
   { id: "cut", label: "Corte Seco", group: "wipe", desc: "Sin transición", defaultSfx: "none" },
 ];
 
@@ -87,34 +96,44 @@ export const TransitionThumb: React.FC<{
   accentColor: string;
   animate: boolean;
 }> = ({ type, accentColor, animate }) => {
+  useUiText();
   const animClass = !animate
     ? ""
-    : type === "snap_zoom" || type === "zoom_through" || type === "zoom_pupil" || type === "zoom_rotate" || type === "match_cut" || type === "morph"
+    : type === "snap_zoom" || type === "zoom_through" || type === "zoom_pupil" || type === "zoom_rotate" || type === "match_cut" || type === "morph" || type === "depth_zoom_3d" || type === "dof_blur_cross"
       ? "st-anim-zoom"
-      : type === "spin_left" || type === "spin_right"
+      : type === "spin_left" || type === "spin_right" || type === "portal_vortex"
         ? "st-sub-spin-pop"
-        : type === "whip_left" || type === "slide_left"
-          ? "st-anim-whip-l"
-          : type === "whip_right" || type === "slide_right"
-            ? "st-anim-whip-r"
-            : type === "whip_up" || type === "slide_up" || type === "wipe_up"
-              ? "st-anim-whip-u"
-              : type === "whip_down" || type === "slide_down" || type === "wipe_down" || type === "shutter_blink"
-                ? "st-anim-whip-d"
-                : type === "glitch" || type === "rgb_split" || type === "pixelate"
-                  ? "st-anim-glitch"
-                  : type === "wipe_left" || type === "liquid_wipe" || type === "blinds_v" || type === "split_h" || type === "curtain_open"
-                    ? "st-anim-wipe-l"
-                    : type === "wipe_right" || type === "clock_wipe" || type === "blinds_h" || type === "split_v"
-                      ? "st-anim-wipe-r"
-                      : type === "iris" || type === "diamond_iris"
-                        ? "st-anim-iris"
-                        : type === "fade" || type === "dissolve"
-                          ? "st-anim-fade"
-                          : "";
+        : type === "card_flip_3d" || type === "cube_rotate_3d"
+          ? "st-sub-flip-y"
+          : type === "whip_left" || type === "slide_left" || type === "parallax_wipe_25d"
+            ? "st-anim-whip-l"
+            : type === "whip_right" || type === "slide_right"
+              ? "st-anim-whip-r"
+              : type === "whip_up" || type === "slide_up" || type === "wipe_up"
+                ? "st-anim-whip-u"
+                : type === "whip_down" || type === "slide_down" || type === "wipe_down" || type === "shutter_blink"
+                  ? "st-anim-whip-d"
+                  : type === "glitch" || type === "rgb_split" || type === "pixelate"
+                    ? "st-anim-glitch"
+                    : type === "wipe_left" || type === "liquid_wipe" || type === "blinds_v" || type === "split_h" || type === "curtain_open" || type === "ink_brush_wipe"
+                      ? "st-anim-wipe-l"
+                      : type === "wipe_right" || type === "clock_wipe" || type === "blinds_h" || type === "split_v" || type === "anamorphic_flare_wipe"
+                        ? "st-anim-wipe-r"
+                        : type === "iris" || type === "diamond_iris"
+                          ? "st-anim-iris"
+                          : type === "fade" || type === "dissolve"
+                            ? "st-anim-fade"
+                            : "";
 
-  const isFlashOverlay = type === "flash" || type === "fade_white" || type === "light_leak" || type === "film_burn" || type === "match_cut";
-  const flashTint = type === "light_leak" || type === "film_burn" ? accentColor : "#ffffff";
+  const isFlashOverlay =
+    type === "flash" ||
+    type === "fade_white" ||
+    type === "light_leak" ||
+    type === "film_burn" ||
+    type === "match_cut" ||
+    type === "anamorphic_flare_wipe";
+  const flashTint =
+    type === "light_leak" || type === "film_burn" || type === "anamorphic_flare_wipe" ? accentColor : "#ffffff";
 
   return (
     <div className="relative h-14 w-full rounded-lg overflow-hidden bg-[#0c0f18]">
@@ -177,6 +196,7 @@ export const TransitionThumb: React.FC<{
 };
 
 export const TransitionsLibraryPanel: React.FC = () => {
+  useUiText();
   const project = useStudioStore((s) => s.project);
   const selectedSceneId = useStudioStore((s) => s.selectedSceneId);
   const setProjectFromRemote = useStudioStore((s) => s.setProjectFromRemote);
@@ -260,7 +280,7 @@ export const TransitionsLibraryPanel: React.FC = () => {
       <div className="flex items-center justify-between gap-1">
         <div className="min-w-0">
           <div className="text-[11px] font-semibold uppercase tracking-wider flex items-center gap-1.5" style={{ color: "var(--text-secondary)" }}>
-            <Shuffle size={12} /> Transiciones ({TRANSITION_CATALOG.length})
+            <Shuffle size={12} /> {tx("Transiciones (")}{TRANSITION_CATALOG.length})
           </div>
           <div className="text-[10px] font-mono-code truncate" style={{ color: "var(--text-muted)" }}>
             {prevScene
@@ -272,8 +292,7 @@ export const TransitionsLibraryPanel: React.FC = () => {
         </div>
         <label className="flex items-center gap-1 text-[9.5px] cursor-pointer shrink-0" style={{ color: "var(--text-muted)" }}>
           <input type="checkbox" checked={alwaysAnimate} onChange={(e) => setAlwaysAnimate(e.target.checked)} />
-          Animar
-        </label>
+          {tx("Animar")}{" "}</label>
       </div>
 
       {/* Search */}
@@ -282,7 +301,7 @@ export const TransitionsLibraryPanel: React.FC = () => {
         <input
           type="text"
           className="studio-input w-full !pl-8"
-          placeholder="Buscar transición…"
+          placeholder={tx("Buscar transición…")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -303,7 +322,7 @@ export const TransitionsLibraryPanel: React.FC = () => {
                 border: `1px solid ${active ? "transparent" : "var(--border-subtle)"}`,
               }}
             >
-              {g.label}
+              {tx(g.label)}
             </button>
           );
         })}
@@ -313,12 +332,11 @@ export const TransitionsLibraryPanel: React.FC = () => {
       <div className="rounded-xl p-2 flex flex-col gap-1.5" style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}>
         <div className="flex items-center justify-between gap-2">
           <label className="flex flex-col gap-0.5 text-[9.5px] flex-1" style={{ color: "var(--text-muted)" }}>
-            Duración ({duration.toFixed(2)}s)
+            {tx("Duración (")}{duration.toFixed(2)}s)
             <input type="range" min={0.15} max={1.5} step={0.05} value={duration} onChange={(e) => setDuration(Number(e.target.value))} />
           </label>
           <label className="flex flex-col gap-0.5 text-[9.5px]" style={{ color: "var(--text-muted)" }}>
-            Acento
-            <input type="color" className="w-7 h-5 rounded cursor-pointer border-0 bg-transparent" value={accentColor} onChange={(e) => setAccentColor(e.target.value)} />
+            {tx("Acento")}{" "}<input type="color" className="w-7 h-5 rounded cursor-pointer border-0 bg-transparent" value={accentColor} onChange={(e) => setAccentColor(e.target.value)} />
           </label>
         </div>
         <div className="flex items-center justify-between gap-1.5">
@@ -332,10 +350,10 @@ export const TransitionsLibraryPanel: React.FC = () => {
               value={sfxOverride}
               onChange={(e) => setSfxOverride(e.target.value as "auto" | TransitionSfxPreset)}
             >
-              <option value="auto" style={{ background: "#14161c", color: "#f3f4f6" }}>Auto por transición</option>
+              <option value="auto" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Auto por transición")}</option>
               {SFX_OPTIONS.map((opt) => (
                 <option key={opt.id} value={opt.id} style={{ background: "#14161c", color: "#f3f4f6" }}>
-                  {opt.label}
+                  {tx(opt.label)}
                 </option>
               ))}
             </select>
@@ -372,11 +390,11 @@ export const TransitionsLibraryPanel: React.FC = () => {
                 border: `1px solid ${isCurrent ? "var(--accent-primary)" : "var(--border-subtle)"}`,
               }}
             >
-              <div className="cursor-pointer" onClick={() => void applyTransition(item, false)} title={item.desc}>
+              <div className="cursor-pointer" onClick={() => void applyTransition(item, false)} title={tx(item.desc)}>
                 <TransitionThumb type={item.id} accentColor={accentColor} animate={animate} />
               </div>
               <div className="px-0.5 flex items-center justify-between gap-1">
-                <span className="text-[10.5px] font-semibold truncate">{item.label}</span>
+                <span className="text-[10.5px] font-semibold truncate">{tx(item.label)}</span>
                 {isCurrent && <Check size={10} style={{ color: "var(--accent-primary)" }} />}
               </div>
               <div className="flex gap-1">
@@ -385,16 +403,16 @@ export const TransitionsLibraryPanel: React.FC = () => {
                   onClick={() => void applyTransition(item, false)}
                   className="studio-btn studio-btn-accent flex-1 !py-0.5 !px-1 !text-[9.5px]"
                 >
-                  {busyOne ? <Loader2 size={9} className="animate-spin" /> : "Aplicar"}
+                  {busyOne ? <Loader2 size={9} className="animate-spin" /> : tx("Aplicar")}
                 </button>
                 <button
                   disabled={applyingId !== null}
                   onClick={() => void applyTransition(item, true)}
                   className="studio-btn !py-0.5 !px-1.5 !text-[9.5px] border"
                   style={{ borderColor: "var(--border-subtle)" }}
-                  title="Aplicar a todos los cortes del video"
+                  title={tx("Aplicar a todos los cortes del video")}
                 >
-                  {busyAll ? <Loader2 size={9} className="animate-spin" /> : "Todos"}
+                  {busyAll ? <Loader2 size={9} className="animate-spin" /> : tx("Todos")}
                 </button>
               </div>
             </div>

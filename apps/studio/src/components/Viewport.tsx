@@ -26,8 +26,10 @@ import {
   resolveSceneAtTime,
 } from "@storia/schema";
 import { LayerBounds, StoriaRenderer } from "@storia/renderer";
+import { studioApi } from "../lib/api";
 import { audioEngine } from "../lib/audioEngine";
 import { useStudioStore } from "../store/useStudioStore";
+import { tx, useUiText } from "../i18n";
 
 type DragMode = "move" | "scale" | "rotate" | "subtitle";
 
@@ -85,6 +87,7 @@ export const Viewport: React.FC<ViewportProps> = ({
   onUndo,
   onRedo,
 }) => {
+  useUiText();
   const maxShortSide = previewMaxShortSide ?? (lowMemoryMode ? 540 : 1080);
   const project = useStudioStore((s) => s.project);
   const currentTime = useStudioStore((s) => s.currentTime);
@@ -104,11 +107,13 @@ export const Viewport: React.FC<ViewportProps> = ({
   const dispatchOps = useStudioStore((s) => s.dispatchOps);
   const beginHistoryBatch = useStudioStore((s) => s.beginHistoryBatch);
   const endHistoryBatch = useStudioStore((s) => s.endHistoryBatch);
+  const updateProjectCover = useStudioStore((s) => s.updateProjectCover);
 
   const viewportSectionRef = useRef<HTMLElement>(null);
   const stageWrapRef = useRef<HTMLDivElement>(null);
   const canvasHostRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<StoriaRenderer | null>(null);
+  const lastCapturedCoverKeyRef = useRef<string>("");
   const [rendererReady, setRendererReady] = useState(false);
   const [rendererError, setRendererError] = useState<string | null>(null);
   const [assetTick, setAssetTick] = useState(0);
@@ -265,6 +270,54 @@ export const Viewport: React.FC<ViewportProps> = ({
     r.renderAt(project, currentTime, { width: pw, height: ph });
     setBounds([...r.getLayerBounds()]);
   }, [project, currentTime, dims.width, dims.height, rendererReady, assetTick, maxShortSide]);
+
+  // Silently capture a crisp lightweight WebGL2 cover thumbnail whenever a project renders cleanly
+  useEffect(() => {
+    if (!rendererReady || lowMemoryMode || isPlaying) return;
+    const captureKey = `${project.id}:${project.updatedAt}:${assetTick}`;
+    if (lastCapturedCoverKeyRef.current === captureKey) return;
+
+    const timer = window.setTimeout(() => {
+      const host = canvasHostRef.current;
+      const r = rendererRef.current;
+      if (!host || !r) return;
+      const srcCanvas = host.querySelector("canvas");
+      if (!srcCanvas || srcCanvas.width < 16 || srcCanvas.height < 16) return;
+      try {
+        // Re-render current frame right before sampling to guarantee populated WebGL drawing buffer
+        const shortSide = Math.min(dims.width, dims.height);
+        const previewScale = shortSide > maxShortSide ? maxShortSide / shortSide : 1;
+        const pw = Math.max(2, Math.round((dims.width * previewScale) / 2) * 2);
+        const ph = Math.max(2, Math.round((dims.height * previewScale) / 2) * 2);
+        r.renderAt(projectRef.current, currentTimeRef.current, { width: pw, height: ph });
+
+        const maxDim = 640;
+        const scale = Math.min(1, maxDim / Math.max(srcCanvas.width, srcCanvas.height));
+        const outW = Math.max(120, Math.round(srcCanvas.width * scale));
+        const outH = Math.max(120, Math.round(srcCanvas.height * scale));
+        const offscreen = document.createElement("canvas");
+        offscreen.width = outW;
+        offscreen.height = outH;
+        const ctx = offscreen.getContext("2d");
+        if (!ctx) return;
+        ctx.drawImage(srcCanvas, 0, 0, outW, outH);
+        const dataUrl = offscreen.toDataURL("image/jpeg", 0.84);
+        if (!dataUrl.startsWith("data:image/jpeg;base64,")) return;
+        lastCapturedCoverKeyRef.current = captureKey;
+        const projId = projectRef.current.id;
+        void studioApi
+          .saveProjectCover(projId, dataUrl)
+          .then((res) => {
+            if (res?.coverUrl) updateProjectCover(projId, res.coverUrl);
+          })
+          .catch(() => {});
+      } catch {
+        // Ignore cross-origin / WebGL context-loss errors
+      }
+    }, 1200);
+
+    return () => window.clearTimeout(timer);
+  }, [project.id, project.updatedAt, assetTick, rendererReady, lowMemoryMode, isPlaying, dims.width, dims.height, maxShortSide, updateProjectCover]);
 
   // Preload textures, fonts & audio buffers when project assets change
   useEffect(() => {
@@ -563,7 +616,7 @@ export const Viewport: React.FC<ViewportProps> = ({
 
           {rendererError && (
             <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-[11px] bg-black/80 text-red-300 z-20">
-              Error WebGL2 en vista previa: {rendererError}
+              {tx("Error WebGL2 en vista previa:")}{" "}{rendererError}
             </div>
           )}
 
@@ -591,7 +644,7 @@ export const Viewport: React.FC<ViewportProps> = ({
                   className="absolute top-1 left-1.5 text-[9px] font-mono-code px-1 rounded"
                   style={{ background: "rgba(0,0,0,0.45)", color: "rgba(255,255,255,0.65)" }}
                 >
-                  {sz.label}
+                  {tx(sz.label)}
                 </span>
               </div>
             ))}
@@ -613,7 +666,7 @@ export const Viewport: React.FC<ViewportProps> = ({
             {/* Draggable Subtitle Position Pill */}
             {project.subtitles.enabled && project.subtitles.cues.length > 0 && (
               <div
-                title="Arrastra para mover posición de subtítulos"
+                title={tx("Arrastra para mover posición de subtítulos")}
                 onPointerDown={(e) => {
                   e.stopPropagation();
                   if (!activeResolved) return;
@@ -646,8 +699,7 @@ export const Viewport: React.FC<ViewportProps> = ({
                   color: "var(--accent-gold)",
                 }}
               >
-                SUBS ✥
-              </div>
+                {tx("SUBS ✥")}{" "}</div>
             )}
 
             {/* Selected Layer Bounding Box + Scale + Rotate + Pivot Handles */}
@@ -698,7 +750,7 @@ export const Viewport: React.FC<ViewportProps> = ({
                 ))}
                 {/* Top rotation handle */}
                 <div
-                  title="Arrastra para rotar"
+                  title={tx("Arrastra para rotar")}
                   onPointerDown={(e) => startLayerDrag(e, "rotate", selectedBounds)}
                   className={`absolute left-1/2 -translate-x-1/2 rounded-full cursor-grab touch-none ${
                     compact ? "-top-7 w-5 h-5" : "-top-6 w-3.5 h-3.5"
@@ -730,7 +782,7 @@ export const Viewport: React.FC<ViewportProps> = ({
             {activeResolved && (
               <>
                 <span className="shrink-0">·</span>
-                <span className="truncate" style={{ color: "var(--text-primary)" }}>{activeResolved.scene.name}</span>
+                <span className="truncate" style={{ color: "var(--text-primary)" }}>{tx(activeResolved.scene.name)}</span>
               </>
             )}
           </div>
@@ -754,7 +806,7 @@ export const Viewport: React.FC<ViewportProps> = ({
             <button
               type="button"
               className="mobile-icon-btn"
-              title="Frame anterior"
+              title={tx("Frame anterior")}
               onClick={() => stepFrames(-1)}
             >
               <ChevronLeft size={16} />
@@ -763,7 +815,7 @@ export const Viewport: React.FC<ViewportProps> = ({
               type="button"
               className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-transform shadow-sm"
               style={{ background: "var(--accent-primary)", color: "var(--accent-ink)" }}
-              title="Reproducir / Pausar"
+              title={tx("Reproducir / Pausar")}
               onClick={togglePlay}
             >
               {isPlaying ? <Pause size={15} /> : <Play size={15} className="ml-0.5" />}
@@ -771,7 +823,7 @@ export const Viewport: React.FC<ViewportProps> = ({
             <button
               type="button"
               className="mobile-icon-btn"
-              title="Frame siguiente"
+              title={tx("Frame siguiente")}
               onClick={() => stepFrames(1)}
             >
               <ChevronRight size={16} />
@@ -785,7 +837,7 @@ export const Viewport: React.FC<ViewportProps> = ({
                 <button
                   type="button"
                   className="mobile-icon-btn"
-                  title="Deshacer"
+                  title={tx("Deshacer")}
                   onClick={() => (onUndo ? onUndo() : useStudioStore.getState().undo())}
                 >
                   <Undo2 size={14} />
@@ -793,7 +845,7 @@ export const Viewport: React.FC<ViewportProps> = ({
                 <button
                   type="button"
                   className="mobile-icon-btn"
-                  title="Rehacer"
+                  title={tx("Rehacer")}
                   onClick={() => (onRedo ? onRedo() : useStudioStore.getState().redo())}
                 >
                   <Redo2 size={14} />
@@ -803,7 +855,7 @@ export const Viewport: React.FC<ViewportProps> = ({
               <button
                 type="button"
                 className={`mobile-icon-btn ${loop ? "studio-btn-active" : ""}`}
-                title="Repetir en bucle"
+                title={tx("Repetir en bucle")}
                 onClick={() => setLoop(!loop)}
               >
                 <Repeat size={14} />
@@ -812,7 +864,7 @@ export const Viewport: React.FC<ViewportProps> = ({
             <button
               type="button"
               className={`mobile-icon-btn ${isFullscreen ? "studio-btn-accent" : ""}`}
-              title={isFullscreen ? "Salir de pantalla completa" : "Pantalla completa"}
+              title={isFullscreen ? tx("Salir de pantalla completa") : tx("Pantalla completa")}
               onClick={() => void toggleFullscreen()}
             >
               {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
@@ -822,26 +874,26 @@ export const Viewport: React.FC<ViewportProps> = ({
       ) : (
         <div className="glass-panel rounded-xl px-3 py-1.5 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-1">
-            <button className="studio-btn !p-1.5" title="Inicio" onClick={() => setCurrentTime(0)}>
+            <button className="studio-btn !p-1.5" title={tx("Inicio")} onClick={() => setCurrentTime(0)}>
               <SkipBack size={14} />
             </button>
-            <button className="studio-btn !p-1.5" title="Frame anterior (←)" onClick={() => stepFrames(-1)}>
+            <button className="studio-btn !p-1.5" title={tx("Frame anterior (←)")} onClick={() => stepFrames(-1)}>
               <ChevronLeft size={15} />
             </button>
             <button
               className="studio-btn studio-btn-accent !px-3 !py-1.5"
-              title="Reproducir / Pausar (Espacio)"
+              title={tx("Reproducir / Pausar (Espacio)")}
               onClick={togglePlay}
             >
               {isPlaying ? <Pause size={14} /> : <Play size={14} />}
-              <span className="text-[11px]">{isPlaying ? "Pausa" : "Play"}</span>
+              <span className="text-[11px]">{isPlaying ? tx("Pausa") : tx("Play")}</span>
             </button>
-            <button className="studio-btn !p-1.5" title="Frame siguiente (→)" onClick={() => stepFrames(1)}>
+            <button className="studio-btn !p-1.5" title={tx("Frame siguiente (→)")} onClick={() => stepFrames(1)}>
               <ChevronRight size={15} />
             </button>
             <button
               className={`studio-btn !p-1.5 ${loop ? "studio-btn-active" : ""}`}
-              title="Repetir en bucle"
+              title={tx("Repetir en bucle")}
               onClick={() => setLoop(!loop)}
             >
               <Repeat size={13} />
@@ -864,21 +916,21 @@ export const Viewport: React.FC<ViewportProps> = ({
             >
               <button
                 className="px-1.5 py-1 hover:bg-white/10 cursor-pointer"
-                title="Alejar vista previa"
+                title={tx("Alejar vista previa")}
                 onClick={() => adjustPreviewZoom(-0.25)}
               >
                 <ZoomOut size={13} />
               </button>
               <button
                 className="px-1.5 py-1 text-[10.5px] font-mono-code hover:bg-white/10 cursor-pointer min-w-[42px] text-center"
-                title="Restablecer zoom a 100% (Ajustar)"
+                title={tx("Restablecer zoom a 100% (Ajustar)")}
                 onClick={() => setPreviewZoom(1)}
               >
                 {Math.round(previewZoom * 100)}%
               </button>
               <button
                 className="px-1.5 py-1 hover:bg-white/10 cursor-pointer"
-                title="Acercar vista previa (o Ctrl + Rueda)"
+                title={tx("Acercar vista previa (o Ctrl + Rueda)")}
                 onClick={() => adjustPreviewZoom(0.25)}
               >
                 <ZoomIn size={13} />
@@ -888,7 +940,7 @@ export const Viewport: React.FC<ViewportProps> = ({
             {/* Fullscreen Preview Button */}
             <button
               className={`studio-btn !p-1.5 ${isFullscreen ? "studio-btn-accent" : ""}`}
-              title={isFullscreen ? "Salir de pantalla completa (Esc)" : "Abrir vista previa en pantalla completa"}
+              title={isFullscreen ? tx("Salir de pantalla completa (Esc)") : tx("Abrir vista previa en pantalla completa")}
               onClick={() => void toggleFullscreen()}
             >
               {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
@@ -897,11 +949,11 @@ export const Viewport: React.FC<ViewportProps> = ({
             {/* Quick Frame PNG Capture */}
             <button
               className="studio-btn !text-[11px]"
-              title="Capturar PNG exacto del fotograma actual"
+              title={tx("Capturar PNG exacto del fotograma actual")}
               onClick={handleCaptureSnapshot}
             >
               <Camera size={13} />
-              <span>Capturar PNG</span>
+              <span>{tx("Capturar PNG")}</span>
             </button>
           </div>
         </div>
@@ -938,8 +990,7 @@ export const Viewport: React.FC<ViewportProps> = ({
               }}
             >
               <RefreshCw size={13} />
-              Reemplazar recurso…
-            </button>
+              {tx("Reemplazar recurso…")}{" "}</button>
           )}
 
           <button
@@ -954,8 +1005,7 @@ export const Viewport: React.FC<ViewportProps> = ({
             }}
           >
             <ArrowUp size={13} />
-            Traer adelante (Z+)
-          </button>
+            {tx("Traer adelante (Z+)")}{" "}</button>
 
           <button
             className="studio-btn justify-start !py-1.5 !px-2 !text-[11px] w-full"
@@ -969,8 +1019,7 @@ export const Viewport: React.FC<ViewportProps> = ({
             }}
           >
             <ArrowDown size={13} />
-            Enviar atrás (Z-)
-          </button>
+            {tx("Enviar atrás (Z-)")}{" "}</button>
 
           <button
             className="studio-btn justify-start !py-1.5 !px-2 !text-[11px] w-full"
@@ -998,8 +1047,7 @@ export const Viewport: React.FC<ViewportProps> = ({
             }}
           >
             <Copy size={13} />
-            Duplicar capa
-          </button>
+            {tx("Duplicar capa")}{" "}</button>
 
           <button
             className="studio-btn justify-start !py-1.5 !px-2 !text-[11px] w-full"
@@ -1011,8 +1059,7 @@ export const Viewport: React.FC<ViewportProps> = ({
             }}
           >
             <Trash2 size={13} />
-            Eliminar capa
-          </button>
+            {tx("Eliminar capa")}{" "}</button>
         </div>
       )}
     </section>

@@ -3,7 +3,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { resolveDefaultOAuthStorePath } from "./dataPaths.js";
+import { atomicRenameWithRetry, resolveDefaultOAuthStorePath } from "./dataPaths.js";
+import { DEFAULT_LOCALE, SupportedLocale, tServer } from "./i18n.js";
 import { safeFetchPublicUrl } from "./secretVault.js";
 
 const DEFAULT_OAUTH_STORE_PATH = resolveDefaultOAuthStorePath();
@@ -323,9 +324,9 @@ export class McpOAuthProvider {
     if (!this.state) return;
     this.pruneExpired(this.state);
     await fs.mkdir(path.dirname(this.storePath), { recursive: true });
-    const tmpPath = `${this.storePath}.tmp.${process.pid}.${Date.now()}`;
+    const tmpPath = `${this.storePath}.tmp.${process.pid}.${Date.now()}.${crypto.randomBytes(6).toString("hex")}`;
     await fs.writeFile(tmpPath, JSON.stringify(this.state, null, 2), { encoding: "utf8", mode: 0o600 });
-    await fs.rename(tmpPath, this.storePath);
+    await atomicRenameWithRetry(tmpPath, this.storePath);
     if (process.platform !== "win32") {
       await fs.chmod(this.storePath, 0o600).catch(() => {});
     }
@@ -680,16 +681,18 @@ export class McpOAuthProvider {
     action: "approve" | "deny";
     requireOwnerToken: boolean;
     ownerTokenValid: boolean;
+    locale?: SupportedLocale;
   }):
     | { ok: true; redirectUrl: string }
     | { ok: false; retryGrant?: PendingConsentGrant; errorMessage: string; statusCode: number } {
+    const loc = params.locale ?? DEFAULT_LOCALE;
     const grant = this.pendingGrants.get(params.grantId);
     if (!grant || grant.expiresAt <= Date.now()) {
       this.pendingGrants.delete(params.grantId);
       return {
         ok: false,
         statusCode: 400,
-        errorMessage: "La sesión de autorización expiró. Vuelve a iniciar la conexión desde tu asistente IA.",
+        errorMessage: tServer(loc, "oauth_expired"),
       };
     }
 
@@ -697,7 +700,7 @@ export class McpOAuthProvider {
       return {
         ok: false,
         statusCode: 403,
-        errorMessage: "Token CSRF inválido. Recarga e inténtalo de nuevo.",
+        errorMessage: tServer(loc, "oauth_csrf_invalid"),
       };
     }
 
@@ -717,14 +720,14 @@ export class McpOAuthProvider {
         return {
           ok: false,
           statusCode: 429,
-          errorMessage: "Demasiados intentos fallidos con el token de seguridad MCP. Reinicia la autorización desde tu asistente IA.",
+          errorMessage: tServer(loc, "oauth_too_many_attempts"),
         };
       }
       return {
         ok: false,
         statusCode: 401,
         retryGrant: grant,
-        errorMessage: "Token de seguridad MCP incorrecto. Cópialo desde Storia Studio › Ajustes › Red Local (LAN).",
+        errorMessage: tServer(loc, "oauth_wrong_token"),
       };
     }
 
@@ -750,7 +753,11 @@ export class McpOAuthProvider {
   }
 
   /** Renders a minimal dark Storia Studio consent page for /oauth/authorize */
-  renderConsentHtml(grant: PendingConsentGrant, opts: { requireOwnerToken: boolean; errorMessage?: string }): string {
+  renderConsentHtml(
+    grant: PendingConsentGrant,
+    opts: { requireOwnerToken: boolean; errorMessage?: string; locale?: SupportedLocale },
+  ): string {
+    const loc = opts.locale ?? DEFAULT_LOCALE;
     const clientName = escapeHtml(grant.clientName);
     const redirectHost = escapeHtml(safeRedirectHost(grant.redirectUri));
     const scope = escapeHtml(grant.scope);
@@ -760,17 +767,17 @@ export class McpOAuthProvider {
 
     const tokenInputBlock = opts.requireOwnerToken
       ? `<label class="field">
-          <span>Token de seguridad MCP de Storia Studio</span>
-          <input type="password" name="access_token_pass" required autocomplete="off" placeholder="Pega tu Bearer Token desde Ajustes › Red Local (LAN)" autofocus />
+          <span>${escapeHtml(tServer(loc, "oauth_token_label"))}</span>
+          <input type="password" name="access_token_pass" required autocomplete="off" placeholder="${escapeHtml(tServer(loc, "oauth_token_placeholder"))}" autofocus />
         </label>`
-      : `<p class="hint">La verificación por token está desactivada; pulsa Autorizar para conceder acceso MCP.</p>`;
+      : `<p class="hint">${escapeHtml(tServer(loc, "oauth_no_token_hint"))}</p>`;
 
     return `<!doctype html>
-<html lang="es">
+<html lang="${loc}">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Autorizar conexión MCP · Storia Studio</title>
+  <title>${escapeHtml(tServer(loc, "oauth_title"))}</title>
   <style>
     :root { color-scheme: dark; }
     * { box-sizing: border-box; }
@@ -834,15 +841,15 @@ export class McpOAuthProvider {
       <div class="logo">ST</div>
       <div class="brand-name">Storia Studio · OAuth 2.1</div>
     </div>
-    <h1>Conectar asistente IA</h1>
-    <p class="sub"><strong>${clientName}</strong> solicita acceso MCP a tu editor local Storia Studio.</p>
+    <h1>${escapeHtml(tServer(loc, "oauth_heading"))}</h1>
+    <p class="sub">${escapeHtml(tServer(loc, "oauth_subtitle", { client: grant.clientName }))}</p>
     <div class="meta">
-      <div class="row"><span class="k">Cliente</span><span class="v">${clientName}</span></div>
-      <div class="row"><span class="k">Destino</span><span class="v">${redirectHost}</span></div>
-      <div class="row"><span class="k">Permiso</span><span class="v">${scope}</span></div>
+      <div class="row"><span class="k">${escapeHtml(tServer(loc, "oauth_client"))}</span><span class="v">${clientName}</span></div>
+      <div class="row"><span class="k">${escapeHtml(tServer(loc, "oauth_destination"))}</span><span class="v">${redirectHost}</span></div>
+      <div class="row"><span class="k">${escapeHtml(tServer(loc, "oauth_scope"))}</span><span class="v">${scope}</span></div>
     </div>
     <div class="shield">
-      Control completo de proyectos, escenas, capas, subtítulos, SVG y exportación. <strong>Nunca incluye acceso a tus API Keys ni a la bóveda local.</strong>
+      ${escapeHtml(tServer(loc, "oauth_shield"))}
     </div>
     ${errBlock}
     <form method="POST" action="/oauth/authorize">
@@ -850,8 +857,8 @@ export class McpOAuthProvider {
       <input type="hidden" name="csrf" value="${escapeHtml(grant.csrf)}" />
       ${tokenInputBlock}
       <div class="actions">
-        <button type="submit" name="action" value="deny" class="deny" formnovalidate>Denegar</button>
-        <button type="submit" name="action" value="approve" class="allow">Autorizar acceso</button>
+        <button type="submit" name="action" value="deny" class="deny" formnovalidate>${escapeHtml(tServer(loc, "oauth_deny"))}</button>
+        <button type="submit" name="action" value="approve" class="allow">${escapeHtml(tServer(loc, "oauth_allow"))}</button>
       </div>
     </form>
   </main>

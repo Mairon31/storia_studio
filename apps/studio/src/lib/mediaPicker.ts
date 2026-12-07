@@ -1,3 +1,5 @@
+import { tx } from "../i18n";
+
 export interface PickedLocalFile {
   filename: string;
   base64: string;
@@ -22,15 +24,18 @@ export const AUDIO_EXTENSIONS = [
 ] as const;
 
 export const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "svg", "gif"] as const;
+export const VIDEO_EXTENSIONS = ["mp4", "webm", "mov"] as const;
 export const FONT_EXTENSIONS = ["ttf", "otf", "woff", "woff2"] as const;
 
 export const ALL_ASSET_EXTENSIONS = [
   ...IMAGE_EXTENSIONS,
+  ...VIDEO_EXTENSIONS,
   ...AUDIO_EXTENSIONS,
   ...FONT_EXTENSIONS,
 ] as const;
 
 const AUDIO_EXT_SET = new Set<string>(AUDIO_EXTENSIONS);
+const VIDEO_EXT_SET = new Set<string>(VIDEO_EXTENSIONS);
 const FONT_EXT_SET = new Set<string>(FONT_EXTENSIONS);
 
 const MIME_BY_EXT: Record<string, string> = {
@@ -45,7 +50,6 @@ const MIME_BY_EXT: Record<string, string> = {
   oga: "audio/ogg",
   opus: "audio/opus",
   flac: "audio/flac",
-  webm: "audio/webm",
   weba: "audio/webm",
   png: "image/png",
   jpg: "image/jpeg",
@@ -53,6 +57,9 @@ const MIME_BY_EXT: Record<string, string> = {
   webp: "image/webp",
   svg: "image/svg+xml",
   gif: "image/gif",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  mov: "video/quicktime",
   ttf: "font/ttf",
   otf: "font/otf",
   woff: "font/woff",
@@ -66,6 +73,10 @@ export function getFileExtension(filename: string): string {
 
 export function isAudioFilename(filename: string): boolean {
   return AUDIO_EXT_SET.has(getFileExtension(filename));
+}
+
+export function isVideoFilename(filename: string): boolean {
+  return VIDEO_EXT_SET.has(getFileExtension(filename));
 }
 
 export function isFontFilename(filename: string): boolean {
@@ -92,7 +103,7 @@ export async function fileToPickedLocalFile(file: File): Promise<PickedLocalFile
   const base64 = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result ?? ""));
-    reader.onerror = () => reject(new Error(`No se pudo leer el archivo "${file.name}"`));
+    reader.onerror = () => reject(new Error(tx('No se pudo leer el archivo "{{v0}}"', { v0: file.name })));
     reader.readAsDataURL(file);
   });
   return {

@@ -66,7 +66,7 @@ function printRustInstallHelp() {
     console.error("         xcode-select --install");
   } else {
     console.error("  Linux: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh");
-    console.error("         sudo apt install -y libwebkit2gtk-4.1-dev build-essential curl wget file libssl-dev libayatana-appindicator3-dev librsvg2-dev");
+    console.error("         sudo apt install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf");
   }
   console.error("\nTambién puedes compilar los instaladores para Windows/macOS/Linux automáticamente con GitHub Actions (.github/workflows/release-desktop.yml).\n");
 }
@@ -107,7 +107,9 @@ function main() {
   }
 
   // 2. Standalone Rust Launcher build (`storia-launcher`)
+  const runtimeResourceDir = path.join(TAURI_DIR, "resources", "runtime");
   if (launcherOnly) {
+    fs.mkdirSync(runtimeResourceDir, { recursive: true });
     console.log("[desktop:build] Compiling standalone native Rust launcher (storia-launcher)...");
     run("cargo", ["build", "--release", "--bin", "storia-launcher"], TAURI_DIR);
     const ext = process.platform === "win32" ? ".exe" : "";
@@ -120,6 +122,16 @@ function main() {
   // 3. Stage runtime bundle (unless skipped or dev)
   if (!skipBundle && !isDev) {
     run("node", [path.join(ROOT_DIR, "scripts", "prepare-desktop-bundle.mjs")]);
+  } else if (isDev) {
+    fs.mkdirSync(runtimeResourceDir, { recursive: true });
+  } else if (skipBundle) {
+    const serverEntry = path.join(runtimeResourceDir, "apps", "server", "dist", "index.js");
+    if (!fs.existsSync(serverEntry)) {
+      console.error(
+        `[desktop:build] --skip-bundle requiere un runtime ya empaquetado en ${serverEntry}. Ejecuta primero: node scripts/prepare-desktop-bundle.mjs`,
+      );
+      process.exit(1);
+    }
   }
 
   // 4. Locate Tauri CLI (prefer pinned @tauri-apps/cli@2.12.6 from apps/desktop/package.json)

@@ -22,6 +22,7 @@ import { evaluateEasing, resolveCanvasDimensions } from "@storia/schema";
 import { drawProceduralBackground } from "./backgrounds.js";
 import { clamp, hexToNumber, shadeColor } from "./color.js";
 import { evaluateSceneFrame } from "./evaluator.js";
+import { drawRichProceduralProp } from "./proceduralSprites.js";
 import { drawProceduralShape } from "./remotionShapes.js";
 import {
   ModularRigTextures,
@@ -29,7 +30,7 @@ import {
   resolveActiveExpressionName,
   ResolvedPartTexture,
 } from "./rig.js";
-import { StoriaPostFxFilter } from "./shaders.js";
+import { ChromaKeyFilter, SpriteMaterialFilter, StoriaPostFxFilter } from "./shaders.js";
 import { getStyleRenderProfile } from "./styleEngine.js";
 import { disposeSubtitleChildren, renderSubtitles } from "./subtitles.js";
 import type {
@@ -37,7 +38,7 @@ import type {
   LayerBounds,
   StoriaRendererOptions,
 } from "./types.js";
-import { drawProceduralProp, drawVfxEffect, drawVfxLayer, OverlayVfxEffect } from "./vfx.js";
+import { drawVfxEffect, drawVfxLayer, OverlayVfxEffect } from "./vfx.js";
 
 const DEFAULT_CHARACTER_DEF: CharacterDefinition = {
   id: "fallback_actor",
@@ -76,21 +77,27 @@ const OVERLAY_EFFECT_TYPES = new Set<string>([
   "lens_flare_sweep",
   "fireflies",
   "starfield",
+  "flashlight_beam",
+  "dot_matrix_overlay",
+  "pyrite_sparkle",
+  "onion_echo",
+  "volumetric_fog",
+  "floating_embers_3d",
 ]);
 
 /**
  * Recursively destroys transient per-frame PixiJS v8 display objects while strictly preserving
- * shared asset Textures owned by StoriaRenderer.textureCache.
+ * shared asset Textures owned by StoriaRenderer.textureCache and persistent GPU Filter instances.
  * Critical on iOS Safari / WebKit where un-destroyed per-frame Graphics contexts, Text canvas
  * textures, and Filter instances quickly trigger WebGL VRAM exhaustion and tab reloads.
  */
-function disposeTransientChildren(container: Container, keepFilter?: Filter): void {
+function disposeTransientChildren(container: Container, keepFilters?: ReadonlySet<Filter>): void {
   const children = container.removeChildren();
   for (const child of children) {
     if (child.filters) {
       const list = Array.isArray(child.filters) ? child.filters : [child.filters];
       for (const f of list) {
-        if (f && f !== keepFilter) {
+        if (f && (!keepFilters || !keepFilters.has(f))) {
           try {
             f.destroy?.();
           } catch {
@@ -112,7 +119,7 @@ function disposeTransientChildren(container: Container, keepFilter?: Filter): vo
       // Never destroy cached asset Texture or TextureSource on Sprites
       child.destroy({ children: false, texture: false, textureSource: false });
     } else {
-      disposeTransientChildren(child, keepFilter);
+      disposeTransientChildren(child, keepFilters);
       child.destroy({ children: false, texture: false, textureSource: false });
     }
   }
@@ -163,6 +170,7 @@ export class StoriaRenderer {
   private subtitleContainer = new Container();
   private transitionOverlay = new Graphics();
   private postFxFilter = new StoriaPostFxFilter();
+  private spriteMaterialFilter = new SpriteMaterialFilter();
 
   private width = 1080;
   private height = 1920;
@@ -179,6 +187,13 @@ export class StoriaRenderer {
   private textureCache = new Map<string, Texture>();
   private loadingPromises = new Map<string, Promise<Texture | null>>();
   private maxTextures = 80;
+
+  /** HTMLVideoElement & live Texture cache for MP4/WebM B-roll & Chroma Key layers. */
+  private videoElementCache = new Map<string, HTMLVideoElement>();
+  private videoTextureCache = new Map<string, Texture>();
+  private videoReadyPromises = new Map<string, Promise<HTMLVideoElement | null>>();
+  private failedVideoUrls = new Set<string>();
+  private chromaKeyFilterCache = new Map<string, ChromaKeyFilter>();
 
   private lastBounds: LayerBounds[] = [];
   private lastEvaluated: EvaluatedFrame | null = null;
@@ -299,7 +314,21 @@ export class StoriaRenderer {
         }
         if (this.textureCache.size >= this.maxTextures) {
           const oldestKey = this.textureCache.keys().next().value;
-          if (oldestKey) this.textureCache.delete(oldestKey);
+          if (oldestKey) {
+            const oldestTex = this.textureCache.get(oldestKey);
+            this.textureCache.delete(oldestKey);
+            if (oldestTex) {
+              try {
+                // Free GPU texture memory via PixiJS Assets cache when evicted from LRU
+                const evictedUrl = oldestKey.split("::")[0] ?? "";
+                if (evictedUrl) {
+                  void Assets.unload(evictedUrl).catch(() => {});
+                }
+              } catch {
+                // Ignore unload error
+              }
+            }
+          }
         }
         this.textureCache.set(cacheKey, tex);
         this.onAssetLoaded?.();
@@ -313,6 +342,152 @@ export class StoriaRenderer {
 
     this.loadingPromises.set(cacheKey, promise);
     return promise;
+  }
+
+  private ensureVideoElement(asset: Asset): Promise<HTMLVideoElement | null> {
+    if (typeof document === "undefined") return Promise.resolve(null);
+    const url = this.resolveAssetUrl(asset.src);
+    if (this.failedVideoUrls.has(url)) return Promise.resolve(null);
+    const existing = this.videoElementCache.get(url);
+    if (existing && existing.readyState >= 2) {
+      return Promise.resolve(existing);
+    }
+    const inflight = this.videoReadyPromises.get(url);
+    if (inflight) return inflight;
+
+    const promise = new Promise<HTMLVideoElement | null>((resolve) => {
+      const video = existing ?? document.createElement("video");
+      video.crossOrigin = "anonymous";
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = "auto";
+      if (!existing) {
+        video.src = url;
+        video.addEventListener("seeked", () => {
+          if (!this.destroyed) {
+            this.onAssetLoaded?.();
+          }
+        });
+        this.videoElementCache.set(url, video);
+      }
+
+      let settled = false;
+      const timer = setTimeout(() => done(false), 15_000);
+      const done = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        video.removeEventListener("loadeddata", onLoad);
+        video.removeEventListener("canplay", onLoad);
+        video.removeEventListener("error", onErr);
+        this.videoReadyPromises.delete(url);
+        if (ok && !this.destroyed) {
+          this.onAssetLoaded?.();
+          resolve(video);
+        } else {
+          this.failedVideoUrls.add(url);
+          if (this.videoElementCache.get(url) === video && video.readyState < 2) {
+            this.videoElementCache.delete(url);
+            try {
+              video.pause();
+              video.removeAttribute("src");
+              video.load();
+            } catch {
+              // Ignore
+            }
+          }
+          resolve(null);
+        }
+      };
+      const onLoad = () => done(true);
+      const onErr = () => done(false);
+
+      if (video.readyState >= 2) {
+        done(true);
+        return;
+      }
+      video.addEventListener("loadeddata", onLoad, { once: true });
+      video.addEventListener("canplay", onLoad, { once: true });
+      video.addEventListener("error", onErr, { once: true });
+      video.load();
+    });
+
+    this.videoReadyPromises.set(url, promise);
+    return promise;
+  }
+
+  private async seekVideoDeterministic(video: HTMLVideoElement, targetSec: number): Promise<void> {
+    if (!Number.isFinite(targetSec) || video.readyState < 1) return;
+    const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : targetSec + 1;
+    const clamped = Math.max(0, Math.min(Math.max(0, dur - 0.01), targetSec));
+    if (Math.abs(video.currentTime - clamped) < 0.015) return;
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(() => {
+        video.removeEventListener("seeked", onSeeked);
+        resolve();
+      }, 900);
+      const onSeeked = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      video.addEventListener("seeked", onSeeked, { once: true });
+      try {
+        video.currentTime = clamped;
+      } catch {
+        clearTimeout(timer);
+        video.removeEventListener("seeked", onSeeked);
+        resolve();
+      }
+    });
+  }
+
+  private getOrTriggerVideoTexture(
+    asset: Asset,
+    targetTimeSec: number,
+    loop: boolean,
+    forceNearest: boolean,
+  ): Texture | null {
+    if (typeof document === "undefined") return null;
+    const url = this.resolveAssetUrl(asset.src);
+    if (this.failedVideoUrls.has(url)) return null;
+    const video = this.videoElementCache.get(url);
+    if (!video) {
+      void this.ensureVideoElement(asset);
+      return null;
+    }
+    if (video.readyState < 2 || video.videoWidth <= 0 || video.videoHeight <= 0) {
+      if (!this.videoReadyPromises.has(url)) {
+        void this.ensureVideoElement(asset);
+      }
+      return null;
+    }
+
+    const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+    const desired =
+      dur > 0
+        ? loop
+          ? ((targetTimeSec % dur) + dur) % dur
+          : Math.max(0, Math.min(dur - 0.01, targetTimeSec))
+        : Math.max(0, targetTimeSec);
+
+    if (Math.abs(video.currentTime - desired) > 0.045 && !video.seeking) {
+      try {
+        video.currentTime = desired;
+      } catch {
+        // Ignore seek error while buffering
+      }
+    }
+
+    let tex = this.videoTextureCache.get(url);
+    if (!tex) {
+      tex = Texture.from(video);
+      this.videoTextureCache.set(url, tex);
+    }
+    if (tex.source) {
+      tex.source.scaleMode = forceNearest || asset.scaleMode === "nearest" ? "nearest" : "linear";
+      tex.source.update();
+    }
+    return tex;
   }
 
   /**
@@ -340,6 +515,19 @@ export class StoriaRenderer {
       } else if (l.type === "sprite" && l.assetId) {
         const a = assetMap.get(l.assetId);
         if (a) tasks.push(this.loadTextureForAsset(a, forceNearest || l.scaleMode === "nearest"));
+      } else if (l.type === "video" && l.assetId) {
+        const a = assetMap.get(l.assetId);
+        if (a) {
+          tasks.push(
+            this.ensureVideoElement(a).then(async (vid) => {
+              if (!vid) return;
+              const rawT = l.trimStart + Math.max(0, el.localTime) * (l.playbackRate || 1);
+              const dur = Number.isFinite(vid.duration) && vid.duration > 0 ? vid.duration : 0;
+              const targetT = dur > 0 && l.loop ? ((rawT % dur) + dur) % dur : rawT;
+              await this.seekVideoDeterministic(vid, targetT);
+            }),
+          );
+        }
       } else if (l.type === "pip" && l.assetId) {
         const a = assetMap.get(l.assetId);
         if (a) tasks.push(this.loadTextureForAsset(a, forceNearest || l.scaleMode === "nearest"));
@@ -401,8 +589,15 @@ export class StoriaRenderer {
     this.app.renderer.background.color = hexToNumber(project.canvas.backgroundColor, 0x0a0d16);
 
     // Properly dispose previous frame display lists (frees GPU Graphics contexts, Text textures & temporary filters)
-    disposeTransientChildren(this.worldContainer, this.postFxFilter);
-    disposeTransientChildren(this.hudContainer, this.postFxFilter);
+    const keepFilters = new Set<Filter>([
+      this.postFxFilter,
+      this.spriteMaterialFilter,
+      ...this.chromaKeyFilterCache.values(),
+    ]);
+    disposeTransientChildren(this.worldContainer, keepFilters);
+    disposeTransientChildren(this.hudContainer, keepFilters);
+    this.worldContainer.scale.set(1, 1);
+    this.worldContainer.position.set(0, 0);
     this.transitionOverlay.clear();
     this.lastBounds = [];
 
@@ -414,8 +609,9 @@ export class StoriaRenderer {
     const assetMap = new Map(project.assets.map((a) => [a.id, a]));
     const castMap = new Map(project.cast.map((c) => [c.id, c]));
 
-    // Camera + Shader transition adjustments across all 40 transition types
+    // Camera + Shader transition adjustments across all 48 transition types
     let transZoom = 1;
+    let transScaleX = 1;
     let transShiftX = 0;
     let transShiftY = 0;
     let transRotDeg = 0;
@@ -425,6 +621,12 @@ export class StoriaRenderer {
     let transBlur = 0;
     let transFlash = 0;
     let transFlashColor = "#ffffff";
+    let transOrbitYaw = 0;
+    let transDollyZ = 0;
+    let transDof = 0;
+    let transAnamorphic = 0;
+    let transMotionBlurX = 0;
+    let transMotionBlurY = 0;
 
     if (frame.transition) {
       const { type, progress, phase, accentColor } = frame.transition;
@@ -456,6 +658,7 @@ export class StoriaRenderer {
           if (type === "whip_left") {
             transBlur = k * 6;
             transChroma = k * 0.5;
+            transMotionBlurX = k * 14;
           }
           break;
         case "whip_right":
@@ -464,17 +667,24 @@ export class StoriaRenderer {
           if (type === "whip_right") {
             transBlur = k * 6;
             transChroma = k * 0.5;
+            transMotionBlurX = -k * 14;
           }
           break;
         case "whip_up":
         case "slide_up":
           transShiftY = (phase === "in" ? 1 : -1) * k * H * (type === "whip_up" ? 0.45 : 0.92);
-          if (type === "whip_up") transBlur = k * 5;
+          if (type === "whip_up") {
+            transBlur = k * 5;
+            transMotionBlurY = k * 12;
+          }
           break;
         case "whip_down":
         case "slide_down":
           transShiftY = (phase === "in" ? -1 : 1) * k * H * (type === "whip_down" ? 0.45 : 0.92);
-          if (type === "whip_down") transBlur = k * 5;
+          if (type === "whip_down") {
+            transBlur = k * 5;
+            transMotionBlurY = -k * 12;
+          }
           break;
         case "glitch":
           transGlitch = clamp(bell * 1.15, 0, 1.3);
@@ -508,12 +718,73 @@ export class StoriaRenderer {
           transFlash = bell * 0.35;
           transFlashColor = accentColor || "#ffffff";
           break;
+        case "depth_zoom_3d":
+          transZoom = 1 + k * 0.62;
+          transDollyZ = (phase === "in" ? -1 : 1) * k * 3.4;
+          transDof = bell * 0.95;
+          transChroma = k * 0.75;
+          transMotionBlurY = k * 8;
+          break;
+        case "card_flip_3d":
+          transScaleX = Math.max(0.06, Math.cos(k * Math.PI * 0.485));
+          transRotDeg = (phase === "in" ? -1 : 1) * k * 5.5;
+          transOrbitYaw = (phase === "in" ? -1 : 1) * k * 24;
+          break;
+        case "cube_rotate_3d":
+          transScaleX = Math.max(0.24, 1 - k * 0.62);
+          transShiftX = (phase === "in" ? 1 : -1) * k * W * 0.42;
+          transOrbitYaw = (phase === "in" ? 1 : -1) * k * 30;
+          transMotionBlurX = (phase === "in" ? 1 : -1) * k * 10;
+          break;
+        case "dof_blur_cross":
+          transDof = bell * 1.45;
+          transBlur = bell * 7.5;
+          transZoom = 1 + bell * 0.06;
+          break;
+        case "anamorphic_flare_wipe":
+          transAnamorphic = bell * 1.4;
+          transFlash = bell * 0.32;
+          transFlashColor = accentColor || "#38bdf8";
+          transChroma = bell * 0.85;
+          break;
+        case "parallax_wipe_25d":
+          transOrbitYaw = (phase === "in" ? 1 : -1) * k * 20;
+          transShiftX = (phase === "in" ? 1 : -1) * k * W * 0.28;
+          transDof = bell * 0.55;
+          transMotionBlurX = (phase === "in" ? 1 : -1) * k * 8;
+          break;
+        case "ink_brush_wipe":
+          transZoom = 1 + bell * 0.05;
+          break;
+        case "portal_vortex":
+          transRotDeg = (phase === "in" ? -1 : 1) * k * 46;
+          transZoom = 1 + bell * 0.38;
+          transChroma = bell * 1.1;
+          transBlur = bell * 4;
+          break;
       }
+    }
+
+    if (transScaleX < 0.999) {
+      this.worldContainer.scale.set(transScaleX, 1);
+      this.worldContainer.position.set(W * 0.5 * (1 - transScaleX), 0);
     }
 
     const cam = frame.camera;
     const styleProfile = getStyleRenderProfile(project.animationStyle);
     const forceNearest = styleProfile.forceNearestSampling;
+    const useSpriteRim =
+      !this.lowMemoryMode && (styleProfile.rimLightStrength > 0.02 || styleProfile.ambientMix > 0.02);
+    if (useSpriteRim) {
+      this.spriteMaterialFilter.update({
+        rimColor: styleProfile.rimLightColor,
+        rimStrength: styleProfile.rimLightStrength,
+        rimAngleDeg: styleProfile.rimLightAngleDeg,
+        rimWidthPx: 4.4 * scaleRef,
+        ambientTint: styleProfile.ambientTint,
+        ambientMix: styleProfile.ambientMix,
+      });
+    }
     const activeVirtualH =
       project.canvas.pixelGrid.enabled && project.canvas.pixelGrid.snapTransforms
         ? project.canvas.pixelGrid.virtualHeight
@@ -586,12 +857,28 @@ export class StoriaRenderer {
           bgWrap.addChild(sp);
         } else {
           const g = new Graphics();
-          drawProceduralBackground(g, layer, W, H, frame.globalTimeSec);
+          drawProceduralBackground(g, layer, W, H, frame.globalTimeSec, {
+            camX: cam.x + cam.shakeX,
+            camY: cam.y + cam.shakeY,
+            camZoom: cam.zoom * transZoom,
+            orbitYawDeg: cam.orbitYawDeg + transOrbitYaw,
+            cranePitchDeg: cam.cranePitchDeg,
+            dollyZ: cam.dollyZ + transDollyZ,
+            mood: layer.mood,
+          });
           g.position.set(-W * 0.5, -H * 0.5);
           bgWrap.addChild(g);
         }
 
         const bgFilters = buildLayerColorFilters(layer.colorAdjust, this.lowMemoryMode);
+        if (styleProfile.backgroundDofPx > 0.25 && !this.lowMemoryMode) {
+          bgFilters.push(
+            new BlurFilter({
+              strength: styleProfile.backgroundDofPx * scaleRef,
+              quality: 2,
+            }),
+          );
+        }
         if (bgFilters.length > 0) {
           bgWrap.filters = bgFilters;
         }
@@ -733,16 +1020,51 @@ export class StoriaRenderer {
           sp.scale.set(sx, sy);
           if (layer.tint) sp.tint = hexToNumber(layer.tint);
           const spFilters = buildLayerColorFilters(layer.colorAdjust, this.lowMemoryMode);
+          if (useSpriteRim) spFilters.push(this.spriteMaterialFilter);
           if (spFilters.length > 0) sp.filters = spFilters;
+
+          // Perspective-projected 3D ground cast shadow beneath grounded sprites (skip aerial floating props)
+          if (styleProfile.castFloorShadow && !layer.shadow?.enabled && tr.y >= 0.6) {
+            const sprH = Math.abs(tex.height * s * tr.scaleY);
+            const sprW = Math.abs(tex.width * s * tr.scaleX);
+            const footY = (1 - tr.anchorY) * sprH;
+            const castDirX = -Math.cos((styleProfile.rimLightAngleDeg * Math.PI) / 180);
+            const shG = new Graphics();
+            shG.ellipse(castDirX * sprW * 0.16, footY + 6 * scaleRef, sprW * 0.52, Math.max(8, sprW * 0.14)).fill({
+              color: 0x050812,
+              alpha: 0.28,
+            });
+            shG.ellipse(0, footY + 2 * scaleRef, sprW * 0.34, Math.max(6, sprW * 0.085)).fill({
+              color: 0x03050c,
+              alpha: 0.42,
+            });
+            holder.addChild(shG);
+          }
           holder.addChild(sp);
 
           localW = Math.abs(tex.width * s * tr.scaleX) * camScale;
           localH = Math.abs(tex.height * s * tr.scaleY) * camScale;
         } else {
+          if (styleProfile.castFloorShadow && tr.y >= 0.6) {
+            const propW = targetW * tr.scaleX * camScale;
+            const propH = targetW * tr.scaleY * camScale;
+            const castDirX = -Math.cos((styleProfile.rimLightAngleDeg * Math.PI) / 180);
+            const shG = new Graphics();
+            shG.ellipse(castDirX * propW * 0.18, propH * 0.52, propW * 0.52, Math.max(7, propW * 0.14)).fill({
+              color: 0x050812,
+              alpha: 0.32,
+            });
+            shG.ellipse(0, propH * 0.48, propW * 0.34, Math.max(5, propW * 0.085)).fill({
+              color: 0x02040a,
+              alpha: 0.48,
+            });
+            holder.addChild(shG);
+          }
           const g = new Graphics();
-          drawProceduralProp(g, layer.proceduralProp ?? layer.name, targetW, frame.globalTimeSec);
+          drawRichProceduralProp(g, layer.proceduralProp ?? layer.name, targetW, frame.globalTimeSec, styleProfile.spriteTreatment);
           g.scale.set(tr.scaleX * (tr.flipX ? -1 : 1) * camScale, tr.scaleY * (tr.flipY ? -1 : 1) * camScale);
           const spFilters = buildLayerColorFilters(layer.colorAdjust, this.lowMemoryMode);
+          if (useSpriteRim) spFilters.push(this.spriteMaterialFilter);
           if (spFilters.length > 0) g.filters = spFilters;
           holder.addChild(g);
           localW = targetW * tr.scaleX * camScale;
@@ -768,11 +1090,40 @@ export class StoriaRenderer {
           ? this.getOrTriggerTexture(customAsset, forceNearest || layer.scaleMode === "nearest")
           : null;
         const charFilters = buildLayerColorFilters(layer.colorAdjust, this.lowMemoryMode);
+        if (useSpriteRim) charFilters.push(this.spriteMaterialFilter);
+
+        // Perspective-projected 3D directional ground cast shadow beneath character's feet
+        const addCharacterFloorShadow = (footSpanW: number) => {
+          if (!styleProfile.castFloorShadow) return;
+          const castDirX = -Math.cos((styleProfile.rimLightAngleDeg * Math.PI) / 180);
+          const shG = new Graphics();
+          // Soft elongated directional shadow stretching across the 3D ground plane
+          shG.poly([
+            -footSpanW * 0.42, 0,
+            footSpanW * 0.42, 0,
+            footSpanW * 0.56 + castDirX * footSpanW * 0.92, footSpanW * 0.34,
+            -footSpanW * 0.3 + castDirX * footSpanW * 0.78, footSpanW * 0.34,
+          ]).fill({ color: 0x050814, alpha: 0.24 });
+          // Ambient occlusion contact oval directly under shoes
+          shG.ellipse(castDirX * footSpanW * 0.14, 4 * scaleRef, footSpanW * 0.58, Math.max(9, footSpanW * 0.16)).fill({
+            color: 0x04060f,
+            alpha: 0.34,
+          });
+          shG.ellipse(0, 2 * scaleRef, footSpanW * 0.38, Math.max(6, footSpanW * 0.095)).fill({
+            color: 0x02040a,
+            alpha: 0.52,
+          });
+          holder.addChild(shG);
+        };
 
         if (customTex) {
           const targetH = 470 * scaleRef * camScale;
           const s = targetH / Math.max(1, customTex.height);
           const breathe = Math.sin(frame.globalTimeSec * 2.1) * 0.012;
+          localW = Math.abs(customTex.width * s * tr.scaleX);
+          localH = Math.abs(customTex.height * s * tr.scaleY);
+          addCharacterFloorShadow(Math.max(90 * scaleRef, localW * 0.72));
+
           const sp = new Sprite(customTex);
           sp.anchor.set(0.5, 1.0);
           sp.scale.set(
@@ -782,9 +1133,6 @@ export class StoriaRenderer {
           if (layer.tint) sp.tint = hexToNumber(layer.tint);
           if (charFilters.length > 0) sp.filters = charFilters;
           holder.addChild(sp);
-
-          localW = Math.abs(customTex.width * s * tr.scaleX);
-          localH = Math.abs(customTex.height * s * tr.scaleY);
         } else {
           const resolvePartTex = (
             part?: { assetId: string; offsetX: number; offsetY: number; scale: number; pivotX: number; pivotY: number; scaleMode: "linear" | "nearest" },
@@ -819,6 +1167,11 @@ export class StoriaRenderer {
           };
 
           const walkSpeed = layer.autoWalkOnMove ? clamp(el.speedNormPerSec * 4.5, 0, 1) : 0;
+          const rigScale = scaleRef * 1.15 * camScale;
+          localW = 190 * rigScale * tr.scaleX;
+          localH = 440 * rigScale * tr.scaleY;
+          addCharacterFloorShadow(Math.max(96 * scaleRef, localW * 0.78));
+
           const rigContainer = new Container();
           renderProceduralCharacter(
             rigContainer,
@@ -831,19 +1184,58 @@ export class StoriaRenderer {
             project.animationStyle,
             modularTextures,
           );
-          const rigScale = scaleRef * 1.15 * camScale;
           rigContainer.scale.set(rigScale * tr.scaleX, rigScale * tr.scaleY);
           if (charFilters.length > 0) rigContainer.filters = charFilters;
           holder.addChild(rigContainer);
-
-          localW = 190 * rigScale * tr.scaleX;
-          localH = 440 * rigScale * tr.scaleY;
         }
       } else if (layer.type === "text") {
         const fontSize = Math.max(12, Math.round(layer.fontSize * scaleRef));
         const maxPx = layer.maxWidth * W;
         const textGroup = new Container();
-        const displayText = layer.uppercase ? layer.text.toUpperCase() : layer.text;
+        const variant = layer.variant ?? "free";
+
+        // Dynamic animated text transforms for `odometer_stat` (rolling number counter) & `terminal_cmd` (typewriter)
+        let rawDisplay = layer.uppercase ? layer.text.toUpperCase() : layer.text;
+        let odometerMicroOffsetY = 0;
+        if (variant === "odometer_stat") {
+          const numMatch = rawDisplay.match(/(-?\d+(?:[.,]\d+)?)/);
+          if (numMatch && numMatch[1]) {
+            const token = numMatch[1];
+            const cleanNum = Number(token.replace(",", "."));
+            if (Number.isFinite(cleanNum)) {
+              const startFrom =
+                layer.kicker && /^-?\d+(?:\.\d+)?$/.test(layer.kicker.trim())
+                  ? Number(layer.kicker.trim())
+                  : 0;
+              const rollDur = Math.max(0.35, layer.motion?.enterDuration ?? 0.9);
+              const u = clamp(el.localTime / rollDur, 0, 1);
+              const eased = 1 - Math.pow(1 - u, 3);
+              const cur = startFrom + (cleanNum - startFrom) * eased;
+              const decMatch = token.match(/[.,](\d+)$/);
+              const decLen = decMatch ? decMatch[1]!.length : 0;
+              const intPartLen = token.replace(/^-/, "").split(/[.,]/)[0]?.length ?? 0;
+              const hasLeadingZero = /^0\d/.test(token.replace(/^-/, ""));
+              let formatted = decLen > 0 ? cur.toFixed(decLen) : String(Math.round(cur));
+              if (hasLeadingZero && decLen === 0 && cur >= 0) {
+                formatted = formatted.padStart(intPartLen, "0");
+              }
+              if (token.includes(",")) formatted = formatted.replace(".", ",");
+              rawDisplay = rawDisplay.replace(token, formatted);
+              if (u < 0.99) {
+                odometerMicroOffsetY = Math.sin(u * Math.PI * 10) * (1 - u) * 5 * scaleRef;
+              }
+            }
+          }
+        } else if (variant === "terminal_cmd") {
+          const typeDur = Math.max(0.45, layer.motion?.enterDuration ?? 1.2);
+          const chars = Math.max(1, Math.ceil(rawDisplay.length * clamp(el.localTime / typeDur, 0.08, 1)));
+          rawDisplay = rawDisplay.slice(0, chars);
+        }
+        const displayText = rawDisplay;
+        const resolvedFontFamily =
+          variant === "terminal_cmd"
+            ? `"JetBrains Mono", "Fira Code", "Consolas", monospace`
+            : `${layer.fontFamily}, "Figtree", "Inter", system-ui, sans-serif`;
 
         const sh = layer.shadow;
         const dropShadow = sh
@@ -856,73 +1248,161 @@ export class StoriaRenderer {
                 angle: Math.atan2(sh.offsetY, sh.offsetX),
               }
             : undefined
-          : {
-              color: 0x000000,
-              alpha: 0.48,
-              blur: 12 * scaleRef,
-              distance: 4 * scaleRef,
-              angle: Math.PI / 2,
-            };
+          : variant === "citation_card" || variant === "terminal_cmd"
+            ? undefined
+            : {
+                color: 0x000000,
+                alpha: 0.48,
+                blur: 12 * scaleRef,
+                distance: 4 * scaleRef,
+                angle: Math.PI / 2,
+              };
 
         const mainStyle = new TextStyle({
-          fontFamily: `${layer.fontFamily}, "Figtree", "Inter", system-ui, sans-serif`,
+          fontFamily: resolvedFontFamily,
           fontSize,
           fontWeight: String(layer.fontWeight) as TextStyle["fontWeight"],
           fontStyle: layer.italic ? "italic" : "normal",
           letterSpacing: (layer.letterSpacing ?? 0) * scaleRef,
           lineHeight: layer.lineHeight ? Math.round(fontSize * layer.lineHeight) : undefined,
           fill: hexToNumber(layer.color, 0xffffff),
-          align: layer.align,
+          align: variant === "citation_card" ? "left" : layer.align,
           wordWrap: true,
           wordWrapWidth: maxPx,
           stroke:
-            layer.strokeWidth > 0
+            layer.strokeWidth > 0 && variant !== "doc_pill" && variant !== "citation_card" && variant !== "terminal_cmd" && variant !== "strike_badge" && variant !== "kurzgesagt_card"
               ? { color: hexToNumber(layer.strokeColor, 0x0a0d16), width: layer.strokeWidth * scaleRef, join: "round" }
               : undefined,
           dropShadow,
         });
 
         const mainNode = new Text({ text: displayText, style: mainStyle });
-        mainNode.anchor.set(tr.anchorX, tr.anchorY);
+        mainNode.anchor.set(variant === "citation_card" ? 0 : tr.anchorX, tr.anchorY);
+        if (odometerMicroOffsetY !== 0) {
+          mainNode.position.set(0, odometerMicroOffsetY);
+        }
 
         let kickerNode: Text | null = null;
-        if (layer.kicker) {
+        if (layer.kicker && !(variant === "odometer_stat" && /^-?\d+(?:\.\d+)?$/.test(layer.kicker.trim()))) {
           kickerNode = new Text({
             text: layer.kicker.toUpperCase(),
             style: new TextStyle({
-              fontFamily: `${layer.fontFamily}, "Figtree", system-ui, sans-serif`,
+              fontFamily: resolvedFontFamily,
               fontSize: Math.max(11, Math.round(fontSize * 0.34)),
               fontWeight: "800",
               letterSpacing: 3 * scaleRef,
               fill: hexToNumber(layer.accentColor, 0xf7c8d6),
             }),
           });
-          kickerNode.anchor.set(0.5, 1);
+          kickerNode.anchor.set(variant === "citation_card" ? 0 : 0.5, 1);
           kickerNode.position.set(0, -mainNode.height * tr.anchorY - 10 * scaleRef);
         }
 
         let subNode: Text | null = null;
         if (layer.subtitle) {
           subNode = new Text({
-            text: layer.uppercase ? layer.subtitle.toUpperCase() : layer.subtitle,
+            text: layer.uppercase && variant !== "citation_card" ? layer.subtitle.toUpperCase() : layer.subtitle,
             style: new TextStyle({
-              fontFamily: `${layer.fontFamily}, "Figtree", system-ui, sans-serif`,
-              fontSize: Math.max(12, Math.round(fontSize * 0.42)),
-              fontWeight: "600",
+              fontFamily:
+                variant === "citation_card"
+                  ? `"JetBrains Mono", "Consolas", monospace`
+                  : `${layer.fontFamily}, "Figtree", system-ui, sans-serif`,
+              fontSize: Math.max(12, Math.round(fontSize * (variant === "citation_card" ? 0.58 : 0.42))),
+              fontWeight: variant === "citation_card" ? "500" : "600",
+              letterSpacing: variant === "doc_pill" || variant === "strike_badge" ? 1.8 * scaleRef : 0,
               fill: hexToNumber(layer.color, 0xffffff),
               wordWrap: true,
               wordWrapWidth: maxPx,
-              align: layer.align,
+              align: variant === "citation_card" ? "left" : layer.align,
             }),
           });
-          subNode.alpha = 0.88;
-          subNode.anchor.set(0.5, 0);
-          subNode.position.set(0, mainNode.height * (1 - tr.anchorY) + 10 * scaleRef);
+          subNode.alpha = variant === "citation_card" ? 0.86 : 0.78;
+          subNode.anchor.set(variant === "citation_card" ? 0 : 0.5, 0);
+          subNode.position.set(0, mainNode.height * (1 - tr.anchorY) + 8 * scaleRef);
         }
 
-        // Style-aware text backing & 3D/retro extrusion
+        // Style-aware text backing & Editorial / Sci-Tech callout card variants
         const textTreat = styleProfile.textTreatment;
-        if (layer.backgroundBox?.enabled) {
+        const accentHexNum = hexToNumber(layer.accentColor, hexToNumber(styleProfile.accentColor, 0xf5c24b));
+
+        if (variant === "doc_pill" || variant === "strike_badge") {
+          // Video 1 dark-glass pill with thin crisp glowing border (TEOTIHUACAN, 12 AÑOS, ¿PARA QUÉ?, ¿UN TESORO?)
+          const padX = 28 * scaleRef;
+          const padY = 14 * scaleRef;
+          const bw = Math.max(mainNode.width, kickerNode?.width ?? 0, subNode?.width ?? 0) + padX * 2;
+          const topY = -mainNode.height * tr.anchorY - (kickerNode ? kickerNode.height + 12 * scaleRef : 0) - padY;
+          const botY = mainNode.height * (1 - tr.anchorY) + (subNode ? subNode.height + 10 * scaleRef : 0) + padY;
+          const bh = Math.max(32, botY - topY);
+          const rad = Math.min(20 * scaleRef, bh * 0.34);
+          const pillG = new Graphics();
+          pillG.roundRect(-bw * 0.5 - 3 * scaleRef, topY - 3 * scaleRef, bw + 6 * scaleRef, bh + 6 * scaleRef, rad + 3 * scaleRef).fill({
+            color: accentHexNum,
+            alpha: 0.14,
+          });
+          pillG.roundRect(-bw * 0.5, topY + 4 * scaleRef, bw, bh, rad).fill({ color: 0x000000, alpha: 0.45 });
+          pillG.roundRect(-bw * 0.5, topY, bw, bh, rad).fill({
+            color: hexToNumber(layer.backgroundBox?.color, 0x11131a),
+            alpha: 0.92,
+          });
+          pillG.roundRect(-bw * 0.5, topY, bw, bh, rad).stroke({
+            color: accentHexNum,
+            width: Math.max(2, 2.5 * scaleRef),
+            alpha: 0.92,
+          });
+          textGroup.addChild(pillG);
+        } else if (variant === "citation_card") {
+          // Video 2 academic/editorial citation block with crisp left vertical cobalt bar
+          const barW = Math.max(4, 6 * scaleRef);
+          const gapBar = 18 * scaleRef;
+          const topY = -mainNode.height * tr.anchorY - (kickerNode ? kickerNode.height + 10 * scaleRef : 0) - 6 * scaleRef;
+          const botY = mainNode.height * (1 - tr.anchorY) + (subNode ? subNode.height + 10 * scaleRef : 0) + 6 * scaleRef;
+          const bh = Math.max(34, botY - topY);
+          const cardW = Math.max(mainNode.width, kickerNode?.width ?? 0, subNode?.width ?? 0) + gapBar + 24 * scaleRef;
+          const shiftLeft = -cardW * 0.5 + gapBar;
+          mainNode.position.x = shiftLeft;
+          if (kickerNode) kickerNode.position.x = shiftLeft;
+          if (subNode) subNode.position.x = shiftLeft;
+          const citeG = new Graphics();
+          citeG.roundRect(shiftLeft - gapBar, topY, cardW, bh, 6 * scaleRef).fill({ color: 0x0b0d12, alpha: 0.58 });
+          citeG.rect(shiftLeft - gapBar, topY + 2 * scaleRef, barW, bh - 4 * scaleRef).fill({
+            color: accentHexNum,
+            alpha: 0.98,
+          });
+          textGroup.addChild(citeG);
+        } else if (variant === "terminal_cmd") {
+          // Video 2 Sci-Tech terminal command bar with halftone bottom shadow + blinking cursor
+          const padX = 28 * scaleRef;
+          const padY = 16 * scaleRef;
+          const curW = Math.max(10, fontSize * 0.32);
+          const bw = Math.max(220 * scaleRef, mainNode.width + curW + padX * 2 + 12 * scaleRef);
+          const topY = -mainNode.height * tr.anchorY - padY;
+          const bh = Math.max(40, mainNode.height + padY * 2);
+          const rad = Math.min(18 * scaleRef, bh * 0.34);
+          const termG = new Graphics();
+          termG.roundRect(-bw * 0.5 + 4 * scaleRef, topY + 7 * scaleRef, bw, bh, rad).fill({ color: 0xffffff, alpha: 0.1 });
+          termG.roundRect(-bw * 0.5, topY, bw, bh, rad).fill({ color: 0x0b0d12, alpha: 0.95 });
+          termG.roundRect(-bw * 0.5, topY, bw, bh, rad).stroke({ color: 0xe5e7eb, width: Math.max(2, 2.2 * scaleRef), alpha: 0.9 });
+          if (Math.floor(frame.globalTimeSec * 2.6) % 2 === 0) {
+            const cursorX = mainNode.width * (1 - tr.anchorX) + 8 * scaleRef;
+            termG.rect(cursorX, -mainNode.height * 0.42, curW, mainNode.height * 0.84).fill({
+              color: accentHexNum,
+              alpha: 0.96,
+            });
+          }
+          textGroup.addChild(termG);
+        } else if (variant === "kurzgesagt_card") {
+          // Clean borderless Kurzgesagt typography (no heavy dark card box) with minimal accent bar under kicker
+          if (kickerNode) {
+            const ruleW = Math.min(maxPx * 0.45, Math.max(48 * scaleRef, kickerNode.width * 0.72));
+            const ruleY = kickerNode.position.y + 5 * scaleRef;
+            const ruleG = new Graphics();
+            ruleG.roundRect(-ruleW * 0.5, ruleY, ruleW, Math.max(2.5, 3.5 * scaleRef), 2 * scaleRef).fill({
+              color: accentHexNum,
+              alpha: 0.9,
+            });
+            textGroup.addChild(ruleG);
+          }
+        } else if (layer.backgroundBox?.enabled) {
           const padX = layer.backgroundBox.paddingX * scaleRef;
           const padY = layer.backgroundBox.paddingY * scaleRef;
           const bw = Math.max(mainNode.width, kickerNode?.width ?? 0, subNode?.width ?? 0) + padX * 2;
@@ -993,6 +1473,22 @@ export class StoriaRenderer {
         textGroup.addChild(mainNode);
         if (subNode) textGroup.addChild(subNode);
 
+        // Animated crimson strikethrough sweep for `strike_badge` (Video 1 "¿UN TESORO?" debunk!)
+        if (variant === "strike_badge") {
+          const strikeP = clamp((el.localTime - 0.3) / 0.35, 0, 1);
+          if (strikeP > 0.01) {
+            const easedS = evaluateEasing(strikeP, "easeOutCubic");
+            const lineW = (mainNode.width + 26 * scaleRef) * easedS;
+            const startX = -mainNode.width * 0.5 - 13 * scaleRef;
+            const strikeG = new Graphics();
+            strikeG
+              .moveTo(startX, 2 * scaleRef)
+              .lineTo(startX + lineW, -2 * scaleRef)
+              .stroke({ color: 0xef4444, width: Math.max(4, 5.5 * scaleRef), cap: "round", alpha: 0.96 });
+            textGroup.addChild(strikeG);
+          }
+        }
+
         textGroup.scale.set(tr.scaleX * camScale, tr.scaleY * camScale);
         const textFilters = buildLayerColorFilters(layer.colorAdjust, this.lowMemoryMode);
         if (textFilters.length > 0) textGroup.filters = textFilters;
@@ -1023,7 +1519,20 @@ export class StoriaRenderer {
           effectiveProgress = clamp(effectiveProgress * eased, 0, 1);
         }
 
-        const shapeTreat = styleProfile.shapeTreatment;
+        const isInfographicShape =
+          layer.shape === "dimension_ruler" ||
+          layer.shape === "chip_grid" ||
+          layer.shape === "halftone_disc" ||
+          layer.shape === "radar_cone" ||
+          layer.shape === "oscilloscope" ||
+          layer.shape === "battery_gauge" ||
+          layer.shape === "force_arrow" ||
+          layer.shape === "bar_chart" ||
+          layer.shape === "line_chart" ||
+          layer.shape === "progress_bar" ||
+          layer.shape === "zoom_circle" ||
+          layer.shape === "leader_callout";
+        const shapeTreat = isInfographicShape ? "clean" : styleProfile.shapeTreatment;
         const baseFillCol = layer.fillColor ? hexToNumber(layer.fillColor) : undefined;
         let effectiveStrokeCol = layer.strokeColor ? hexToNumber(layer.strokeColor) : undefined;
         let effectiveStrokeW = layer.strokeWidth * scaleRef;
@@ -1149,6 +1658,8 @@ export class StoriaRenderer {
           fillCol: baseFillCol,
           strokeCol: effectiveStrokeCol,
           strokeWidth: effectiveStrokeW,
+          timeSec: frame.globalTimeSec,
+          accentCol: hexToNumber(styleProfile.accentColor, 0xff4824),
         });
 
         const shapeFilters = buildLayerColorFilters(layer.colorAdjust, this.lowMemoryMode);
@@ -1212,6 +1723,87 @@ export class StoriaRenderer {
         }
         localW = pw;
         localH = ph;
+      } else if (layer.type === "video") {
+        const asset = assetMap.get(layer.assetId);
+        const videoTime = layer.trimStart + Math.max(0, el.localTime) * (layer.playbackRate || 1);
+        const tex = asset
+          ? this.getOrTriggerVideoTexture(
+              asset,
+              videoTime,
+              layer.loop,
+              forceNearest || layer.scaleMode === "nearest",
+            )
+          : null;
+
+        if (tex && tex.width > 0 && tex.height > 0) {
+          const targetBoxW =
+            layer.fit === "cover" ? W * layer.widthNorm : layer.widthNorm * shortSide;
+          const targetBoxH = layer.heightNorm
+            ? layer.heightNorm * H
+            : layer.fit === "cover"
+              ? H
+              : (targetBoxW * tex.height) / Math.max(1, tex.width);
+
+          let baseScaleX = targetBoxW / Math.max(1, tex.width);
+          let baseScaleY = targetBoxH / Math.max(1, tex.height);
+          if (layer.fit === "cover") {
+            const s = Math.max(baseScaleX, baseScaleY);
+            baseScaleX = s;
+            baseScaleY = s;
+          } else if (layer.fit === "contain") {
+            const s = Math.min(baseScaleX, baseScaleY);
+            baseScaleX = s;
+            baseScaleY = s;
+          }
+
+          const sp = new Sprite(tex);
+          sp.anchor.set(tr.anchorX, tr.anchorY);
+          sp.scale.set(
+            baseScaleX * tr.scaleX * (tr.flipX ? -1 : 1),
+            baseScaleY * tr.scaleY * (tr.flipY ? -1 : 1),
+          );
+
+          const vFilters: Filter[] = [];
+          if (layer.chromaKey?.enabled) {
+            let ckFilter = this.chromaKeyFilterCache.get(layer.id);
+            if (!ckFilter) {
+              ckFilter = new ChromaKeyFilter({
+                keyColor: layer.chromaKey.keyColor,
+                similarity: layer.chromaKey.similarity,
+                smoothness: layer.chromaKey.smoothness,
+                spillSuppression: layer.chromaKey.spillSuppression,
+              });
+              this.chromaKeyFilterCache.set(layer.id, ckFilter);
+            } else {
+              ckFilter.update(
+                layer.chromaKey.keyColor,
+                layer.chromaKey.similarity,
+                layer.chromaKey.smoothness,
+                layer.chromaKey.spillSuppression,
+              );
+            }
+            vFilters.push(ckFilter);
+          }
+          vFilters.push(...buildLayerColorFilters(layer.colorAdjust, this.lowMemoryMode));
+          if (vFilters.length > 0) sp.filters = vFilters;
+
+          holder.addChild(sp);
+          holder.scale.set(camScale);
+          localW = Math.abs(tex.width * baseScaleX * tr.scaleX) * camScale;
+          localH = Math.abs(tex.height * baseScaleY * tr.scaleY) * camScale;
+        } else {
+          // Placeholder frame while video buffers
+          const pw = layer.widthNorm * shortSide * 0.7;
+          const ph = pw * (9 / 16);
+          const g = new Graphics();
+          g.roundRect(-pw * tr.anchorX, -ph * tr.anchorY, pw, ph, 12 * scaleRef)
+            .fill({ color: 0x111522, alpha: 0.85 })
+            .stroke({ color: 0x4ce6c8, width: 2 * scaleRef, alpha: 0.65 });
+          holder.addChild(g);
+          holder.scale.set(camScale * tr.scaleX, camScale * tr.scaleY);
+          localW = pw * tr.scaleX * camScale;
+          localH = ph * tr.scaleY * camScale;
+        }
       }
 
       targetParent.addChild(holder);
@@ -1344,6 +1936,78 @@ export class StoriaRenderer {
           color: 0xff6b3d,
           alpha: bell * 0.42,
         });
+      } else if (type === "card_flip_3d" || type === "cube_rotate_3d") {
+        // Subtle 3D shading vignette darkening the turning card/cube edge
+        this.transitionOverlay.rect(0, 0, W, H).fill({ color: 0x040712, alpha: clamp(k * 0.58, 0, 0.72) });
+        if (type === "cube_rotate_3d") {
+          const seamX = phase === "in" ? W * clamp(k, 0, 1) : W * (1 - clamp(k, 0, 1));
+          this.transitionOverlay.rect(seamX - 6 * scaleRef, 0, 12 * scaleRef, H).fill({
+            color: accentHex,
+            alpha: Math.sin(progress * Math.PI) * 0.65,
+          });
+        }
+      } else if (type === "dof_blur_cross") {
+        this.transitionOverlay.rect(0, 0, W, H).fill({ color: 0x050812, alpha: clamp(k * 0.55, 0, 0.65) });
+      } else if (type === "anamorphic_flare_wipe") {
+        const bell = Math.sin(progress * Math.PI);
+        const sweepX = (phase === "in" ? 1 - progress : progress) * W;
+        const cy = H * 0.5;
+        this.transitionOverlay.rect(0, cy - H * 0.08 * bell, W, H * 0.16 * bell).fill({
+          color: accentHex,
+          alpha: bell * 0.32,
+        });
+        this.transitionOverlay.rect(0, cy - 6 * scaleRef, W, 12 * scaleRef).fill({
+          color: 0xffffff,
+          alpha: bell * 0.78,
+        });
+        this.transitionOverlay.circle(sweepX, cy, shortSide * 0.34 * bell).fill({
+          color: accentHex,
+          alpha: bell * 0.48,
+        });
+      } else if (type === "parallax_wipe_25d") {
+        // 3 staggered multi-depth 2.5D translucent curtain strips moving at different parallax rates
+        const speeds = [1.0, 1.35, 1.7];
+        const alphas = [0.95, 0.72, 0.48];
+        const colors = [0x070b18, 0x131d36, accentHex];
+        for (let i = 0; i < 3; i++) {
+          const pk = clamp(k * speeds[i]!, 0, 1);
+          const wipeW = W * pk;
+          this.transitionOverlay
+            .rect(phase === "in" ? 0 : W - wipeW, 0, wipeW, H)
+            .fill({ color: colors[i]!, alpha: alphas[i]! });
+        }
+      } else if (type === "ink_brush_wipe") {
+        // Bold painterly ink brushstroke sweeping diagonally across frame with organic bristles
+        const bands = 11;
+        const bandH = H / bands;
+        for (let i = 0; i < bands; i++) {
+          const stagger = ((i * 37) % 11) * 0.035;
+          const bk = clamp(k * 1.25 - stagger, 0, 1);
+          const bw = W * bk * 1.15;
+          this.transitionOverlay
+            .roundRect(phase === "in" ? -20 : W - bw + 20, i * bandH - 4, bw, bandH + 10, bandH * 0.4)
+            .fill({ color: 0x0b0d14, alpha: 0.98 });
+        }
+      } else if (type === "portal_vortex") {
+        const bell = Math.sin(progress * Math.PI);
+        const maxR = Math.hypot(W, H) * 0.65;
+        const holeR = Math.max(0, maxR * (1 - clamp(k, 0, 1)));
+        const band = Math.max(1, maxR - holeR);
+        this.transitionOverlay.circle(W * 0.5, H * 0.5, holeR + band * 0.5).stroke({
+          color: 0x060814,
+          width: band + 4,
+        });
+        // Glowing portal energy rings at the aperture edge
+        this.transitionOverlay.circle(W * 0.5, H * 0.5, holeR + 8 * scaleRef).stroke({
+          color: accentHex,
+          width: 14 * scaleRef,
+          alpha: clamp(bell * 0.85, 0, 0.9),
+        });
+        this.transitionOverlay.circle(W * 0.5, H * 0.5, holeR + 2 * scaleRef).stroke({
+          color: 0xffffff,
+          width: 4 * scaleRef,
+          alpha: clamp(bell * 0.9, 0, 0.95),
+        });
       }
     }
 
@@ -1370,6 +2034,11 @@ export class StoriaRenderer {
         flash: transFlash,
         flashColor: transFlashColor,
         styleShader: styleProfile.shader,
+        dofStrength: Math.max(cam.dofStrength, transDof),
+        dofFocusY: cam.dofFocusY,
+        motionBlurX: cam.motionBlurX + transMotionBlurX,
+        motionBlurY: cam.motionBlurY + transMotionBlurY,
+        anamorphicBoost: transAnamorphic,
       },
     );
 
@@ -1436,8 +2105,13 @@ export class StoriaRenderer {
 
   destroy(): void {
     this.destroyed = true;
-    disposeTransientChildren(this.worldContainer, this.postFxFilter);
-    disposeTransientChildren(this.hudContainer, this.postFxFilter);
+    const keepFilters = new Set<Filter>([
+      this.postFxFilter,
+      this.spriteMaterialFilter,
+      ...this.chromaKeyFilterCache.values(),
+    ]);
+    disposeTransientChildren(this.worldContainer, keepFilters);
+    disposeTransientChildren(this.hudContainer, keepFilters);
     disposeSubtitleChildren(this.subtitleContainer);
     this.worldContainer.filters = null;
     if (this.app) {
@@ -1448,8 +2122,41 @@ export class StoriaRenderer {
     } catch {
       // Ignore
     }
+    try {
+      this.spriteMaterialFilter.destroy();
+    } catch {
+      // Ignore
+    }
     this.textureCache.clear();
     this.loadingPromises.clear();
+    for (const tex of this.videoTextureCache.values()) {
+      try {
+        tex.destroy(true);
+      } catch {
+        // Ignore
+      }
+    }
+    this.videoTextureCache.clear();
+    for (const vid of this.videoElementCache.values()) {
+      try {
+        vid.pause();
+        vid.removeAttribute("src");
+        vid.load();
+      } catch {
+        // Ignore
+      }
+    }
+    this.videoElementCache.clear();
+    this.videoReadyPromises.clear();
+    this.failedVideoUrls.clear();
+    for (const f of this.chromaKeyFilterCache.values()) {
+      try {
+        f.destroy();
+      } catch {
+        // Ignore
+      }
+    }
+    this.chromaKeyFilterCache.clear();
     if (this.app) {
       if (this.onContextLostBound) {
         this.app.canvas.removeEventListener("webglcontextlost", this.onContextLostBound, false);

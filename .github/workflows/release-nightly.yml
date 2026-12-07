@@ -54,13 +54,14 @@ jobs:
     timeout-minutes: 45
 
     steps:
+      - name: Configure git line endings (LF)
+        run: git config --global core.autocrlf false
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: 11.6.0
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -79,10 +80,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev \
-            libappindicator3-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
             librsvg2-dev \
             patchelf \
-            libssl-dev \
             ffmpeg
 
       - name: Install workspace dependencies
@@ -91,13 +97,21 @@ jobs:
       - name: Stage Storia Studio runtime bundle (Nightly)
         env:
           STORIA_BUILD_CHANNEL: nightly
-        run: node scripts/prepare-desktop-bundle.mjs
+        run: node scripts/prepare-desktop-bundle.mjs --target ${{ matrix.target }}
 
       - name: Build Tauri v2 Desktop Installer (Nightly)
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           STORIA_BUILD_CHANNEL: nightly
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: apps/desktop
           tauriScript: pnpm tauri
@@ -155,6 +169,9 @@ jobs:
       contents: write
 
     steps:
+      - name: Configure git line endings (LF)
+        run: git config --global core.autocrlf false
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -202,12 +219,12 @@ jobs:
         run: |
           set -euo pipefail
           if gh release view nightly --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            OLD_ASSETS="$(gh release view nightly --repo "${{ github.repository }}" --json assets --jq '.assets[].name')"
-            for asset in $OLD_ASSETS; do
+            while IFS= read -r asset; do
+              [ -z "$asset" ] && continue
               if [ ! -f "release-assets/$asset" ]; then
                 gh release delete-asset nightly "$asset" --repo "${{ github.repository }}" --yes || true
               fi
-            done
+            done < <(gh release view nightly --repo "${{ github.repository }}" --json assets --jq '.assets[].name')
           fi
 
       - name: Publish / Update Rolling Nightly GitHub Release

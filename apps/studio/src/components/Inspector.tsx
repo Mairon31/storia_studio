@@ -67,6 +67,7 @@ import {
   VisualShapeGrid,
   VisualTransitionPicker,
 } from "./VisualPickers";
+import { tx, useUiText } from "../i18n";
 
 const POSES: CharacterPose[] = [
   "idle", "present", "present_both", "point", "point_up", "shrug", "think", "wave", "wave_both",
@@ -228,6 +229,8 @@ const TRANSITIONS: TransitionType[] = [
   "wipe_left", "wipe_right", "wipe_up", "wipe_down", "liquid_wipe", "iris", "diamond_iris", "clock_wipe",
   "blinds_h", "blinds_v", "split_h", "split_v", "curtain_open", "shutter_blink",
   "glitch", "rgb_split", "light_leak", "film_burn", "match_cut", "morph", "pixelate",
+  "depth_zoom_3d", "card_flip_3d", "cube_rotate_3d", "dof_blur_cross",
+  "anamorphic_flare_wipe", "parallax_wipe_25d", "ink_brush_wipe", "portal_vortex",
 ];
 
 const EASINGS: EasingType[] = [
@@ -260,13 +263,26 @@ const SHAPE_KINDS: { id: ShapeKind; label: string }[] = [
   { id: "triangle", label: "Triángulo" },
   { id: "polygon", label: "Polígono (N lados)" },
   { id: "heart", label: "Corazón" },
+  { id: "dimension_ruler", label: "Regla de cota (17 m)" },
+  { id: "chip_grid", label: "Matriz Chip FPGA" },
+  { id: "halftone_disc", label: "Base Disco Halftone" },
+  { id: "radar_cone", label: "Haz Linterna / Radar" },
+  { id: "oscilloscope", label: "Osciloscopio Onda" },
+  { id: "battery_gauge", label: "Medidor Batería" },
+  { id: "force_arrow", label: "Vector Fuerza (Kurzgesagt)" },
+  { id: "bar_chart", label: "Gráfico de Barras (Kurzgesagt)" },
+  { id: "line_chart", label: "Gráfico de Curva (Kurzgesagt)" },
+  { id: "progress_bar", label: "Barra de Progreso (Kurzgesagt)" },
+  { id: "zoom_circle", label: "Lupa / Zoom Científico" },
+  { id: "leader_callout", label: "Anotación con Puntero" },
 ];
 
 const ENTER_ANIMS: LayerEnterAnim[] = [
   "none", "fade", "pop", "slide_up", "slide_down", "slide_left", "slide_right", "zoom_in", "zoom_out",
   "slam", "elastic", "glitch", "bounce_in", "drop_in", "flip_x", "flip_y", "spin_in", "swing_in",
   "squeeze_in", "rubber_band", "zoom_punch", "whip_left", "whip_right", "whip_up", "whip_down",
-  "blur_in", "stamp", "tilt_pop", "unfold_x", "unfold_y", "rise_spring", "spiral_in",
+  "blur_in", "stamp", "tilt_pop", "unfold_x", "unfold_y", "rise_spring", "spiral_in", "draw_reveal", "depth_rise",
+  "perspective_drop_3d", "anticipate_pop", "hologram_materialize", "depth_zoom_in",
 ];
 const EXIT_ANIMS: LayerExitAnim[] = [
   "none", "fade", "pop", "slide_up", "slide_down", "slide_left", "slide_right", "zoom_out", "zoom_in",
@@ -276,12 +292,16 @@ const EXIT_ANIMS: LayerExitAnim[] = [
 const LOOP_MOTIONS: LayerLoopMotion[] = [
   "none", "float", "breathe", "bounce", "wiggle", "spin", "pulse", "shake", "ken_burns",
   "pendulum", "orbit", "jitter", "heartbeat", "sway_x", "sway_y", "flicker",
-  "zoom_breathe", "tilt_rock", "hover_drift", "rubber_pulse",
+  "zoom_breathe", "tilt_rock", "hover_drift", "rubber_pulse", "signal_pulse", "parallax_glide",
+  "levitate_3d", "cinematic_drift_25d", "turntable_3d",
 ];
 
 const PROCEDURAL_SETS = [
   "living_room", "dining_family", "childhood_room", "city_crosswalk", "memory_corridor",
   "sunset_hill", "observatory", "cafe", "park", "street", "studio", "library", "hospital", "forest",
+  "kurzgesagt_cosmos", "kurzgesagt_ocean", "kurzgesagt_biology", "kurzgesagt_energy",
+  "scitech_dotgrid", "cutaway_strata", "contour_chamber",
+  "diorama_25d_stage", "studio_3d_world", "hybrid_2d3d_world", "hybrid_3d_cyberstreet", "hybrid_3d_sanctuary",
 ] as const;
 
 const DEFAULT_COLOR_ADJUST: LayerColorAdjust = {
@@ -308,6 +328,7 @@ const ColorAdjustSection: React.FC<{
   value?: LayerColorAdjust;
   onChange: (next: LayerColorAdjust) => void;
 }> = ({ value, onChange }) => {
+  useUiText();
   const adj = { ...DEFAULT_COLOR_ADJUST, ...(value ?? {}) };
   const set = (patch: Partial<LayerColorAdjust>) => onChange({ ...adj, ...patch });
 
@@ -315,46 +336,41 @@ const ColorAdjustSection: React.FC<{
     <div className="rounded-xl p-2.5 flex flex-col gap-2" style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}>
       <div className="flex items-center justify-between">
         <span className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
-          Ajustes de Imagen y Color
-        </span>
+          {tx("Ajustes de Imagen y Color")}{" "}</span>
         <button
           className="text-[9.5px] hover:underline cursor-pointer"
           style={{ color: "var(--text-muted)" }}
           onClick={() => onChange(DEFAULT_COLOR_ADJUST)}
         >
-          Restablecer
-        </button>
+          {tx("Restablecer")}{" "}</button>
       </div>
       <div className="grid grid-cols-2 gap-1.5">
         <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-          Brillo ({Math.round(adj.brightness * 100)}%)
+          {tx("Brillo (")}{Math.round(adj.brightness * 100)}%)
           <input type="range" min={0.3} max={2.0} step={0.05} value={adj.brightness} onChange={(e) => set({ brightness: Number(e.target.value) })} />
         </label>
         <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-          Contraste ({Math.round(adj.contrast * 100)}%)
+          {tx("Contraste (")}{Math.round(adj.contrast * 100)}%)
           <input type="range" min={0.3} max={2.0} step={0.05} value={adj.contrast} onChange={(e) => set({ contrast: Number(e.target.value) })} />
         </label>
         <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-          Saturación ({Math.round(adj.saturation * 100)}%)
+          {tx("Saturación (")}{Math.round(adj.saturation * 100)}%)
           <input type="range" min={0} max={2.2} step={0.05} value={adj.saturation} onChange={(e) => set({ saturation: Number(e.target.value) })} />
         </label>
         <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-          Matiz ({adj.hue}°)
+          {tx("Matiz (")}{adj.hue}°)
           <input type="range" min={-180} max={180} step={5} value={adj.hue} onChange={(e) => set({ hue: Number(e.target.value) })} />
         </label>
         <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-          Desenfoque ({adj.blur.toFixed(1)}px)
-          <input type="range" min={0} max={24} step={0.5} value={adj.blur} onChange={(e) => set({ blur: Number(e.target.value) })} />
+          {tx("Desenfoque (")}{adj.blur.toFixed(1)}{tx("px)")}{" "}<input type="range" min={0} max={24} step={0.5} value={adj.blur} onChange={(e) => set({ blur: Number(e.target.value) })} />
         </label>
         <div className="flex items-center gap-2.5 text-[10px] pt-3">
           <label className="flex items-center gap-1 cursor-pointer">
             <input type="checkbox" checked={adj.grayscale > 0.5} onChange={(e) => set({ grayscale: e.target.checked ? 1 : 0 })} />
-            B&amp;N
-          </label>
+            {tx("B&amp;N")}{" "}</label>
           <label className="flex items-center gap-1 cursor-pointer">
             <input type="checkbox" checked={adj.sepia > 0.5} onChange={(e) => set({ sepia: e.target.checked ? 1 : 0 })} />
-            Sepia
-          </label>
+            {tx("Sepia")}{" "}</label>
         </div>
       </div>
     </div>
@@ -365,26 +381,24 @@ const MotionSection: React.FC<{
   value?: LayerMotion;
   onChange: (next: LayerMotion) => void;
 }> = ({ value, onChange }) => {
+  useUiText();
   const m = { ...DEFAULT_MOTION, ...(value ?? {}) };
   const set = (patch: Partial<LayerMotion>) => onChange({ ...m, ...patch });
 
   return (
     <div className="rounded-xl p-2.5 flex flex-col gap-2" style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}>
       <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
-        Animación y Movimiento
-      </div>
+        {tx("Animación y Movimiento")}{" "}</div>
       <div className="grid grid-cols-2 gap-1.5">
         <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-          Entrada
-          <select className="studio-input" value={m.enter} onChange={(e) => set({ enter: e.target.value as LayerEnterAnim })}>
+          {tx("Entrada")}{" "}<select className="studio-input" value={m.enter} onChange={(e) => set({ enter: e.target.value as LayerEnterAnim })}>
             {ENTER_ANIMS.map((a) => (
               <option key={a} value={a} style={{ background: "#14161c", color: "#f3f4f6" }}>{a}</option>
             ))}
           </select>
         </label>
         <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-          Salida
-          <select className="studio-input" value={m.exit} onChange={(e) => set({ exit: e.target.value as LayerExitAnim })}>
+          {tx("Salida")}{" "}<select className="studio-input" value={m.exit} onChange={(e) => set({ exit: e.target.value as LayerExitAnim })}>
             {EXIT_ANIMS.map((a) => (
               <option key={a} value={a} style={{ background: "#14161c", color: "#f3f4f6" }}>{a}</option>
             ))}
@@ -393,21 +407,20 @@ const MotionSection: React.FC<{
       </div>
       <div className="grid grid-cols-2 gap-1.5">
         <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-          Movimiento continuo
-          <select className="studio-input" value={m.loop} onChange={(e) => set({ loop: e.target.value as LayerLoopMotion })}>
+          {tx("Movimiento continuo")}{" "}<select className="studio-input" value={m.loop} onChange={(e) => set({ loop: e.target.value as LayerLoopMotion })}>
             {LOOP_MOTIONS.map((a) => (
               <option key={a} value={a} style={{ background: "#14161c", color: "#f3f4f6" }}>{a}</option>
             ))}
           </select>
         </label>
         <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-          Velocidad ({m.loopSpeed.toFixed(1)}×)
+          {tx("Velocidad (")}{m.loopSpeed.toFixed(1)}×)
           <input type="range" min={0.2} max={4} step={0.1} value={m.loopSpeed} onChange={(e) => set({ loopSpeed: Number(e.target.value) })} />
         </label>
       </div>
       {m.loop !== "none" && (
         <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-          Amplitud ({Math.round(m.loopAmplitude * 100)}%)
+          {tx("Amplitud (")}{Math.round(m.loopAmplitude * 100)}%)
           <input type="range" min={0.05} max={2} step={0.05} value={m.loopAmplitude} onChange={(e) => set({ loopAmplitude: Number(e.target.value) })} />
         </label>
       )}
@@ -420,6 +433,7 @@ export interface InspectorProps {
 }
 
 export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
+  useUiText();
   const project = useStudioStore((s) => s.project);
   const currentTime = useStudioStore((s) => s.currentTime);
   const selectedLayerId = useStudioStore((s) => s.selectedLayerId);
@@ -534,10 +548,26 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
   };
 
   const runAudioTool = async (
-    action: "transcribe" | "denoise" | "voice_enhance" | "normalize" | "trim_silence",
+    action:
+      | "transcribe"
+      | "denoise"
+      | "voice_enhance"
+      | "normalize"
+      | "trim_silence"
+      | "jump_cut"
+      | "beats",
   ) => {
     if (!audioTrack || !audioClip) return;
-    setBusyNotice(action === "transcribe" ? "Transcribiendo audio con Whisper IA local…" : `Procesando audio (${action})…`);
+    const noticeByAction: Record<typeof action, string> = {
+      transcribe: "Transcribiendo audio con Whisper IA local…",
+      denoise: "Eliminando ruido de fondo…",
+      voice_enhance: "Mejorando claridad vocal…",
+      normalize: "Normalizando volumen a -16 LUFS…",
+      trim_silence: "Recortando silencios en bordes…",
+      jump_cut: "Detectando pausas muertas (Auto Jump-Cut) y reajustando subtítulos…",
+      beats: "Analizando ritmo musical (BPM / Beat Grid)…",
+    };
+    setBusyNotice(tx(noticeByAction[action]));
     try {
       if (action === "transcribe") {
         const res = await studioApi.transcribeAudioClip(project.id, {
@@ -549,7 +579,31 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
         });
         setProjectFromRemote(res.project, res.receipt);
         setActiveLeftTab("subtitles");
-        setBusyNotice(`Subtítulos generados: ${res.cuesCount} bloques (${res.language})`);
+        setBusyNotice(tx("Subtítulos generados: {{v0}} bloques ({{v1}})", { v0: res.cuesCount, v1: res.language }));
+      } else if (action === "jump_cut") {
+        const res = await studioApi.audioJumpCut(project.id, {
+          trackId: audioTrack.id,
+          clipId: audioClip.id,
+          syncSubtitles: true,
+          syncScenes: false,
+        });
+        setProjectFromRemote(res.project, res.receipt);
+        setBusyNotice(
+          res.cutsCount > 0
+            ? `Auto Jump-Cut listo: ${res.cutsCount} pausas eliminadas (-${res.removedSec.toFixed(1)}s).`
+            : "No se detectaron silencios largos para recortar.",
+        );
+      } else if (action === "beats") {
+        const res = await studioApi.detectAudioBeats(project.id, {
+          trackId: audioTrack.id,
+          clipId: audioClip.id,
+          alignScenes: false,
+          addMarkers: false,
+        });
+        setProjectFromRemote(res.project, res.receipt);
+        setBusyNotice(
+          tx("Beat Grid detectado: {{v0}} BPM ({{v1}} pulsos con imán en Timeline).", { v0: res.beatGrid.bpm, v1: res.beatGrid.beats.length }),
+        );
       } else {
         const res = await studioApi.processAudioClip(project.id, {
           trackId: audioTrack.id,
@@ -558,9 +612,9 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
         });
         setProjectFromRemote(res.project, res.receipt);
         void audioEngine.loadAssetAudio(res.asset);
-        setBusyNotice(`Audio procesado: ${res.asset.name}`);
+        setBusyNotice(tx("Audio procesado: {{v0}}", { v0: res.asset.name }));
       }
-      window.setTimeout(() => setBusyNotice(null), 3000);
+      window.setTimeout(() => setBusyNotice(null), 3200);
     } catch (err) {
       setBusyNotice(null);
       useStudioStore.setState({ lastError: err instanceof Error ? err.message : String(err) });
@@ -583,13 +637,12 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
           onClick={() => setTab("properties")}
           className={`studio-btn flex-1 !py-1.5 !text-[11px] ${tab === "properties" ? "studio-btn-active" : ""}`}
         >
-          <Layers size={13} /> Inspector
-        </button>
+          <Layers size={13} /> {tx("Inspector")}{" "}</button>
         <button
           onClick={() => setTab("receipts")}
           className={`studio-btn flex-1 !py-1.5 !text-[11px] ${tab === "receipts" ? "studio-btn-active" : ""}`}
         >
-          <History size={13} /> Recibos ({receipts.length})
+          <History size={13} /> {tx("Recibos (")}{receipts.length})
         </button>
       </div>
 
@@ -597,12 +650,10 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
         {tab === "receipts" ? (
           <div className="flex flex-col gap-2">
             <div className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
-              Historial auditable de ediciones (UI + MCP) con restauración de snapshots.
-            </div>
+              {tx("Historial auditable de ediciones (UI + MCP) con restauración de snapshots.")}{" "}</div>
             {receipts.length === 0 ? (
               <div className="text-[11px] p-3 rounded-xl text-center" style={{ background: "var(--glass-hover)", color: "var(--text-muted)" }}>
-                Aún no hay ediciones registradas en esta sesión.
-              </div>
+                {tx("Aún no hay ediciones registradas en esta sesión.")}{" "}</div>
             ) : (
               receipts.map((r) => (
                 <div
@@ -630,8 +681,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                       className="studio-btn !py-1 !px-2 !text-[10px] self-start mt-0.5"
                       onClick={() => void restoreSnapshot(r.snapshotId!)}
                     >
-                      <RotateCcw size={11} /> Restaurar estado previo
-                    </button>
+                      <RotateCcw size={11} /> {tx("Restaurar estado previo")}{" "}</button>
                   )}
                 </div>
               ))
@@ -642,8 +692,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--accent-primary)" }}>
-                <Sparkles size={13} /> Efecto Temporal
-              </div>
+                <Sparkles size={13} /> {tx("Efecto Temporal")}{" "}</div>
               <div className="flex items-center gap-1">
                 <button
                   className="studio-btn !p-1"
@@ -664,8 +713,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
             </div>
 
             <label className="flex flex-col gap-1 text-[10px]" style={{ color: "var(--text-muted)" }}>
-              Tipo de efecto
-              <select
+              {tx("Tipo de efecto")}{" "}<select
                 className="studio-input"
                 value={effectClip.effectType}
                 onChange={(e) => {
@@ -685,7 +733,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
               >
                 {EFFECT_CATALOG.map((item) => (
                   <option key={item.type} value={item.type} style={{ background: "#14161c", color: "#f3f4f6" }}>
-                    {item.label} ({item.category})
+                    {tx(item.label)} ({tx(item.category)})
                   </option>
                 ))}
               </select>
@@ -693,8 +741,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
 
             <div className="grid grid-cols-2 gap-2">
               <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                Inicio (s)
-                <input
+                {tx("Inicio (s)")}{" "}<input
                   type="number"
                   min={0}
                   step={0.1}
@@ -706,8 +753,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                Duración (s)
-                <input
+                {tx("Duración (s)")}{" "}<input
                   type="number"
                   min={0.1}
                   step={0.1}
@@ -722,7 +768,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
 
             <div className="rounded-xl p-2.5 flex flex-col gap-2" style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}>
               <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                Intensidad ({Math.round(effectClip.intensity * 100)}%)
+                {tx("Intensidad (")}{Math.round(effectClip.intensity * 100)}%)
                 <input
                   type="range"
                   min={0.05}
@@ -735,7 +781,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                Velocidad ({effectClip.speed.toFixed(1)}×)
+                {tx("Velocidad (")}{effectClip.speed.toFixed(1)}×)
                 <input
                   type="range"
                   min={0.2}
@@ -749,8 +795,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
               </label>
               <div className="grid grid-cols-3 gap-1.5 items-end">
                 <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                  Fade In
-                  <input
+                  {tx("Fade In")}{" "}<input
                     type="number"
                     min={0}
                     max={3}
@@ -763,8 +808,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                   />
                 </label>
                 <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                  Fade Out
-                  <input
+                  {tx("Fade Out")}{" "}<input
                     type="number"
                     min={0}
                     max={3}
@@ -777,8 +821,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                   />
                 </label>
                 <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                  Color
-                  <input
+                  {tx("Color")}{" "}<input
                     type="color"
                     className="w-full h-7 rounded cursor-pointer border-0 bg-transparent"
                     value={effectClip.color.slice(0, 7)}
@@ -791,23 +834,21 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
             </div>
 
             <button className="studio-btn !text-[11px] self-start" onClick={() => selectEffectClip(null)}>
-              ← Volver a escena
-            </button>
+              {tx("← Volver a escena")}{" "}</button>
           </div>
         ) : audioTrack && audioClip ? (
           /* ================= AUDIO CLIP INSPECTOR ================= */
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--accent-teal)" }}>
-                <Music size={13} /> Clip de Audio
-              </div>
+                <Music size={13} /> {tx("Clip de Audio")}{" "}</div>
               <button
                 className="studio-btn !p-1"
                 onClick={() => {
                   dispatchOps([{ op: "audioClip.remove", trackId: audioTrack.id, clipId: audioClip.id }]);
                   selectAudioClip(null);
                 }}
-                title="Eliminar clip"
+                title={tx("Eliminar clip")}
               >
                 <Trash2 size={13} style={{ color: "var(--accent-danger)" }} />
               </button>
@@ -825,30 +866,38 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
               className="studio-btn studio-btn-accent !py-1.5 !text-[11px] w-full"
               onClick={() => openReplaceModal({ kind: "audio", trackId: audioTrack.id, clipId: audioClip.id })}
             >
-              <RefreshCw size={12} /> Reemplazar audio (librería / importar)…
-            </button>
+              <RefreshCw size={12} /> {tx("Reemplazar audio (librería / importar)…")}{" "}</button>
 
             {/* Quick AI & DSP Tools right in the Inspector */}
             <div className="rounded-xl p-2.5 flex flex-col gap-1.5" style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}>
               <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
-                Herramientas IA y Limpieza
-              </div>
+                {tx("Herramientas IA y Limpieza")}{" "}</div>
               <button className="studio-btn studio-btn-accent justify-start !py-1.5 !text-[11px]" onClick={() => void runAudioTool("transcribe")}>
-                <Captions size={13} /> Detectar y generar subtítulos (Whisper)
-              </button>
+                <Captions size={13} /> {tx("Detectar y generar subtítulos (Whisper)")}{" "}</button>
               <div className="grid grid-cols-2 gap-1.5">
                 <button className="studio-btn justify-start !py-1 !text-[10.5px] border" style={{ borderColor: "var(--border-subtle)" }} onClick={() => void runAudioTool("voice_enhance")}>
-                  <Wand2 size={11} /> Mejorar voz
-                </button>
+                  <Wand2 size={11} /> {tx("Mejorar voz")}{" "}</button>
                 <button className="studio-btn justify-start !py-1 !text-[10.5px] border" style={{ borderColor: "var(--border-subtle)" }} onClick={() => void runAudioTool("denoise")}>
-                  <Sparkles size={11} /> Quitar ruido
-                </button>
+                  <Sparkles size={11} /> {tx("Quitar ruido")}{" "}</button>
                 <button className="studio-btn justify-start !py-1 !text-[10.5px] border" style={{ borderColor: "var(--border-subtle)" }} onClick={() => void runAudioTool("normalize")}>
                   <Gauge size={11} /> -16 LUFS
                 </button>
                 <button className="studio-btn justify-start !py-1 !text-[10.5px] border" style={{ borderColor: "var(--border-subtle)" }} onClick={() => void runAudioTool("trim_silence")}>
-                  <Scissors size={11} /> Sin silencios
-                </button>
+                  <Scissors size={11} /> {tx("Sin silencios")}{" "}</button>
+                <button
+                  className="studio-btn justify-start !py-1 !text-[10.5px] border"
+                  style={{ borderColor: "var(--border-subtle)" }}
+                  title={tx("Elimina pausas muertas con silencedetect y reajusta subtítulos")}
+                  onClick={() => void runAudioTool("jump_cut")}
+                >
+                  <Scissors size={11} style={{ color: "var(--accent-primary)" }} /> {tx("Auto Jump-Cut")}{" "}</button>
+                <button
+                  className="studio-btn justify-start !py-1 !text-[10.5px] border"
+                  style={{ borderColor: "var(--border-subtle)" }}
+                  title={tx("Detecta BPM y dibuja la cuadrícula rítmica (Beat Grid) en el Timeline")}
+                  onClick={() => void runAudioTool("beats")}
+                >
+                  <Sparkles size={11} style={{ color: "var(--accent-gold)" }} /> {tx("Beat Grid (BPM)")}{" "}</button>
               </div>
               <div className="grid grid-cols-2 gap-1.5">
                 <button
@@ -856,7 +905,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                   style={{ borderColor: "var(--border-subtle)" }}
                   onClick={() => {
                     applyAutoDucking(audioTrack.id);
-                    setBusyNotice("Auto-ducking (-8 dB) aplicado a música bajo esta pista.");
+                    setBusyNotice(tx("Auto-ducking (-8 dB) aplicado a música bajo esta pista."));
                     window.setTimeout(() => setBusyNotice(null), 2400);
                   }}
                 >
@@ -867,8 +916,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                   style={{ borderColor: "var(--border-subtle)" }}
                   onClick={() => splitAudioClipAtPlayhead(audioTrack.id, audioClip.id)}
                 >
-                  <Scissors size={11} /> Dividir aquí
-                </button>
+                  <Scissors size={11} /> {tx("Dividir aquí")}{" "}</button>
               </div>
             </div>
 
@@ -876,8 +924,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
             <div className="rounded-xl p-2.5 flex flex-col gap-2" style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}>
               <div className="grid grid-cols-2 gap-1.5">
                 <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                  Ganancia ({audioClip.gainDb.toFixed(1)} dB)
-                  <input
+                  {tx("Ganancia (")}{audioClip.gainDb.toFixed(1)} {tx("dB)")}{" "}<input
                     type="range"
                     min={-30}
                     max={12}
@@ -889,7 +936,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                   />
                 </label>
                 <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                  Paneo ({audioClip.pan.toFixed(2)})
+                  {tx("Paneo (")}{audioClip.pan.toFixed(2)})
                   <input
                     type="range"
                     min={-1}
@@ -904,8 +951,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
               </div>
               <div className="grid grid-cols-2 gap-1.5">
                 <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                  Inicio (s)
-                  <input
+                  {tx("Inicio (s)")}{" "}<input
                     type="number"
                     min={0}
                     step={0.1}
@@ -917,8 +963,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                   />
                 </label>
                 <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                  Duración (s)
-                  <input
+                  {tx("Duración (s)")}{" "}<input
                     type="number"
                     min={0.1}
                     step={0.1}
@@ -930,7 +975,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                   />
                 </label>
                 <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                  Fade In ({audioClip.fadeIn.toFixed(2)}s)
+                  {tx("Fade In (")}{audioClip.fadeIn.toFixed(2)}s)
                   <input
                     type="range"
                     min={0}
@@ -954,7 +999,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                   />
                 </label>
                 <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                  Fade Out ({audioClip.fadeOut.toFixed(2)}s)
+                  {tx("Fade Out (")}{audioClip.fadeOut.toFixed(2)}s)
                   <input
                     type="range"
                     min={0}
@@ -979,8 +1024,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                 </label>
               </div>
               <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                Curva de Fade In / Out
-                <select
+                {tx("Curva de Fade In / Out")}{" "}<select
                   className="studio-input"
                   value={audioClip.fadeCurve ?? "smooth"}
                   onChange={(e) =>
@@ -993,10 +1037,10 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                     ])
                   }
                 >
-                  <option value="smooth" style={{ background: "#14161c", color: "#f3f4f6" }}>Suave (S-Curve)</option>
-                  <option value="linear" style={{ background: "#14161c", color: "#f3f4f6" }}>Lineal</option>
-                  <option value="exp" style={{ background: "#14161c", color: "#f3f4f6" }}>Exponencial</option>
-                  <option value="log" style={{ background: "#14161c", color: "#f3f4f6" }}>Logarítmica</option>
+                  <option value="smooth" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Suave (S-Curve)")}</option>
+                  <option value="linear" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Lineal")}</option>
+                  <option value="exp" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Exponencial")}</option>
+                  <option value="log" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Logarítmica")}</option>
                 </select>
               </label>
               <label className="flex items-center gap-2 text-[11px] cursor-pointer">
@@ -1007,24 +1051,20 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                     dispatchOps([{ op: "audioClip.upsert", trackId: audioTrack.id, clip: { ...audioClip, loop: e.target.checked } }])
                   }
                 />
-                Repetir en bucle (loop)
-              </label>
+                {tx("Repetir en bucle (loop)")}{" "}</label>
             </div>
 
             <button className="studio-btn !text-[11px] self-start" onClick={() => selectAudioClip(null)}>
-              ← Volver a escena
-            </button>
+              {tx("← Volver a escena")}{" "}</button>
           </div>
         ) : !layer ? (
           /* ================= SCENE & CAMERA INSPECTOR ================= */
           <div className="flex flex-col gap-3">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
-              <Camera size={13} /> Escena y Cámara
-            </div>
+              <Camera size={13} /> {tx("Escena y Cámara")}{" "}</div>
 
             <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-muted)" }}>
-              Nombre de escena
-              <input
+              {tx("Nombre de escena")}{" "}<input
                 className="studio-input"
                 value={scene.name}
                 onChange={(e) =>
@@ -1035,8 +1075,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
 
             <div className="grid grid-cols-2 gap-2">
               <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-muted)" }}>
-                Duración (s)
-                <input
+                {tx("Duración (s)")}{" "}<input
                   type="number"
                   step={0.25}
                   min={0.5}
@@ -1050,8 +1089,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                 />
               </label>
               <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-muted)" }}>
-                Encuadre
-                <select
+                {tx("Encuadre")}{" "}<select
                   className="studio-input"
                   value={scene.camera.framing}
                   onChange={(e) =>
@@ -1076,10 +1114,10 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
             {/* Camera Zoom + Keyframe */}
             <div className="rounded-xl p-2.5 flex flex-col gap-2" style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}>
               <div className="flex items-center justify-between text-[11px]">
-                <span style={{ color: "var(--text-secondary)" }}>Zoom cámara ({scene.camera.zoom.toFixed(2)}×)</span>
+                <span style={{ color: "var(--text-secondary)" }}>{tx("Zoom cámara (")}{scene.camera.zoom.toFixed(2)}×)</span>
                 <button
                   className="studio-btn !p-1"
-                  title={`Añadir keyframe de zoom en ${localTime.toFixed(2)}s`}
+                  title={tx("Añadir keyframe de zoom en {{v0}}s", { v0: localTime.toFixed(2) })}
                   onClick={() => addKeyframe("cameraZoom", scene.camera.zoom)}
                 >
                   <Diamond size={12} style={{ color: "var(--accent-gold)" }} />
@@ -1104,7 +1142,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
 
               <div className="grid grid-cols-2 gap-2">
                 <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                  Dutch Tilt ({scene.camera.rotation}°)
+                  {tx("Dutch Tilt (")}{scene.camera.rotation}°)
                   <input
                     type="range"
                     min={-15}
@@ -1123,7 +1161,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                   />
                 </label>
                 <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                  Paralaje ({scene.camera.parallaxStrength.toFixed(1)})
+                  {tx("Paralaje (")}{scene.camera.parallaxStrength.toFixed(1)})
                   <input
                     type="range"
                     min={0}
@@ -1162,8 +1200,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                     ])
                   }
                 />
-                Cámara en mano orgánica (handheld)
-              </label>
+                {tx("Cámara en mano orgánica (handheld)")}{" "}</label>
             </div>
 
             {/* Transitions */}
@@ -1176,8 +1213,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                   className="text-[10.5px] font-semibold uppercase tracking-wider"
                   style={{ color: "var(--text-secondary)" }}
                 >
-                  Transiciones
-                </span>
+                  {tx("Transiciones")}{" "}</span>
                 <button
                   type="button"
                   onClick={() => setLinkAdjacentTransitions((v) => !v)}
@@ -1186,12 +1222,12 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                   }`}
                   title={
                     linkAdjacentTransitions
-                      ? "Enlazado: al cambiar Entrada/Salida se sincroniza también con la escena adyacente"
-                      : "Independiente: cambia solo esta escena sin modificar escenas adyacentes"
+                      ? tx("Enlazado: al cambiar Entrada/Salida se sincroniza también con la escena adyacente")
+                      : tx("Independiente: cambia solo esta escena sin modificar escenas adyacentes")
                   }
                 >
                   {linkAdjacentTransitions ? <Link2 size={11} /> : <Unlink2 size={11} />}
-                  {linkAdjacentTransitions ? "Enlazadas" : "Independientes"}
+                  {linkAdjacentTransitions ? tx("Enlazadas") : tx("Independientes")}
                 </button>
               </div>
 
@@ -1274,7 +1310,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
             {/* Scene Layer Stack Quick Picker */}
             <div className="pt-2 border-t flex flex-col gap-1.5" style={{ borderColor: "var(--border-subtle)" }}>
               <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
-                Capas de la escena ({scene.layers.length})
+                {tx("Capas de la escena (")}{scene.layers.length})
               </div>
               {[...scene.layers]
                 .sort((a, b) => b.zIndex - a.zIndex)
@@ -1285,7 +1321,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                     className="w-full text-left px-2.5 py-1.5 rounded-lg flex items-center justify-between hover:opacity-100 opacity-90 cursor-pointer"
                     style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
                   >
-                    <span className="text-[12px] truncate">{l.name}</span>
+                    <span className="text-[12px] truncate">{tx(l.name)}</span>
                     <span className="text-[10px] font-mono-code uppercase" style={{ color: "var(--text-muted)" }}>
                       {l.type}
                     </span>
@@ -1310,21 +1346,21 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
               <div className="flex items-center gap-0.5 shrink-0">
                 <button
                   className="studio-btn !p-1"
-                  title={layer.visible ? "Ocultar" : "Mostrar"}
+                  title={layer.visible ? tx("Ocultar") : tx("Mostrar")}
                   onClick={() => updateLayer({ visible: !layer.visible })}
                 >
                   {layer.visible ? <Eye size={13} /> : <EyeOff size={13} />}
                 </button>
                 <button
                   className="studio-btn !p-1"
-                  title={layer.locked ? "Desbloquear" : "Bloquear"}
+                  title={layer.locked ? tx("Desbloquear") : tx("Bloquear")}
                   onClick={() => updateLayer({ locked: !layer.locked })}
                 >
                   {layer.locked ? <Lock size={13} /> : <Unlock size={13} />}
                 </button>
                 <button
                   className="studio-btn !p-1"
-                  title="Eliminar capa"
+                  title={tx("Eliminar capa")}
                   onClick={() => {
                     dispatchOps([{ op: "layer.remove", sceneId: scene.id, layerId: layer.id }]);
                     selectLayer(null);
@@ -1356,13 +1392,13 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                     className="studio-btn studio-btn-accent !py-1.5 !text-[11px] w-full"
                     onClick={() => openReplaceModal({ kind: "layer", sceneId: scene.id, layerId: layer.id })}
                   >
-                    <RefreshCw size={12} /> Reemplazar {layer.type === "character" ? "personaje / sprite" : layer.type === "background" ? "fondo" : "recurso"}…
+                    <RefreshCw size={12} /> {tx("Reemplazar")}{" "}{layer.type === "character" ? tx("personaje / sprite") : layer.type === "background" ? tx("fondo") : tx("recurso")}…
                   </button>
                   {isEditableSvg && linkedAsset && (
                     <button
                       className="studio-btn !py-1.5 !text-[11px] w-full justify-center"
                       style={{ borderColor: "rgba(56,189,248,0.45)", color: "#7dd3fc" }}
-                      title="Abrir panel lateral para editar el código SVG en tiempo real (manual o por IA MCP)"
+                      title={tx("Abrir panel lateral para editar el código SVG en tiempo real (manual o por IA MCP)")}
                       onClick={() =>
                         openSvgEditor({
                           assetId: linkedAsset.id,
@@ -1371,8 +1407,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                         })
                       }
                     >
-                      <Code2 size={12} /> Editar código SVG en vivo…
-                    </button>
+                      <Code2 size={12} /> {tx("Editar código SVG en vivo…")}{" "}</button>
                   )}
                 </div>
               );
@@ -1382,13 +1417,12 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
             <div className="rounded-xl p-2.5 flex flex-col gap-2" style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}>
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
-                  Transformación · Tiempo
-                </span>
+                  {tx("Transformación · Tiempo")}{" "}</span>
                 <select
                   className="studio-input !py-0.5 !text-[10px]"
                   value={kfEasing}
                   onChange={(e) => setKfEasing(e.target.value as EasingType)}
-                  title="Curva de easing para nuevos keyframes"
+                  title={tx("Curva de easing para nuevos keyframes")}
                 >
                   {EASINGS.map((ez) => (
                     <option key={ez} value={ez} style={{ background: "#14161c", color: "#f3f4f6" }}>
@@ -1400,8 +1434,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
 
               <div className="grid grid-cols-2 gap-1.5">
                 <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                  Inicio en escena (s)
-                  <input
+                  {tx("Inicio en escena (s)")}{" "}<input
                     type="number"
                     min={0}
                     step={0.1}
@@ -1411,8 +1444,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                   />
                 </label>
                 <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                  Duración (vacío = toda)
-                  <input
+                  {tx("Duración (vacío = toda)")}{" "}<input
                     type="number"
                     min={0.1}
                     step={0.1}
@@ -1428,7 +1460,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                 <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
                   <span className="flex items-center justify-between">
                     X ({(layer.transform.x * 100).toFixed(1)}%)
-                    <button onClick={() => addKeyframe("x", layer.transform.x, layer.id)} title="Keyframe X">
+                    <button onClick={() => addKeyframe("x", layer.transform.x, layer.id)} title={tx("Keyframe X")}>
                       <Diamond size={10} style={{ color: "var(--accent-gold)" }} />
                     </button>
                   </span>
@@ -1443,7 +1475,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                 <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
                   <span className="flex items-center justify-between">
                     Y ({(layer.transform.y * 100).toFixed(1)}%)
-                    <button onClick={() => addKeyframe("y", layer.transform.y, layer.id)} title="Keyframe Y">
+                    <button onClick={() => addKeyframe("y", layer.transform.y, layer.id)} title={tx("Keyframe Y")}>
                       <Diamond size={10} style={{ color: "var(--accent-gold)" }} />
                     </button>
                   </span>
@@ -1460,13 +1492,13 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
               <div className="grid grid-cols-2 gap-1.5">
                 <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
                   <span className="flex items-center justify-between">
-                    Escala ({layer.transform.scaleX.toFixed(2)}×)
+                    {tx("Escala (")}{layer.transform.scaleX.toFixed(2)}×)
                     <button
                       onClick={() => {
                         addKeyframe("scaleX", layer.transform.scaleX, layer.id);
                         addKeyframe("scaleY", layer.transform.scaleY, layer.id);
                       }}
-                      title="Keyframe Escala"
+                      title={tx("Keyframe Escala")}
                     >
                       <Diamond size={10} style={{ color: "var(--accent-gold)" }} />
                     </button>
@@ -1485,8 +1517,8 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                 </label>
                 <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
                   <span className="flex items-center justify-between">
-                    Rotación ({layer.transform.rotation.toFixed(0)}°)
-                    <button onClick={() => addKeyframe("rotation", layer.transform.rotation, layer.id)} title="Keyframe Rotación">
+                    {tx("Rotación (")}{layer.transform.rotation.toFixed(0)}°)
+                    <button onClick={() => addKeyframe("rotation", layer.transform.rotation, layer.id)} title={tx("Keyframe Rotación")}>
                       <Diamond size={10} style={{ color: "var(--accent-gold)" }} />
                     </button>
                   </span>
@@ -1504,8 +1536,8 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
               <div className="grid grid-cols-2 gap-1.5">
                 <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
                   <span className="flex items-center justify-between">
-                    Opacidad ({Math.round(layer.transform.opacity * 100)}%)
-                    <button onClick={() => addKeyframe("opacity", layer.transform.opacity, layer.id)} title="Keyframe Opacidad">
+                    {tx("Opacidad (")}{Math.round(layer.transform.opacity * 100)}%)
+                    <button onClick={() => addKeyframe("opacity", layer.transform.opacity, layer.id)} title={tx("Keyframe Opacidad")}>
                       <Diamond size={10} style={{ color: "var(--accent-gold)" }} />
                     </button>
                   </span>
@@ -1519,7 +1551,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                   />
                 </label>
                 <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                  Paralaje ({layer.parallaxDepth.toFixed(2)})
+                  {tx("Paralaje (")}{layer.parallaxDepth.toFixed(2)})
                   <input
                     type="range"
                     min={0}
@@ -1534,12 +1566,10 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
               <div className="flex items-center justify-between gap-2 text-[10px]">
                 <label className="flex items-center gap-1 cursor-pointer">
                   <input type="checkbox" checked={layer.transform.flipX} onChange={(e) => updateLayer({ transform: { flipX: e.target.checked } })} />
-                  Voltear H
-                </label>
+                  {tx("Voltear H")}{" "}</label>
                 <label className="flex items-center gap-1 cursor-pointer">
                   <input type="checkbox" checked={layer.transform.flipY} onChange={(e) => updateLayer({ transform: { flipY: e.target.checked } })} />
-                  Voltear V
-                </label>
+                  {tx("Voltear V")}{" "}</label>
                 <label className="flex items-center gap-1">
                   Z:
                   <input
@@ -1558,8 +1588,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
               return (
                 <div className="rounded-xl p-2.5 flex flex-col gap-2" style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}>
                   <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
-                    Actuación, Rig 2D y Vestimenta por Rol
-                  </div>
+                    {tx("Actuación, Rig 2D y Vestimenta por Rol")}{" "}</div>
                   <CharacterVisualStudioPanel
                     pose={layer.pose}
                     expression={layer.expression}
@@ -1586,8 +1615,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                   {charDef && (
                     <div className="rounded-lg p-2 flex flex-col gap-1.5" style={{ background: "rgba(0,0,0,0.22)", border: "1px solid var(--border-subtle)" }}>
                       <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--accent-primary)" }}>
-                        Vestimenta automática por Rol (24 roles)
-                        <select
+                        {tx("Vestimenta automática por Rol (24 roles)")}{" "}<select
                           className="studio-input"
                           value={charDef.role}
                           onChange={(e) => {
@@ -1597,7 +1625,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                         >
                           {ROLE_PRESET_LIST.map((r) => (
                             <option key={r.id} value={r.id} style={{ background: "#14161c", color: "#f3f4f6" }}>
-                              {r.label}
+                              {tx(r.label)}
                             </option>
                           ))}
                         </select>
@@ -1611,8 +1639,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
 
                       <div className="grid grid-cols-2 gap-1.5">
                         <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                          Género / Silueta
-                          <select
+                          {tx("Género / Silueta")}{" "}<select
                             className="studio-input"
                             value={charDef.genderPresentation}
                             onChange={(e) =>
@@ -1627,14 +1654,13 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                               ])
                             }
                           >
-                            <option value="masculine" style={{ background: "#14161c", color: "#f3f4f6" }}>Hombre / Masculino</option>
-                            <option value="feminine" style={{ background: "#14161c", color: "#f3f4f6" }}>Mujer / Femenino</option>
-                            <option value="neutral" style={{ background: "#14161c", color: "#f3f4f6" }}>Neutro</option>
+                            <option value="masculine" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Hombre / Masculino")}</option>
+                            <option value="feminine" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Mujer / Femenino")}</option>
+                            <option value="neutral" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Neutro")}</option>
                           </select>
                         </label>
                         <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                          Pantalón / Falda
-                          <select
+                          {tx("Pantalón / Falda")}{" "}<select
                             className="studio-input"
                             value={charDef.wardrobe?.pantsStyle ?? "trousers"}
                             onChange={(e) =>
@@ -1655,14 +1681,13 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                           >
                             {PANTS_STYLES.map((ps) => (
                               <option key={ps.id} value={ps.id} style={{ background: "#14161c", color: "#f3f4f6" }}>
-                                {ps.label}
+                                {tx(ps.label)}
                               </option>
                             ))}
                           </select>
                         </label>
                         <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                          Estampado tela
-                          <select
+                          {tx("Estampado tela")}{" "}<select
                             className="studio-input"
                             value={charDef.wardrobe?.shirtPattern ?? "solid"}
                             onChange={(e) =>
@@ -1682,14 +1707,13 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                           >
                             {SHIRT_PATTERNS.map((sp) => (
                               <option key={sp.id} value={sp.id} style={{ background: "#14161c", color: "#f3f4f6" }}>
-                                {sp.label}
+                                {tx(sp.label)}
                               </option>
                             ))}
                           </select>
                         </label>
                         <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                          Rostro
-                          <select
+                          {tx("Rostro")}{" "}<select
                             className="studio-input"
                             value={charDef.wardrobe?.faceShape ?? "soft"}
                             onChange={(e) =>
@@ -1713,8 +1737,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                           </select>
                         </label>
                         <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                          Ojos
-                          <select
+                          {tx("Ojos")}{" "}<select
                             className="studio-input"
                             value={charDef.wardrobe?.eyeStyle ?? "open"}
                             onChange={(e) =>
@@ -1740,7 +1763,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                       </div>
                       <label className="flex flex-col gap-0.5 text-[10px] pt-1" style={{ color: "var(--text-muted)" }}>
                         <div className="flex justify-between">
-                          <span>Física secundaria (cabello/capa)</span>
+                          <span>{tx("Física secundaria (cabello/capa)")}</span>
                           <span className="font-mono-code">{Math.round((charDef.wardrobe?.secondaryMotion ?? 1) * 100)}%</span>
                         </div>
                         <input
@@ -1770,16 +1793,14 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
 
                   <label className="flex items-center gap-1.5 text-[11px] cursor-pointer">
                     <input type="checkbox" checked={layer.silhouette} onChange={(e) => updateLayer({ silhouette: e.target.checked })} />
-                    Modo Silueta / Fantasma
-                  </label>
+                    {tx("Modo Silueta / Fantasma")}{" "}</label>
                   {layer.customSpriteAssetId && (
                     <button
                       className="studio-btn !text-[10.5px] !py-1 border"
                       style={{ borderColor: "var(--border-strong)" }}
                       onClick={() => updateLayer({ customSpriteAssetId: undefined })}
                     >
-                      <RotateCcw size={11} /> Volver al Rig 2D articulado
-                    </button>
+                      <RotateCcw size={11} /> {tx("Volver al Rig 2D articulado")}{" "}</button>
                   )}
                   <button
                     className="studio-btn !text-[11px] !py-1"
@@ -1789,38 +1810,296 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                       })
                     }
                   >
-                    <Plus size={12} /> Fijar cue de pose en {localTime.toFixed(2)}s
+                    <Plus size={12} /> {tx("Fijar cue de pose en")}{" "}{localTime.toFixed(2)}s
                   </button>
                 </div>
               );
             })()}
 
+            {layer.type === "video" && (
+              <>
+                <div
+                  className="rounded-xl p-2.5 flex flex-col gap-2"
+                  style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
+                >
+                  <div
+                    className="text-[10px] font-semibold uppercase tracking-wider"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    {tx("Video B-Roll (MP4 / WebM)")}{" "}</div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
+                      {tx("Encuadre")}{" "}<select
+                        className="studio-input"
+                        value={layer.fit}
+                        onChange={(e) => updateLayer({ fit: e.target.value })}
+                      >
+                        <option value="contain" style={{ background: "#14161c", color: "#f3f4f6" }}>
+                          {tx("Contain (Completo)")}{" "}</option>
+                        <option value="cover" style={{ background: "#14161c", color: "#f3f4f6" }}>
+                          {tx("Cover (Llenar lienzo)")}{" "}</option>
+                        <option value="stretch" style={{ background: "#14161c", color: "#f3f4f6" }}>
+                          {tx("Stretch (Ajustar)")}{" "}</option>
+                      </select>
+                    </label>
+                    <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
+                      {tx("Ancho (")}{Math.round(layer.widthNorm * 100)}%)
+                      <input
+                        type="range"
+                        min={0.1}
+                        max={2.0}
+                        step={0.02}
+                        value={layer.widthNorm}
+                        onChange={(e) => updateLayer({ widthNorm: Number(e.target.value) })}
+                      />
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
+                      {tx("Inicio recorte (")}{layer.trimStart.toFixed(2)}s)
+                      <input
+                        type="number"
+                        step={0.1}
+                        min={0}
+                        className="studio-input font-mono-code"
+                        value={layer.trimStart}
+                        onChange={(e) => updateLayer({ trimStart: Math.max(0, Number(e.target.value) || 0) })}
+                      />
+                    </label>
+                    <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
+                      {tx("Velocidad (")}{layer.playbackRate.toFixed(2)}×)
+                      <input
+                        type="range"
+                        min={0.25}
+                        max={4}
+                        step={0.05}
+                        value={layer.playbackRate}
+                        onChange={(e) => updateLayer({ playbackRate: Number(e.target.value) })}
+                      />
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 items-center text-[10px]">
+                    <label className="flex flex-col gap-0.5" style={{ color: "var(--text-muted)" }}>
+                      {tx("Volumen (")}{Math.round(layer.volume * 100)}%)
+                      <input
+                        type="range"
+                        min={0}
+                        max={2}
+                        step={0.05}
+                        disabled={layer.muted}
+                        value={layer.volume}
+                        onChange={(e) => updateLayer({ volume: Number(e.target.value) })}
+                      />
+                    </label>
+                    <div className="flex items-center gap-3 pt-2">
+                      <label className="flex items-center gap-1 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={layer.muted}
+                          onChange={(e) => updateLayer({ muted: e.target.checked })}
+                        />
+                        {tx("Silenciar")}{" "}</label>
+                      <label className="flex items-center gap-1 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={layer.loop}
+                          onChange={(e) => updateLayer({ loop: e.target.checked })}
+                        />
+                        {tx("Bucle")}{" "}</label>
+                    </div>
+                  </div>
+                </div>
+
+                {/* WebGL2 Chroma Key (Green / Blue Screen) */}
+                <div
+                  className="rounded-xl p-2.5 flex flex-col gap-2"
+                  style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className="text-[10px] font-semibold uppercase tracking-wider"
+                      style={{ color: "var(--accent-teal)" }}
+                    >
+                      {tx("Chroma Key (WebGL2)")}{" "}</span>
+                    <label className="flex items-center gap-1.5 text-[10.5px] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(layer.chromaKey?.enabled)}
+                        onChange={(e) =>
+                          updateLayer({
+                            chromaKey: {
+                              keyColor: "#00ff00",
+                              similarity: 0.35,
+                              smoothness: 0.12,
+                              spillSuppression: 0.55,
+                              ...(layer.chromaKey ?? {}),
+                              enabled: e.target.checked,
+                            },
+                          })
+                        }
+                      />
+                      {tx("Activar")}{" "}</label>
+                  </div>
+
+                  {layer.chromaKey?.enabled && (
+                    <>
+                      <div className="flex items-center justify-between gap-2 text-[10px]">
+                        <label className="flex items-center gap-1.5">
+                          {tx("Color clave:")}{" "}<input
+                            type="color"
+                            className="w-6 h-5 rounded cursor-pointer border-0 bg-transparent"
+                            value={(layer.chromaKey.keyColor ?? "#00ff00").slice(0, 7)}
+                            onChange={(e) =>
+                              updateLayer({
+                                chromaKey: { ...layer.chromaKey!, keyColor: e.target.value },
+                              })
+                            }
+                          />
+                        </label>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            className="studio-btn !py-0.5 !px-1.5 !text-[9.5px]"
+                            onClick={() =>
+                              updateLayer({
+                                chromaKey: { ...layer.chromaKey!, keyColor: "#00ff00" },
+                              })
+                            }
+                          >
+                            {tx("Verde")}{" "}</button>
+                          <button
+                            type="button"
+                            className="studio-btn !py-0.5 !px-1.5 !text-[9.5px]"
+                            onClick={() =>
+                              updateLayer({
+                                chromaKey: { ...layer.chromaKey!, keyColor: "#0044ff" },
+                              })
+                            }
+                          >
+                            {tx("Azul")}{" "}</button>
+                        </div>
+                      </div>
+                      <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
+                        {tx("Similitud (")}{Math.round((layer.chromaKey.similarity ?? 0.35) * 100)}%)
+                        <input
+                          type="range"
+                          min={0.02}
+                          max={0.85}
+                          step={0.01}
+                          value={layer.chromaKey.similarity ?? 0.35}
+                          onChange={(e) =>
+                            updateLayer({
+                              chromaKey: { ...layer.chromaKey!, similarity: Number(e.target.value) },
+                            })
+                          }
+                        />
+                      </label>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
+                          {tx("Suavizado (")}{Math.round((layer.chromaKey.smoothness ?? 0.12) * 100)}%)
+                          <input
+                            type="range"
+                            min={0.01}
+                            max={0.45}
+                            step={0.01}
+                            value={layer.chromaKey.smoothness ?? 0.12}
+                            onChange={(e) =>
+                              updateLayer({
+                                chromaKey: { ...layer.chromaKey!, smoothness: Number(e.target.value) },
+                              })
+                            }
+                          />
+                        </label>
+                        <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
+                          {tx("Supresión spill (")}{Math.round((layer.chromaKey.spillSuppression ?? 0.55) * 100)}%)
+                          <input
+                            type="range"
+                            min={0}
+                            max={1}
+                            step={0.02}
+                            value={layer.chromaKey.spillSuppression ?? 0.55}
+                            onChange={(e) =>
+                              updateLayer({
+                                chromaKey: {
+                                  ...layer.chromaKey!,
+                                  spillSuppression: Number(e.target.value),
+                                },
+                              })
+                            }
+                          />
+                        </label>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </>
+            )}
+
             {layer.type === "sprite" && (
               <>
                 <div className="rounded-xl p-2.5 flex flex-col gap-2" style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}>
                   <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
-                    Sprite / Asset Vectorial
-                  </div>
+                    {tx("Sprite / Asset Vectorial")}{" "}</div>
+                  {!layer.assetId && (
+                    <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
+                      {tx("Sprite Procedural")}
+                      <select
+                        className="studio-input"
+                        value={layer.proceduralProp ?? "crystal"}
+                        onChange={(e) => updateLayer({ proceduralProp: e.target.value })}
+                      >
+                        {[
+                          ["kurzgesagt_bird", "Pájaro Kurzgesagt"],
+                          ["lightbulb", "Bombilla Idea (Kurzgesagt)"],
+                          ["atom", "Átomo Orbital (Kurzgesagt)"],
+                          ["dna", "Hélice ADN (Kurzgesagt)"],
+                          ["airplane", "Avión Aerodinámica (Kurzgesagt)"],
+                          ["gear", "Engranaje Científico"],
+                          ["brain", "Cerebro Sináptico"],
+                          ["earth", "Planeta Tierra Vector"],
+                          ["lantern", "Farol Volumétrico"],
+                          ["rocket", "Cohete Espacial"],
+                          ["planet", "Planeta con Anillos"],
+                          ["laptop", "Laptop / Pantalla"],
+                          ["tree", "Árbol 2.5D"],
+                          ["crystal", "Cristal Facetado"],
+                          ["coin", "Moneda Dorada"],
+                          ["trophy", "Trofeo 3D"],
+                          ["lightning", "Rayo Energía"],
+                          ["robot", "Drone / Robot"],
+                          ["portal", "Portal Dimensional"],
+                          ["sword", "Espada Épica"],
+                          ["book", "Libro / Tomo"],
+                          ["watch", "Reloj Bolsillo"],
+                          ["heart", "Corazón"],
+                          ["hourglass", "Reloj de Arena"],
+                        ].map(([pid, lbl]) => (
+                          <option key={pid} value={pid} style={{ background: "#14161c", color: "#f3f4f6" }}>
+                            {tx(lbl)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   <div className="grid grid-cols-2 gap-1.5">
                     <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                      Ancho ({Math.round(layer.widthNorm * 100)}%)
+                      {tx("Ancho (")}{Math.round(layer.widthNorm * 100)}%)
                       <input type="range" min={0.05} max={2.0} step={0.02} value={layer.widthNorm} onChange={(e) => updateLayer({ widthNorm: Number(e.target.value) })} />
                     </label>
                     <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                      Muestreo
-                      <select className="studio-input" value={layer.scaleMode} onChange={(e) => updateLayer({ scaleMode: e.target.value })}>
-                        <option value="linear" style={{ background: "#14161c", color: "#f3f4f6" }}>Suave (HD/SVG)</option>
-                        <option value="nearest" style={{ background: "#14161c", color: "#f3f4f6" }}>Nearest (Pixel-Art)</option>
+                      {tx("Muestreo")}{" "}<select className="studio-input" value={layer.scaleMode} onChange={(e) => updateLayer({ scaleMode: e.target.value })}>
+                        <option value="linear" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Suave (HD/SVG)")}</option>
+                        <option value="nearest" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Nearest (Pixel-Art)")}</option>
                       </select>
                     </label>
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
                     <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                      Flotación ({layer.bobAmplitude.toFixed(3)})
+                      {tx("Flotación (")}{layer.bobAmplitude.toFixed(3)})
                       <input type="range" min={0} max={0.05} step={0.002} value={layer.bobAmplitude} onChange={(e) => updateLayer({ bobAmplitude: Number(e.target.value) })} />
                     </label>
                     <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                      Vel. flotación ({layer.bobSpeed.toFixed(1)})
+                      {tx("Vel. flotación (")}{layer.bobSpeed.toFixed(1)})
                       <input type="range" min={0.2} max={5} step={0.1} value={layer.bobSpeed} onChange={(e) => updateLayer({ bobSpeed: Number(e.target.value) })} />
                     </label>
                   </div>
@@ -1843,11 +2122,9 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                           })
                         }
                       />
-                      Sombra proyectada
-                    </label>
+                      {tx("Sombra proyectada")}{" "}</label>
                     <label className="flex items-center gap-1">
-                      Tinte:
-                      <input
+                      {tx("Tinte:")}{" "}<input
                         type="color"
                         className="w-6 h-5 rounded cursor-pointer border-0 bg-transparent"
                         value={(layer.tint ?? "#ffffff").slice(0, 7)}
@@ -1862,10 +2139,29 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
             {layer.type === "text" && (
               <div className="rounded-xl p-2.5 flex flex-col gap-2" style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}>
                 <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
-                  Texto, Tipografía y Estilo
-                </div>
+                  {tx("Texto, Tipografía y Estilo")}{" "}</div>
+                <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
+                  {tx("Estilo de tarjeta / rótulo")}{" "}
+                  <select
+                    className="studio-input"
+                    value={layer.variant ?? "free"}
+                    onChange={(e) => updateLayer({ variant: e.target.value as typeof layer.variant })}
+                  >
+                    <option value="free" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Texto libre")}</option>
+                    <option value="kurzgesagt_card" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Tarjeta Kurzgesagt (Glass)")}</option>
+                    <option value="doc_pill" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Píldora Documental (borde brillo)")}</option>
+                    <option value="citation_card" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Tarjeta de Cita Académica")}</option>
+                    <option value="terminal_cmd" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Barra Terminal con Cursor")}</option>
+                    <option value="odometer_stat" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Contador Odómetro Animado")}</option>
+                    <option value="strike_badge" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Insignia con Tachado Rojo")}</option>
+                    <option value="kinetic_title" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Título Cinético")}</option>
+                    <option value="tag" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Etiqueta / Tag")}</option>
+                    <option value="callout" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Callout Destacado")}</option>
+                    <option value="stat_pop" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Dato / Estadística Pop")}</option>
+                  </select>
+                </label>
                 <input
-                  placeholder="Antetítulo (kicker)"
+                  placeholder={tx("Antetítulo (kicker)")}
                   className="studio-input"
                   value={layer.kicker ?? ""}
                   onChange={(e) => updateLayer({ kicker: e.target.value || undefined })}
@@ -1877,7 +2173,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                   onChange={(e) => updateLayer({ text: e.target.value || "Texto" })}
                 />
                 <input
-                  placeholder="Subtítulo opcional"
+                  placeholder={tx("Subtítulo opcional")}
                   className="studio-input"
                   value={layer.subtitle ?? ""}
                   onChange={(e) => updateLayer({ subtitle: e.target.value || undefined })}
@@ -1894,8 +2190,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                 />
 
                 <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                  Alineación
-                  <div className="grid grid-cols-3 gap-1">
+                  {tx("Alineación")}{" "}<div className="grid grid-cols-3 gap-1">
                     {([
                       { id: "left", label: "Izquierda" },
                       { id: "center", label: "Centro" },
@@ -1909,7 +2204,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                           layer.align === a.id ? "studio-btn-active" : ""
                         }`}
                       >
-                        {a.label}
+                        {tx(a.label)}
                       </button>
                     ))}
                   </div>
@@ -1917,43 +2212,35 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
 
                 <div className="grid grid-cols-3 gap-1.5">
                   <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                    Tamaño
-                    <input type="number" min={12} max={240} className="studio-input font-mono-code" value={layer.fontSize} onChange={(e) => updateLayer({ fontSize: Math.max(12, Number(e.target.value)) })} />
+                    {tx("Tamaño")}{" "}<input type="number" min={12} max={240} className="studio-input font-mono-code" value={layer.fontSize} onChange={(e) => updateLayer({ fontSize: Math.max(12, Number(e.target.value)) })} />
                   </label>
                   <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                    Contorno
-                    <input type="number" min={0} max={24} className="studio-input font-mono-code" value={layer.strokeWidth} onChange={(e) => updateLayer({ strokeWidth: Math.max(0, Number(e.target.value)) })} />
+                    {tx("Contorno")}{" "}<input type="number" min={0} max={24} className="studio-input font-mono-code" value={layer.strokeWidth} onChange={(e) => updateLayer({ strokeWidth: Math.max(0, Number(e.target.value)) })} />
                   </label>
                   <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                    Espaciado
-                    <input type="number" min={-5} max={30} className="studio-input font-mono-code" value={layer.letterSpacing ?? 0} onChange={(e) => updateLayer({ letterSpacing: Number(e.target.value) })} />
+                    {tx("Espaciado")}{" "}<input type="number" min={-5} max={30} className="studio-input font-mono-code" value={layer.letterSpacing ?? 0} onChange={(e) => updateLayer({ letterSpacing: Number(e.target.value) })} />
                   </label>
                 </div>
 
                 <div className="grid grid-cols-3 gap-1.5">
                   <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                    Color
-                    <input type="color" className="w-full h-6 rounded cursor-pointer border-0 bg-transparent" value={layer.color.slice(0, 7)} onChange={(e) => updateLayer({ color: e.target.value })} />
+                    {tx("Color")}{" "}<input type="color" className="w-full h-6 rounded cursor-pointer border-0 bg-transparent" value={layer.color.slice(0, 7)} onChange={(e) => updateLayer({ color: e.target.value })} />
                   </label>
                   <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                    Acento
-                    <input type="color" className="w-full h-6 rounded cursor-pointer border-0 bg-transparent" value={layer.accentColor.slice(0, 7)} onChange={(e) => updateLayer({ accentColor: e.target.value })} />
+                    {tx("Acento")}{" "}<input type="color" className="w-full h-6 rounded cursor-pointer border-0 bg-transparent" value={layer.accentColor.slice(0, 7)} onChange={(e) => updateLayer({ accentColor: e.target.value })} />
                   </label>
                   <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                    Borde
-                    <input type="color" className="w-full h-6 rounded cursor-pointer border-0 bg-transparent" value={layer.strokeColor.slice(0, 7)} onChange={(e) => updateLayer({ strokeColor: e.target.value })} />
+                    {tx("Borde")}{" "}<input type="color" className="w-full h-6 rounded cursor-pointer border-0 bg-transparent" value={layer.strokeColor.slice(0, 7)} onChange={(e) => updateLayer({ strokeColor: e.target.value })} />
                   </label>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3 text-[10.5px]">
                   <label className="flex items-center gap-1 cursor-pointer">
                     <input type="checkbox" checked={Boolean(layer.uppercase)} onChange={(e) => updateLayer({ uppercase: e.target.checked })} />
-                    MAYÚS
-                  </label>
+                    {tx("MAYÚS")}{" "}</label>
                   <label className="flex items-center gap-1 cursor-pointer">
                     <input type="checkbox" checked={Boolean(layer.italic)} onChange={(e) => updateLayer({ italic: e.target.checked })} />
-                    Cursiva
-                  </label>
+                    {tx("Cursiva")}{" "}</label>
                   <label className="flex items-center gap-1 cursor-pointer">
                     <input
                       type="checkbox"
@@ -1972,8 +2259,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                         })
                       }
                     />
-                    Caja fondo
-                  </label>
+                    {tx("Caja fondo")}{" "}</label>
                   <label className="flex items-center gap-1 cursor-pointer">
                     <input
                       type="checkbox"
@@ -1992,8 +2278,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                         })
                       }
                     />
-                    Sombra
-                  </label>
+                    {tx("Sombra")}{" "}</label>
                 </div>
               </div>
             )}
@@ -2004,13 +2289,11 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                 style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
               >
                 <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
-                  Forma Vectorial Procedural (Remotion Shapes & Paths)
-                </div>
+                  {tx("Forma Vectorial Procedural (Remotion Shapes & Paths)")}{" "}</div>
 
                 <div className="flex flex-col gap-1">
                   <span className="text-[10px]" style={{ color: "var(--text-muted)" }}>
-                    Tipo de forma (13 procedurales)
-                  </span>
+                    {tx("Tipo de forma (19 procedurales)")}{" "}</span>
                   <VisualShapeGrid
                     value={layer.shape}
                     fillColor={layer.fillColor}
@@ -2021,7 +2304,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
 
                 <div className="grid grid-cols-2 gap-1.5">
                   <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                    Ancho ({Math.round(layer.widthNorm * 100)}%)
+                    {tx("Ancho (")}{Math.round(layer.widthNorm * 100)}%)
                     <input
                       type="range"
                       min={0.05}
@@ -2032,7 +2315,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                     />
                   </label>
                   <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                    Alto ({Math.round(layer.heightNorm * 100)}%)
+                    {tx("Alto (")}{Math.round(layer.heightNorm * 100)}%)
                     <input
                       type="range"
                       min={0.05}
@@ -2046,8 +2329,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
 
                 <div className="grid grid-cols-2 gap-1.5">
                   <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                    Color de relleno
-                    <input
+                    {tx("Color de relleno")}{" "}<input
                       type="color"
                       className="w-full h-7 rounded border-0 bg-transparent cursor-pointer"
                       value={(layer.fillColor ?? "#4ce6c8").slice(0, 7)}
@@ -2055,8 +2337,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                     />
                   </label>
                   <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                    Color de borde
-                    <input
+                    {tx("Color de borde")}{" "}<input
                       type="color"
                       className="w-full h-7 rounded border-0 bg-transparent cursor-pointer"
                       value={(layer.strokeColor ?? "#ffffff").slice(0, 7)}
@@ -2067,8 +2348,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
 
                 <div className="grid grid-cols-2 gap-1.5">
                   <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                    Grosor borde ({layer.strokeWidth}px)
-                    <input
+                    {tx("Grosor borde (")}{layer.strokeWidth}{tx("px)")}{" "}<input
                       type="range"
                       min={0}
                       max={30}
@@ -2079,8 +2359,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                   </label>
                   {layer.shape === "rounded_rect" && (
                     <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                      Radio esquina ({layer.borderRadius}px)
-                      <input
+                      {tx("Radio esquina (")}{layer.borderRadius}{tx("px)")}{" "}<input
                         type="range"
                         min={0}
                         max={120}
@@ -2090,9 +2369,17 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                       />
                     </label>
                   )}
-                  {(layer.shape === "pie" || layer.shape === "ring" || layer.shape === "line" || layer.drawOn) && (
+                  {(layer.shape === "pie" ||
+                    layer.shape === "ring" ||
+                    layer.shape === "line" ||
+                    layer.shape === "dimension_ruler" ||
+                    layer.shape === "chip_grid" ||
+                    layer.shape === "radar_cone" ||
+                    layer.shape === "oscilloscope" ||
+                    layer.shape === "battery_gauge" ||
+                    layer.drawOn) && (
                     <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                      Progreso ({Math.round((layer.progress ?? 1) * 100)}%)
+                      {tx("Progreso (")}{Math.round((layer.progress ?? 1) * 100)}%)
                       <input
                         type="range"
                         min={0}
@@ -2105,10 +2392,14 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                   )}
                 </div>
 
-                {(layer.shape === "star" || layer.shape === "polygon" || layer.shape === "spark") && (
+                {(layer.shape === "star" ||
+                  layer.shape === "polygon" ||
+                  layer.shape === "spark" ||
+                  layer.shape === "chip_grid" ||
+                  layer.shape === "oscilloscope") && (
                   <div className="grid grid-cols-2 gap-1.5">
                     <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                      Puntas / Lados ({layer.points ?? 5})
+                      {tx("Puntas / Celdas (")}{layer.points ?? 5})
                       <input
                         type="range"
                         min={3}
@@ -2120,7 +2411,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                     </label>
                     {(layer.shape === "star" || layer.shape === "spark") && (
                       <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                        Radio interior ({Math.round((layer.innerRadiusRatio ?? 0.45) * 100)}%)
+                        {tx("Radio interior (")}{Math.round((layer.innerRadiusRatio ?? 0.45) * 100)}%)
                         <input
                           type="range"
                           min={0.1}
@@ -2136,7 +2427,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
 
                 {layer.shape === "arrow" && (
                   <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                    Tamaño de punta ({Math.round((layer.arrowHeadSize ?? 0.32) * 100)}%)
+                    {tx("Tamaño de punta (")}{Math.round((layer.arrowHeadSize ?? 0.32) * 100)}%)
                     <input
                       type="range"
                       min={0.15}
@@ -2148,17 +2439,16 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                   </label>
                 )}
 
-                {layer.shape === "callout" && (
+                {(layer.shape === "callout" || layer.shape === "radar_cone") && (
                   <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                    Dirección de cola del globo
-                    <select
+                    {tx("Dirección (cola / haz)")}{" "}<select
                       className="studio-input"
                       value={layer.tailDirection ?? "bottom"}
                       onChange={(e) => updateLayer({ tailDirection: e.target.value as "left" | "right" | "bottom" })}
                     >
-                      <option value="bottom" style={{ background: "#14161c", color: "#f3f4f6" }}>Centro abajo</option>
-                      <option value="left" style={{ background: "#14161c", color: "#f3f4f6" }}>Izquierda</option>
-                      <option value="right" style={{ background: "#14161c", color: "#f3f4f6" }}>Derecha</option>
+                      <option value="bottom" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Centro abajo")}</option>
+                      <option value="left" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Izquierda")}</option>
+                      <option value="right" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Derecha")}</option>
                     </select>
                   </label>
                 )}
@@ -2169,8 +2459,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                     checked={Boolean(layer.drawOn)}
                     onChange={(e) => updateLayer({ drawOn: e.target.checked })}
                   />
-                  Animar dibujado progresivo del trazo (draw-on)
-                </label>
+                  {tx("Animar dibujado progresivo del trazo (draw-on)")}{" "}</label>
               </div>
             )}
 
@@ -2178,13 +2467,12 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
               <>
                 <div className="rounded-xl p-2.5 flex flex-col gap-2" style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}>
                   <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
-                    Fondo de Escena y Atmósfera
-                  </div>
+                    {tx("Fondo de Escena y Atmósfera")}{" "}</div>
                   <select className="studio-input" value={layer.sourceType} onChange={(e) => updateLayer({ sourceType: e.target.value })}>
-                    <option value="procedural" style={{ background: "#14161c", color: "#f3f4f6" }}>Escenario Procedimental</option>
-                    <option value="gradient" style={{ background: "#14161c", color: "#f3f4f6" }}>Gradiente</option>
-                    <option value="solid" style={{ background: "#14161c", color: "#f3f4f6" }}>Color sólido</option>
-                    <option value="asset" style={{ background: "#14161c", color: "#f3f4f6" }}>Imagen / SVG</option>
+                    <option value="procedural" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Escenario Procedimental")}</option>
+                    <option value="gradient" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Gradiente")}</option>
+                    <option value="solid" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Color sólido")}</option>
+                    <option value="asset" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Imagen / SVG")}</option>
                   </select>
                   {layer.sourceType === "procedural" && (
                     <VisualProceduralSetGrid
@@ -2197,11 +2485,11 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                   )}
                   <div className="grid grid-cols-2 gap-1.5">
                     <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                      Oscurecer ({Math.round((layer.dimOverlay ?? 0) * 100)}%)
+                      {tx("Oscurecer (")}{Math.round((layer.dimOverlay ?? 0) * 100)}%)
                       <input type="range" min={0} max={0.85} step={0.05} value={layer.dimOverlay ?? 0} onChange={(e) => updateLayer({ dimOverlay: Number(e.target.value) })} />
                     </label>
                     <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                      Tinte clima ({Math.round((layer.washOpacity ?? 0) * 100)}%)
+                      {tx("Tinte clima (")}{Math.round((layer.washOpacity ?? 0) * 100)}%)
                       <div className="flex items-center gap-1">
                         <input type="color" className="w-6 h-5 rounded border-0 bg-transparent cursor-pointer" value={(layer.washColor ?? "#1a2036").slice(0, 7)} onChange={(e) => updateLayer({ washColor: e.target.value })} />
                         <input type="range" className="flex-1" min={0} max={0.75} step={0.05} value={layer.washOpacity ?? 0} onChange={(e) => updateLayer({ washOpacity: Number(e.target.value) })} />
@@ -2231,8 +2519,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
             )}
 
             <button className="studio-btn !text-[11px] self-start" onClick={() => selectLayer(null)}>
-              ← Volver a propiedades de escena
-            </button>
+              {tx("← Volver a propiedades de escena")}{" "}</button>
           </div>
         )}
       </div>

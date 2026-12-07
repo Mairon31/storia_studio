@@ -5,6 +5,16 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { buildServer } from "../app.js";
+import {
+  sanitizeFandomSlug,
+  searchFandomWikiMedia,
+  searchPexelsMedia,
+  searchPixabayMedia,
+  searchSafebooruMedia,
+  searchWallhavenMedia,
+  searchWikimediaRealPhotos,
+  searchWikipediaFigures,
+} from "../mediaLibraries.js";
 
 describe("@storia/server — Vector Library & Openverse-SFX Local/Online Integration", () => {
   let tmpRoot: string;
@@ -295,5 +305,369 @@ describe("@storia/server — Vector Library & Openverse-SFX Local/Online Integra
     const locAudAfter = await app.inject({ method: "GET", url: "/api/libraries/audio?source=local&q=whoosh" });
     expect(locAudAfter.statusCode).toBe(200);
     expect(locAudAfter.json().items).toHaveLength(0);
+  });
+
+  it("exposes Pexels, Pixabay, Wikipedia, Wikimedia Photos, Fandom, Safebooru, and Wallhaven with AES-256-GCM encrypted keys and SSRF-safe preview proxy", async () => {
+    // 1. Catalog exposes all 6 new real-media libraries + Wikimedia media support
+    const catRes = await app.inject({ method: "GET", url: "/api/libraries/catalog" });
+    expect(catRes.statusCode).toBe(200);
+    const cat = catRes.json();
+    const ids = new Set(cat.libraries.map((l: { id: string }) => l.id));
+    for (const expectedId of ["pexels", "pixabay", "wikipedia", "wikimedia", "fandom", "safebooru", "wallhaven"]) {
+      expect(ids.has(expectedId)).toBe(true);
+    }
+    const wm = cat.libraries.find((l: { id: string }) => l.id === "wikimedia");
+    expect(wm?.supportsMedia).toBe(true);
+
+    // 2. Pexels without API key signals requiresApiKeyMissing=true cleanly
+    const prevPexelsEnv = process.env.STORIA_PEXELS_API_KEY;
+    delete process.env.STORIA_PEXELS_API_KEY;
+    try {
+      const noKeyRes = await app.inject({ method: "GET", url: "/api/libraries/media?source=pexels&q=ocean" });
+      expect(noKeyRes.statusCode).toBe(200);
+      expect(noKeyRes.json().requiresApiKeyMissing).toBe(true);
+      expect(noKeyRes.json().items).toEqual([]);
+      expect(Array.isArray(noKeyRes.json().popularFandomWikis)).toBe(true);
+    } finally {
+      if (prevPexelsEnv !== undefined) process.env.STORIA_PEXELS_API_KEY = prevPexelsEnv;
+    }
+
+    // 3. Save Pexels API key -> encrypted with AES-256-GCM on disk, only masked preview in REST
+    const secretKey = "px_test_super_secret_key_9876";
+    const saveKeyRes = await app.inject({
+      method: "POST",
+      url: "/api/libraries/credentials",
+      payload: { provider: "pexels", apiKey: secretKey },
+    });
+    expect(saveKeyRes.statusCode).toBe(200);
+    const savedCatalog = saveKeyRes.json();
+    const pexelsEntry = savedCatalog.libraries.find((l: { id: string }) => l.id === "pexels");
+    expect(pexelsEntry.hasApiKey).toBe(true);
+    expect(pexelsEntry.apiKeyPreview).toBe("••••9876");
+    expect(JSON.stringify(savedCatalog)).not.toContain(secretKey);
+
+    const rawConfigText = await fs.readFile(path.join(tmpRoot, "libraries.json"), "utf8");
+    expect(rawConfigText).not.toContain(secretKey);
+    expect(rawConfigText).toContain("enc:v1:");
+
+    // 4. Delete API key cleanly
+    const clearKeyRes = await app.inject({
+      method: "POST",
+      url: "/api/libraries/credentials",
+      payload: { provider: "pexels", apiKey: "" },
+    });
+    expect(clearKeyRes.statusCode).toBe(200);
+    const clearedPexels = clearKeyRes.json().libraries.find((l: { id: string }) => l.id === "pexels");
+    expect(clearedPexels.hasApiKey).toBe(false);
+    expect(clearedPexels.apiKeyPreview).toBeNull();
+
+    // 5. SSRF protection on /api/libraries/media/preview blocks loopback, metadata, and private LAN targets
+    const blockedUrls = [
+      "http://127.0.0.1:4310/api/projects",
+      "http://169.254.169.254/latest/meta-data/",
+      "https://192.168.1.1/private.jpg",
+    ];
+    for (const badUrl of blockedUrls) {
+      const ssrfRes = await app.inject({
+        method: "GET",
+        url: `/api/libraries/media/preview?url=${encodeURIComponent(badUrl)}`,
+      });
+      expect(ssrfRes.statusCode).toBeGreaterThanOrEqual(400);
+      expect(ssrfRes.statusCode).toBeLessThan(500);
+    }
+  });
+
+  it("parses Pexels, Pixabay, Wikipedia, Wikimedia Photos, Fandom, Safebooru, and Wallhaven adapters safely", async () => {
+    const jsonRes = (payload: unknown) =>
+      new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+
+    // Fandom slug sanitizer prevents host injection & supports pasted URLs
+    expect(sanitizeFandomSlug("https://starwars.fandom.com/wiki/Darth_Vader")).toBe("starwars");
+    expect(sanitizeFandomSlug("eldenring")).toBe("eldenring");
+    expect(sanitizeFandomSlug("evil.com@starwars")).toBe("evilcomstarwars"); // stripped dots/@ to safe subdomain label only
+    expect(sanitizeFandomSlug("a")).toBeNull();
+    expect(sanitizeFandomSlug("-bad-")).toBeNull();
+
+    // 1. Pexels photos + videos (verifying Authorization header & HD<=1920 preference)
+    const pexelsCalls: Array<{ url: string; auth?: string }> = [];
+    const pexelsFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      const auth = (init?.headers as Record<string, string> | undefined)?.Authorization;
+      pexelsCalls.push({ url, auth });
+      if (url.includes("/videos/search")) {
+        return jsonRes({
+          total_results: 1,
+          videos: [
+            {
+              id: 7001,
+              width: 1080,
+              height: 1920,
+              duration: 9,
+              url: "https://www.pexels.com/video/7001/",
+              image: "https://images.pexels.com/videos/7001/thumb.jpg",
+              user: { name: "Jane Cine" },
+              video_files: [
+                { quality: "uhd", file_type: "video/mp4", width: 2160, height: 3840, link: "https://videos.pexels.com/4k.mp4" },
+                { quality: "hd", file_type: "video/mp4", width: 1080, height: 1920, link: "https://videos.pexels.com/1080p.mp4" },
+              ],
+            },
+          ],
+        });
+      }
+      return jsonRes({
+        total_results: 1,
+        photos: [
+          {
+            id: 5001,
+            width: 1600,
+            height: 2400,
+            url: "https://www.pexels.com/photo/5001/",
+            photographer: "Alex Lens",
+            alt: "Neon Tokyo Alley",
+            src: {
+              large2x: "https://images.pexels.com/photos/5001/large2x.jpg",
+              medium: "https://images.pexels.com/photos/5001/medium.jpg",
+            },
+          },
+        ],
+      });
+    };
+    const pxRes = await searchPexelsMedia({
+      q: "tokyo",
+      mediaType: "all",
+      orientation: "portrait",
+      page: 1,
+      pageSize: 10,
+      apiKey: "px-key-123",
+      fetchImpl: pexelsFetch,
+    });
+    expect(pexelsCalls.every((c) => c.auth === "px-key-123")).toBe(true);
+    expect(pxRes.items).toHaveLength(2);
+    expect(pxRes.items.find((i) => i.mediaType === "video")?.remoteUrl).toBe("https://videos.pexels.com/1080p.mp4");
+    expect(pxRes.items.find((i) => i.mediaType === "photo")?.name).toBe("Neon Tokyo Alley");
+
+    // 2. Pixabay photos + videos (enforcing safesearch=true)
+    const pixabayUrls: string[] = [];
+    const pixabayFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      pixabayUrls.push(url);
+      if (url.includes("/api/videos/")) {
+        return jsonRes({
+          totalHits: 1,
+          hits: [
+            {
+              id: 801,
+              pageURL: "https://pixabay.com/videos/801/",
+              tags: "space, nebula",
+              duration: 12,
+              user: "AstroVid",
+              videos: {
+                medium: { url: "https://cdn.pixabay.com/801_med.mp4", width: 1280, height: 720, thumbnail: "https://cdn.pixabay.com/801.jpg" },
+              },
+            },
+          ],
+        });
+      }
+      return jsonRes({
+        totalHits: 1,
+        hits: [
+          {
+            id: 802,
+            pageURL: "https://pixabay.com/photos/802/",
+            tags: "mountains, sunrise",
+            previewURL: "https://cdn.pixabay.com/802_sm.jpg",
+            webformatURL: "https://cdn.pixabay.com/802_web.jpg",
+            largeImageURL: "https://cdn.pixabay.com/802_lg.jpg",
+            imageWidth: 1920,
+            imageHeight: 1080,
+            user: "PeakPhoto",
+          },
+        ],
+      });
+    };
+    const pbRes = await searchPixabayMedia({
+      q: "space",
+      mediaType: "all",
+      orientation: "landscape",
+      page: 1,
+      pageSize: 10,
+      apiKey: "pb-key-456",
+      fetchImpl: pixabayFetch,
+    });
+    expect(pixabayUrls.every((u) => u.includes("safesearch=true"))).toBe(true);
+    expect(pbRes.items).toHaveLength(2);
+    expect(pbRes.items.some((i) => i.mediaType === "video" && i.remoteUrl.endsWith(".mp4"))).toBe(true);
+
+    // 3. Wikipedia real figures (with SVG flag skipped + EN fallback)
+    const wikiFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.startsWith("https://es.wikipedia.org")) {
+        return jsonRes({
+          query: {
+            pages: {
+              "1": {
+                pageid: 1,
+                title: "Albert Einstein",
+                index: 1,
+                fullurl: "https://es.wikipedia.org/wiki/Albert_Einstein",
+                extract: "Físico teórico alemán.",
+                original: { source: "https://upload.wikimedia.org/einstein.jpg", width: 900, height: 1200 },
+                thumbnail: { source: "https://upload.wikimedia.org/einstein_thumb.jpg", width: 600, height: 800 },
+              },
+              "2": {
+                pageid: 2,
+                title: "Bandera SVG",
+                index: 2,
+                original: { source: "https://upload.wikimedia.org/flag.svg" },
+              },
+            },
+          },
+        });
+      }
+      return jsonRes({
+        query: {
+          pages: {
+            "99": {
+              pageid: 99,
+              title: "Einstein family",
+              index: 1,
+              original: { source: "https://upload.wikimedia.org/einstein_en.jpg", width: 800, height: 600 },
+            },
+          },
+        },
+      });
+    };
+    const wikiRes = await searchWikipediaFigures({ q: "Albert Einstein", lang: "es", page: 1, pageSize: 10, fetchImpl: wikiFetch });
+    expect(wikiRes.items).toHaveLength(2);
+    expect(wikiRes.items[0]?.name).toBe("Albert Einstein");
+    expect(wikiRes.items[0]?.suggestedPlacement).toBe("pip");
+    expect(wikiRes.items.some((i) => i.remoteUrl.endsWith(".svg"))).toBe(false);
+
+    // 4. Wikimedia Commons real bitmap photos
+    const wmFetch: typeof fetch = async () =>
+      jsonRes({
+        query: {
+          pages: {
+            "10": {
+              pageid: 10,
+              title: "File:Nikola_Tesla_1890.jpg",
+              index: 1,
+              imageinfo: [
+                {
+                  url: "https://upload.wikimedia.org/tesla_huge.jpg",
+                  thumburl: "https://upload.wikimedia.org/tesla_1280.jpg",
+                  descriptionurl: "https://commons.wikimedia.org/wiki/File:Nikola_Tesla_1890.jpg",
+                  width: 4000,
+                  height: 5200,
+                  mime: "image/jpeg",
+                  extmetadata: {
+                    Artist: { value: "<a href='#'>Napoleon Sarony</a>" },
+                    LicenseShortName: { value: "Public domain" },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      });
+    const wmRes = await searchWikimediaRealPhotos({ q: "Nikola Tesla", page: 1, pageSize: 10, fetchImpl: wmFetch });
+    expect(wmRes.items).toHaveLength(1);
+    expect(wmRes.items[0]?.author).toBe("Napoleon Sarony");
+    expect(wmRes.items[0]?.remoteUrl).toBe("https://upload.wikimedia.org/tesla_1280.jpg");
+
+    // 5. Fandom wiki character lookup
+    const fandomFetch: typeof fetch = async () =>
+      jsonRes({
+        query: {
+          pages: {
+            "42": {
+              pageid: 42,
+              title: "Darth Vader",
+              index: 1,
+              fullurl: "https://starwars.fandom.com/wiki/Darth_Vader",
+              original: {
+                source: "https://static.wikia.nocookie.net/starwars/images/vader.png/revision/latest",
+                width: 800,
+                height: 1000,
+              },
+            },
+          },
+        },
+      });
+    const fdRes = await searchFandomWikiMedia({ q: "Darth Vader", wiki: "starwars", page: 1, pageSize: 10, fetchImpl: fandomFetch });
+    expect(fdRes.items).toHaveLength(1);
+    expect(fdRes.items[0]?.wiki).toBe("starwars");
+    expect(fdRes.items[0]?.name).toBe("Darth Vader");
+
+    // 6. Safebooru strict SFW filter (drops non-safe posts)
+    const sbUrls: string[] = [];
+    const sbFetch: typeof fetch = async (input) => {
+      sbUrls.push(String(input));
+      return jsonRes([
+        {
+          id: 100,
+          rating: "safe",
+          tags: "cyberpunk_city neon_lights",
+          owner: "artist_a",
+          width: 1200,
+          height: 800,
+          preview_url: "https://safebooru.org/thumbnails/100.jpg",
+          sample_url: "https://safebooru.org/samples/100.jpg",
+          file_url: "https://safebooru.org/images/100.png",
+        },
+        {
+          id: 101,
+          rating: "questionable",
+          tags: "skip_me",
+          sample_url: "https://safebooru.org/samples/101.jpg",
+        },
+      ]);
+    };
+    const sbRes = await searchSafebooruMedia({ q: "cyberpunk city", page: 1, pageSize: 10, fetchImpl: sbFetch });
+    expect(sbUrls[0]).toContain("tags=cyberpunk_city");
+    expect(sbRes.items).toHaveLength(1);
+    expect(sbRes.items[0]?.id).toBe("safebooru_100");
+
+    // 7. Wallhaven strict purity=100 SFW enforcement
+    let whUrl = "";
+    const whFetch: typeof fetch = async (input) => {
+      whUrl = String(input);
+      return jsonRes({
+        meta: { current_page: 1, last_page: 2, total: 48 },
+        data: [
+          {
+            id: "abc123",
+            url: "https://wallhaven.cc/w/abc123",
+            purity: "sfw",
+            category: "anime",
+            dimension_x: 1920,
+            dimension_y: 1080,
+            path: "https://w.wallhaven.cc/full/ab/wallhaven-abc123.jpg",
+            thumbs: { large: "https://th.wallhaven.cc/lg/ab/abc123.jpg" },
+          },
+          {
+            id: "skip99",
+            purity: "sketchy",
+            path: "https://w.wallhaven.cc/full/sk/wallhaven-skip99.jpg",
+          },
+        ],
+      });
+    };
+    const whRes = await searchWallhavenMedia({
+      q: "samurai",
+      boardCategory: "anime",
+      orientation: "landscape",
+      page: 1,
+      pageSize: 10,
+      fetchImpl: whFetch,
+    });
+    expect(whUrl).toContain("purity=100");
+    expect(whUrl).toContain("categories=010");
+    expect(whRes.items).toHaveLength(1);
+    expect(whRes.items[0]?.id).toBe("wallhaven_abc123");
+    expect(whRes.hasMore).toBe(true);
   });
 });

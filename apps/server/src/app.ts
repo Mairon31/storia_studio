@@ -1,3 +1,4 @@
+import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import os from "node:os";
@@ -33,11 +34,20 @@ import {
 } from "@storia/schema";
 import {
   AudioProcessAction,
+  buildJumpCutSegments,
+  detectAudioBeats,
+  detectAudioSilences,
   processAudioWithFfmpeg,
   synthesizeTransitionSfxWav,
   transcribeAudioFileToCues,
 } from "./audioTools.js";
+import { BrandKitInputSchema, BrandKitManager, buildApplyBrandKitOperations } from "./brandKits.js";
 import { closeHeadlessBrowser } from "./chromium.js";
+import { CommunityPackManager } from "./communityPacks.js";
+import { PublisherManager } from "./publisher/publisherManager.js";
+import { registerPublisherRoutes } from "./publisher/routes.js";
+import { exportProjectToStoriaPackage, importStoriaPackage } from "./portablePackage.js";
+import { generateProjectThumbnail, ThumbnailRequestSchema } from "./thumbnailGenerator.js";
 import {
   AiHarnessId,
   AiTransportMode,
@@ -52,6 +62,10 @@ import {
   LibraryId,
   LibraryManager,
   probeAudioDurationSec,
+  LibraryApiKeyProvider,
+  MediaOrientation,
+  MediaSource,
+  POPULAR_FANDOM_WIKIS,
   transcodeAudioFileToWav,
   VectorSource,
   WEBKIT_UNSAFE_AUDIO_EXTS,
@@ -77,12 +91,20 @@ import {
   redactSecrets,
 } from "./secretVault.js";
 import {
+  parseByteRangeHeader,
   resolveDefaultModelsRootDir,
   resolveDefaultStudioDistDir,
 } from "./dataPaths.js";
 import { OnboardingManager } from "./onboarding.js";
-import { getSystemCapabilities } from "./system.js";
-import { TtsManager, TtsProviderId } from "./tts.js";
+import {
+  DEFAULT_LOCALE,
+  normalizeLocale,
+  resolveRequestLocale,
+  SUPPORTED_LOCALES,
+  SupportedLocale,
+} from "./i18n.js";
+import { ensureManagedBinOnPath, getSystemCapabilities, installManagedFfmpeg } from "./system.js";
+import { RuntimeInstallPreset, TtsManager, TtsProviderId } from "./tts.js";
 import { UpdateManager } from "./updater.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -105,6 +127,10 @@ export interface BuildServerOptions {
   updatesConfigPath?: string;
   updatesDir?: string;
   runtimeReleasesDir?: string;
+  brandKitsConfigPath?: string;
+  communityPacksDir?: string;
+  publisherDbPath?: string;
+  publisherDisableTimers?: boolean;
   buildInfoPath?: string;
   updateFetchImpl?: (url: string, init?: RequestInit) => Promise<Response>;
   isDesktopApp?: boolean;
@@ -144,6 +170,8 @@ const MIME_BY_EXT: Record<string, string> = {
   ".woff2": "font/woff2",
   ".mp4": "video/mp4",
   ".webm": "video/webm",
+  ".mov": "video/quicktime",
+  ".storia": "application/gzip",
   ".srt": "application/x-subrip; charset=utf-8",
   ".vtt": "text/vtt; charset=utf-8",
 };
@@ -312,11 +340,18 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       "MCP-Protocol-Version",
       "Last-Event-ID",
       "X-Storia-Client",
+      "X-Storia-Lang",
+      "Accept-Language",
       "ngrok-skip-browser-warning",
     ],
     exposedHeaders: ["Mcp-Session-Id", "MCP-Protocol-Version", "WWW-Authenticate"],
   });
-  await app.register(websocket);
+  await app.register(websocket, {
+    options: {
+      maxPayload: 128 * 1024 * 1024,
+      perMessageDeflate: false,
+    },
+  });
 
   // Raw binary RGBA frame parser for zero-overhead Playwright -> FFmpeg frame streaming
   app.addContentTypeParser("application/octet-stream", { parseAs: "buffer" }, (_req, payload, done) => {
@@ -340,14 +375,39 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   // Live project rooms for real-time Studio UI <-> MCP sync & export progress
   const rooms = new Map<string, Set<WebSocket>>();
 
+  function safeWsSend(ws: WebSocket, payload: string | Buffer, ownerSet?: Set<WebSocket>): void {
+    if (ws.readyState !== 1) {
+      ownerSet?.delete(ws);
+      return;
+    }
+    try {
+      ws.send(payload, (err) => {
+        if (err) {
+          ownerSet?.delete(ws);
+        }
+      });
+    } catch {
+      ownerSet?.delete(ws);
+    }
+  }
+
   function broadcastToRoom(projectId: string, payloadObj: unknown): void {
     const sockets = rooms.get(projectId);
     if (!sockets || sockets.size === 0) return;
     const payload = JSON.stringify(payloadObj);
     for (const ws of sockets) {
-      if (ws.readyState === 1) {
-        ws.send(payload);
+      safeWsSend(ws, payload, sockets);
+    }
+    if (sockets.size === 0) rooms.delete(projectId);
+  }
+
+  function broadcastToAllRooms(payloadObj: unknown): void {
+    const payload = JSON.stringify(payloadObj);
+    for (const [projectId, sockets] of rooms.entries()) {
+      for (const ws of sockets) {
+        safeWsSend(ws, payload, sockets);
       }
+      if (sockets.size === 0) rooms.delete(projectId);
     }
   }
 
@@ -360,6 +420,18 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       receipt,
       project,
     });
+    if (source === "mcp") {
+      const rec = receipt as { receiptId?: string; snapshotId?: string; summary?: string } | undefined;
+      broadcastToRoom(project.id, {
+        type: "mcp.activity",
+        projectId: project.id,
+        status: "done",
+        summary: rec?.summary ?? "Edición aplicada por agente IA vía MCP",
+        receiptId: rec?.receiptId,
+        snapshotId: rec?.snapshotId,
+        timestamp: new Date().toISOString(),
+      });
+    }
   }
 
   const getListeningInfo = (): { listeningHost: string; listeningPort: number } => {
@@ -398,6 +470,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   const effectiveVideosDir = options.videosDir ?? process.env.STORIA_VIDEOS_DIR ?? "";
   const effectiveWorkspaceAssetsDir = options.workspaceAssetsDir ?? process.env.STORIA_WORKSPACE_ASSETS_DIR ?? "";
   const effectiveModelsDir = options.modelsDir ?? resolveDefaultModelsRootDir();
+  ensureManagedBinOnPath(path.join(effectiveModelsDir, "bin"));
 
   const libraryManager = new LibraryManager({
     videosDir: effectiveVideosDir,
@@ -426,13 +499,35 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     fetchImpl: options.updateFetchImpl,
   });
 
+  const brandKitManager = new BrandKitManager(
+    options.brandKitsConfigPath ?? path.join(effectiveModelsDir, "config", "brand-kits.json"),
+  );
+  const communityPackManager = new CommunityPackManager(
+    options.communityPacksDir ?? path.join(effectiveModelsDir, "community-packs"),
+  );
+
+  const publisherManager = new PublisherManager({
+    dbPath: options.publisherDbPath ?? path.join(effectiveModelsDir, "config", "publisher.db"),
+    storage,
+    exportManager,
+    getPublicTunnelOrigin: () => connectivityManager.getActivePublicUrl(),
+    onEvent: (evt) => {
+      broadcastToAllRooms(evt);
+    },
+    startBackgroundTimers: !options.publisherDisableTimers,
+  });
+
   app.addHook("onClose", async () => {
+    exportManager.cancelAllActiveJobs();
+    ttsManager.cancelAllActiveJobs();
+    publisherManager.stop();
     await connectivityManager.stopTunnel();
     await closeHeadlessBrowser();
   });
 
-  // Expose connectivity manager on fastify instance for bootstrap auto-start
-  (app as FastifyInstance & { connectivityManager?: ConnectivityManager }).connectivityManager = connectivityManager;
+  // Expose connectivity & publisher managers on fastify instance
+  (app as FastifyInstance & { connectivityManager?: ConnectivityManager; publisherManager?: PublisherManager }).connectivityManager = connectivityManager;
+  (app as FastifyInstance & { publisherManager?: PublisherManager }).publisherManager = publisherManager;
 
   const rateLimiter = new SlidingWindowRateLimiter();
 
@@ -455,6 +550,11 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   const STRICT_LOCAL_ADMIN_PREFIXES = [
     "/api/tts/config",
     "/api/tts/models/install",
+    "/api/tts/hf/verify-token",
+    "/api/tts/hf/install",
+    "/api/tts/hf/uninstall",
+    "/api/tts/runtime/install",
+    "/api/tts/runtime/uninstall",
     "/api/connectivity/config",
     "/api/connectivity/token/rotate",
     "/api/connectivity/mobile-link/",
@@ -462,13 +562,17 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     "/api/connectivity/ai-prompt",
     "/api/connectivity/oauth/",
     "/api/libraries/config",
+    "/api/libraries/credentials",
     "/api/libraries/cache/clear",
     "/api/onboarding/complete",
     "/api/onboarding/skip",
     "/api/onboarding/reset",
+    "/api/i18n/language",
+    "/api/system/install-ffmpeg",
     "/api/updates/config",
     "/api/updates/check",
     "/api/updates/download",
+    "/api/publisher/accounts/",
     "/api/internal/",
   ];
 
@@ -503,12 +607,14 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     if (!pathname.startsWith("/api/")) return;
     if (!isRemoteTunnelRequest(req)) return;
 
-    // Allow public health check, redacted connectivity status, and remote unlock/logout auth endpoints
+    // Allow public health check, i18n status, redacted connectivity status, and remote unlock/logout auth endpoints
     if (
       pathname === "/api/health" ||
+      (pathname === "/api/i18n" && req.method === "GET") ||
       (pathname === "/api/connectivity" && req.method === "GET") ||
       pathname === "/api/auth/remote-unlock" ||
-      pathname === "/api/auth/remote-logout"
+      pathname === "/api/auth/remote-logout" ||
+      pathname.startsWith("/api/publisher/media-stage/")
     ) {
       return;
     }
@@ -569,16 +675,66 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     });
   });
 
-  app.get("/api/health", async () => ({
-    ok: true,
-    service: "storia-studio-server",
-    schemaVersion: SCHEMA_VERSION,
-    projectsDir: storage.rootDir,
-  }));
+  const getReqLocale = async (req: {
+    headers: Record<string, string | string[] | undefined>;
+    query?: unknown;
+  }): Promise<SupportedLocale> => {
+    const saved = await onboardingManager.getPreferredLanguage().catch(() => DEFAULT_LOCALE);
+    return resolveRequestLocale(req, saved);
+  };
+
+  app.get("/api/i18n", async (req, reply) => {
+    const saved = await onboardingManager.getPreferredLanguage().catch(() => DEFAULT_LOCALE);
+    const active = resolveRequestLocale(req, saved);
+    reply.header("Content-Language", active);
+    return {
+      language: saved,
+      requestLanguage: active,
+      supported: SUPPORTED_LOCALES,
+    };
+  });
+
+  app.post("/api/i18n/language", async (req, reply) => {
+    const admin = checkStrictLocalAdminRequest(req);
+    if (!admin.ok) {
+      return reply.status(403).send({ error: "local_admin_required", message: admin.reason });
+    }
+    const body = z
+      .object({
+        language: z.string().min(2).max(16),
+      })
+      .parse(req.body ?? {});
+    const next = await onboardingManager.setPreferredLanguage(normalizeLocale(body.language));
+    reply.header("Content-Language", next);
+    return { ok: true, language: next, supported: SUPPORTED_LOCALES };
+  });
+
+  app.get("/api/health", async (req, reply) => {
+    const lang = await getReqLocale(req);
+    reply.header("Content-Language", lang);
+    return {
+      ok: true,
+      service: "storia-studio-server",
+      schemaVersion: SCHEMA_VERSION,
+      projectsDir: storage.rootDir,
+      language: lang,
+      supportedLanguages: SUPPORTED_LOCALES.map((l) => l.code),
+    };
+  });
 
   app.get("/api/system/capabilities", async (req) => {
     const refresh = (req.query as { refresh?: string })?.refresh === "true";
     return getSystemCapabilities(refresh);
+  });
+
+  app.post("/api/system/install-ffmpeg", async (req, reply) => {
+    const admin = checkStrictLocalAdminRequest(req);
+    if (!admin.ok) {
+      return reply.status(403).send({ error: "local_admin_required", message: admin.reason });
+    }
+    const binDir = path.join(effectiveModelsDir, "bin");
+    const result = await installManagedFfmpeg(binDir);
+    return { ok: true, ...result };
   });
 
   // ============================================================================
@@ -762,7 +918,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
         channel: z.enum(["stable", "nightly"]).optional(),
       })
       .parse(req.body ?? {});
-    const result = await updateManager.checkForUpdates(body.channel);
+    const result = await updateManager.checkForUpdates(body.channel, await getReqLocale(req));
     return { ok: !result.error, result, status: await updateManager.getStatus() };
   });
 
@@ -777,13 +933,15 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
         wait: z.boolean().optional().default(false),
       })
       .parse(req.body ?? {});
-    const promise = updateManager.downloadUpdate(body.channel);
+    const promise = updateManager.downloadUpdate(body.channel, await getReqLocale(req));
     if (body.wait) {
       const download = await promise;
       return { ok: download.phase === "ready", download };
     }
     // Kick off in background so UI can poll progress bar cleanly
-    void promise;
+    void promise.catch((err) => {
+      req.log.warn({ err }, "Background update download failed");
+    });
     return { ok: true, download: updateManager.getDownloadState() };
   });
 
@@ -866,19 +1024,30 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
 
   app.put("/api/projects/:id", async (req, reply) => {
     const { id } = z.object({ id: IdSchema }).parse(req.params);
+    const prev = await storage.get(id);
     const incoming = ProjectSchema.parse({ ...(req.body as Record<string, unknown>), id });
     incoming.updatedAt = new Date().toISOString();
     const saved = await storage.save(incoming);
     broadcastProjectUpdate(saved, "api");
+    void publisherManager.onProjectStatusTransition(prev?.status, saved).catch(() => {});
     return reply.status(200).send({ project: saved });
   });
 
   app.post("/api/projects/:id/operations", async (req, reply) => {
     const { id } = z.object({ id: IdSchema }).parse(req.params);
+    const prev = await storage.get(id);
     const { operations, source } = ApplyOperationsBodySchema.parse(req.body);
     const { project: saved, receipt } = await storage.applyOperations(id, operations, source);
     broadcastProjectUpdate(saved, source, receipt);
+    void publisherManager.onProjectStatusTransition(prev?.status, saved).catch(() => {});
     return reply.status(200).send({ project: saved, receipt });
+  });
+
+  registerPublisherRoutes(app, {
+    publisher: publisherManager,
+    storage,
+    getServerOrigin,
+    broadcastProjectUpdate,
   });
 
   app.post("/api/projects/:id/snapshots/:snapshotId/restore", async (req, reply) => {
@@ -889,6 +1058,21 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     }
     broadcastProjectUpdate(restored, "undo");
     return reply.status(200).send({ project: restored, restoredSnapshotId: snapshotId });
+  });
+
+  app.post("/api/projects/:id/duplicate", async (req, reply) => {
+    const { id } = z.object({ id: IdSchema }).parse(req.params);
+    const body = z
+      .object({
+        newId: IdSchema.optional(),
+        name: z.string().min(1).max(160).optional(),
+      })
+      .parse(req.body ?? {});
+    const duplicated = await storage.duplicate(id, body);
+    if (!duplicated) {
+      return reply.status(404).send({ error: "not_found", message: `Project '${id}' not found` });
+    }
+    return reply.status(201).send({ project: duplicated });
   });
 
   app.delete("/api/projects/:id", async (req, reply) => {
@@ -957,7 +1141,22 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     await fs.writeFile(finalFullPath, buffer);
 
     let resolvedDurationSec = body.durationSec;
-    if (body.kind === "audio") {
+    let resolvedWidth = body.width;
+    let resolvedHeight = body.height;
+    if (body.kind === "video") {
+      if (!mimeType || mimeType === "application/octet-stream") {
+        mimeType = MIME_BY_EXT[ext] ?? "video/mp4";
+      }
+      try {
+        const info = await inspectMp4Video(finalFullPath);
+        if (info.durationSec > 0) resolvedDurationSec = Number(info.durationSec.toFixed(3));
+        if (info.width > 0) resolvedWidth = info.width;
+        if (info.height > 0) resolvedHeight = info.height;
+      } catch {
+        const probed = await probeAudioDurationSec(finalFullPath);
+        if (probed && probed > 0) resolvedDurationSec = probed;
+      }
+    } else if (body.kind === "audio") {
       // Transcode formats that Safari / macOS WKWebView cannot decode natively (.ogg, .opus, .aiff, .caf, .wma, .webm)
       if (WEBKIT_UNSAFE_AUDIO_EXTS.has(ext)) {
         const wavName = sanitizeFilename(`${path.parse(finalSafeFile).name}.wav`);
@@ -995,8 +1194,8 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       kind: body.kind,
       src: `/api/projects/${encodeURIComponent(id)}/assets/${encodeURIComponent(finalSafeFile)}`,
       mimeType,
-      width: body.width,
-      height: body.height,
+      width: resolvedWidth,
+      height: resolvedHeight,
       durationSec: resolvedDurationSec,
       scaleMode: body.kind === "pixel_art" ? ("nearest" as const) : body.scaleMode,
       tags: body.kind === "audio" && body.audioCategory ? ["user", body.audioCategory] : [],
@@ -1071,7 +1270,10 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       return reply.status(400).send({ error: "invalid_path" });
     }
     try {
-      const data = await fs.readFile(fullPath);
+      const stat = await fs.stat(fullPath);
+      if (!stat.isFile()) {
+        return reply.status(404).send({ error: "not_found", message: `Asset '${safeFile}' not found` });
+      }
       const ext = path.extname(safeFile).toLowerCase();
       reply.header("Content-Type", MIME_BY_EXT[ext] ?? "application/octet-stream");
       reply.header("X-Content-Type-Options", "nosniff");
@@ -1081,22 +1283,27 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       }
       reply.header("Cache-Control", ext === ".svg" ? "no-cache" : "public, max-age=3600");
 
-      // Support HTTP 206 Partial Content Range requests (required by macOS WKWebView / Safari <audio> & <video>)
-      const total = data.byteLength;
+      // Support RFC 9110 HTTP 206 Partial Content Range requests (including suffix ranges `bytes=-N`)
+      // and stream via createReadStream so large video assets never buffer into RAM (>2 GiB safe).
+      const total = stat.size;
       const rangeHeader = req.headers.range;
-      if (rangeHeader && /^bytes=\d*-\d*$/i.test(rangeHeader) && total > 0) {
-        const [startStr, endStr] = rangeHeader.replace(/^bytes=/i, "").split("-");
-        const start = startStr ? Math.min(total - 1, Math.max(0, Number.parseInt(startStr, 10))) : 0;
-        const end = endStr ? Math.min(total - 1, Math.max(start, Number.parseInt(endStr, 10))) : total - 1;
-        const chunk = data.subarray(start, end + 1);
-        reply.status(206);
-        reply.header("Content-Range", `bytes ${start}-${end}/${total}`);
-        reply.header("Content-Length", String(chunk.byteLength));
-        return reply.send(chunk);
+      if (rangeHeader && /^bytes=\d*-\d*$/i.test(rangeHeader.trim())) {
+        const parsed = parseByteRangeHeader(rangeHeader, total);
+        if (parsed === "unsatisfiable") {
+          reply.status(416);
+          reply.header("Content-Range", `bytes */${total}`);
+          return reply.send();
+        }
+        if (parsed) {
+          reply.status(206);
+          reply.header("Content-Range", `bytes ${parsed.start}-${parsed.end}/${total}`);
+          reply.header("Content-Length", String(parsed.end - parsed.start + 1));
+          return reply.send(createReadStream(fullPath, { start: parsed.start, end: parsed.end }));
+        }
       }
 
       reply.header("Content-Length", String(total));
-      return reply.send(data);
+      return reply.send(createReadStream(fullPath));
     } catch {
       return reply.status(404).send({ error: "not_found", message: `Asset '${safeFile}' not found` });
     }
@@ -1344,12 +1551,36 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       return reply.status(400).send({ error: "invalid_path" });
     }
     try {
-      const data = await fs.readFile(fullPath);
+      const stat = await fs.stat(fullPath);
+      if (!stat.isFile()) {
+        return reply.status(404).send({ error: "not_found", message: `Export file '${safeFile}' not found` });
+      }
       const ext = path.extname(safeFile).toLowerCase();
       const safeDispName = safeFile.replace(/["\r\n\\]/g, "_");
+      const total = stat.size;
       reply.header("Content-Type", MIME_BY_EXT[ext] ?? "application/octet-stream");
+      reply.header("X-Content-Type-Options", "nosniff");
+      reply.header("Accept-Ranges", "bytes");
       reply.header("Content-Disposition", `attachment; filename="${safeDispName}"`);
-      return reply.send(data);
+
+      const rangeHeader = req.headers.range;
+      if (rangeHeader && /^bytes=\d*-\d*$/i.test(rangeHeader.trim())) {
+        const parsed = parseByteRangeHeader(rangeHeader, total);
+        if (parsed === "unsatisfiable") {
+          reply.status(416);
+          reply.header("Content-Range", `bytes */${total}`);
+          return reply.send();
+        }
+        if (parsed) {
+          reply.status(206);
+          reply.header("Content-Range", `bytes ${parsed.start}-${parsed.end}/${total}`);
+          reply.header("Content-Length", String(parsed.end - parsed.start + 1));
+          return reply.send(createReadStream(fullPath, { start: parsed.start, end: parsed.end }));
+        }
+      }
+
+      reply.header("Content-Length", String(total));
+      return reply.send(createReadStream(fullPath));
     } catch {
       return reply.status(404).send({ error: "not_found", message: `Export file '${safeFile}' not found` });
     }
@@ -1371,6 +1602,51 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     }
     await exportManager.ingestRgbaFrame(jobId, buf, q.index);
     return reply.status(204).send();
+  });
+
+  // High-throughput persistent binary WebSocket frame ingest (avoids Windows HTTP POST ~230ms loopback bottleneck)
+  // Wire format: [4-byte uint32 LE frameIndex][raw RGBA bytes]; server replies with [4-byte uint32 LE acked frameIndex]
+  app.get("/api/internal/export-jobs/:jobId/ws", { websocket: true }, (socket, req) => {
+    if (!isLoopbackRemoteSocket(req)) {
+      socket.close(1008, "loopback_only");
+      return;
+    }
+    const parsed = z.object({ jobId: IdSchema }).safeParse(req.params);
+    if (!parsed.success) {
+      socket.close(1008, "invalid_job_id");
+      return;
+    }
+    const jobId = parsed.data.jobId;
+    let chain = Promise.resolve();
+    socket.on("message", (raw: Buffer | ArrayBuffer | Buffer[], isBinary: boolean) => {
+      if (!isBinary) return;
+      const buf = Buffer.isBuffer(raw)
+        ? raw
+        : Array.isArray(raw)
+          ? Buffer.concat(raw)
+          : Buffer.from(raw);
+      if (buf.byteLength < 4) {
+        socket.close(1003, "invalid_frame_header");
+        return;
+      }
+      const frameIndex = buf.readUInt32LE(0);
+      const rgba = buf.subarray(4);
+      chain = chain
+        .then(async () => {
+          await exportManager.ingestRgbaFrame(jobId, rgba, frameIndex);
+          if (socket.readyState === 1) {
+            const ack = Buffer.allocUnsafe(4);
+            ack.writeUInt32LE(frameIndex, 0);
+            safeWsSend(socket, ack);
+          }
+        })
+        .catch((err) => {
+          if (socket.readyState === 1) {
+            safeWsSend(socket, JSON.stringify({ error: err instanceof Error ? err.message : String(err) }));
+            socket.close(1011, "ingest_error");
+          }
+        });
+    });
   });
 
   // Remotion Captions: Import SRT / WebVTT with optional TikTok rhythmic pagination
@@ -1577,6 +1853,20 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     }
     const body = LibraryTogglePatchSchema.parse(req.body ?? {});
     return libraryManager.updateEnabledLibraries(body.enabled as Partial<Record<LibraryId, boolean>>);
+  });
+
+  app.post("/api/libraries/credentials", async (req, reply) => {
+    const admin = checkStrictLocalAdminRequest(req);
+    if (!admin.ok) {
+      return reply.status(403).send({ error: "local_admin_required", message: admin.reason });
+    }
+    const body = z
+      .object({
+        provider: z.enum(["pexels", "pixabay", "wallhaven"]),
+        apiKey: z.string().max(400).nullable().optional(),
+      })
+      .parse(req.body ?? {});
+    return libraryManager.saveLibraryApiKey(body.provider as LibraryApiKeyProvider, body.apiKey);
   });
 
   app.get("/api/libraries/cache", async () => {
@@ -1926,6 +2216,356 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     });
   });
 
+  // ============================================================================
+  // REAL MEDIA LIBRARIES (PEXELS, PIXABAY, WIKIPEDIA, WIKIMEDIA, FANDOM, BOARDS)
+  // ============================================================================
+
+  app.get("/api/libraries/media", async (req) => {
+    const q = (req.query ?? {}) as Record<string, string | undefined>;
+    const res = await libraryManager.searchMedia({
+      q: q.q,
+      source: (q.source as "all" | MediaSource) ?? "wikipedia",
+      mediaType: (q.mediaType as "all" | "photo" | "video") ?? "all",
+      orientation: (q.orientation as MediaOrientation) ?? "all",
+      lang: q.lang,
+      wiki: q.wiki,
+      boardCategory: (q.boardCategory as "all" | "general" | "anime" | "people") ?? "all",
+      page: q.page ? Number(q.page) : 1,
+      pageSize: q.pageSize ? Number(q.pageSize) : 20,
+      refresh: q.refresh === "true" || q.refresh === "1",
+    });
+    return { ...res, popularFandomWikis: POPULAR_FANDOM_WIKIS };
+  });
+
+  app.get("/api/libraries/media/preview", async (req, reply) => {
+    const q = (req.query ?? {}) as Record<string, string | undefined>;
+    if (!q.url) {
+      return reply.status(400).send({ error: "missing_url", message: "Missing preview url parameter" });
+    }
+    const { buffer, mimeType } = await libraryManager.fetchMediaBytes({
+      url: q.url,
+      expectKind: "preview",
+      useCache: true,
+    });
+    reply.header("Content-Type", mimeType);
+    reply.header("X-Content-Type-Options", "nosniff");
+    reply.header("Cache-Control", "public, max-age=3600");
+    return reply.send(buffer);
+  });
+
+  const MediaImportBodySchema = z.object({
+    remoteUrl: z.string().url().max(2048),
+    mediaType: z.enum(["photo", "video"]).default("photo"),
+    name: z.string().min(1).max(160),
+    source: z.enum(["pexels", "pixabay", "wikipedia", "wikimedia", "fandom", "safebooru", "wallhaven"]).default("wikipedia"),
+    license: z.string().max(120).optional(),
+    author: z.string().max(120).optional(),
+    sourceUrl: z.string().max(512).optional(),
+    insertMode: z.enum(["asset_only", "background", "sprite", "video", "pip"]).default("sprite"),
+    pipShape: z.enum(["rounded", "polaroid", "circle", "rift"]).optional().default("polaroid"),
+    pipLabel: z.string().max(80).optional(),
+    videoFit: z.enum(["contain", "cover", "stretch"]).optional().default("cover"),
+    videoMuted: z.boolean().optional().default(true),
+    videoLoop: z.boolean().optional().default(true),
+    sceneId: IdSchema.optional(),
+    replaceLayerId: IdSchema.optional(),
+    widthNorm: z.number().min(0.05).max(3).optional(),
+    requestSource: z.enum(["ui", "mcp", "api"]).optional().default("ui"),
+  });
+
+  app.post("/api/projects/:id/libraries/media/import", async (req, reply) => {
+    const { id } = z.object({ id: IdSchema }).parse(req.params);
+    const body = MediaImportBodySchema.parse(req.body ?? {});
+    const project = await storage.get(id);
+    if (!project) {
+      return reply.status(404).send({ error: "not_found", message: `Project '${id}' not found` });
+    }
+
+    const fetched = await libraryManager.fetchMediaBytes({
+      url: body.remoteUrl,
+      expectKind: body.mediaType,
+      useCache: body.mediaType === "photo",
+    });
+
+    const isVideo = body.mediaType === "video" || fetched.mimeType.startsWith("video/");
+    const safeFile = sanitizeFilename(`${body.source}_${Date.now().toString(36)}_${fetched.filename}`);
+    const assetsDir = path.resolve(storage.rootDir, id, "assets");
+    await fs.mkdir(assetsDir, { recursive: true });
+    const fullPath = path.join(assetsDir, safeFile);
+    await fs.writeFile(fullPath, fetched.buffer);
+
+    let resolvedWidth: number | undefined;
+    let resolvedHeight: number | undefined;
+    let resolvedDurationSec: number | undefined;
+
+    if (isVideo) {
+      try {
+        const info = await inspectMp4Video(fullPath);
+        if (info.width > 0) resolvedWidth = info.width;
+        if (info.height > 0) resolvedHeight = info.height;
+        if (info.durationSec > 0) resolvedDurationSec = Number(info.durationSec.toFixed(3));
+      } catch {
+        // Optional probe fallback
+      }
+    } else {
+      try {
+        const dims = await probeImageDimensions(fullPath);
+        if (dims?.width) resolvedWidth = dims.width;
+        if (dims?.height) resolvedHeight = dims.height;
+      } catch {
+        // Optional probe fallback
+      }
+    }
+
+    const assetId = sanitizeId(`${isVideo ? "vid" : "img"}_${body.source}_${Date.now().toString(36).slice(-5)}`);
+    const asset = {
+      id: assetId,
+      name: body.name,
+      kind: isVideo ? ("video" as const) : ("image" as const),
+      src: `/api/projects/${encodeURIComponent(id)}/assets/${encodeURIComponent(safeFile)}`,
+      mimeType: fetched.mimeType,
+      width: resolvedWidth,
+      height: resolvedHeight,
+      durationSec: resolvedDurationSec,
+      scaleMode: "linear" as const,
+      tags: [body.source, isVideo ? "video" : "photo"],
+      provenance: {
+        source: body.source,
+        license: body.license,
+        author: body.author,
+        url: body.sourceUrl ?? fetched.finalUrl,
+      },
+    };
+
+    const ops: ProjectOperation[] = [{ op: "asset.upsert", asset }];
+    let insertedLayerId: string | undefined;
+    let targetSceneId: string | undefined;
+
+    if (body.replaceLayerId && project.scenes.length > 0) {
+      const targetScene =
+        (body.sceneId ? project.scenes.find((s) => s.id === body.sceneId) : undefined) ??
+        project.scenes.find((s) => s.layers.some((l) => l.id === body.replaceLayerId)) ??
+        project.scenes[0]!;
+      const existingLayer = targetScene.layers.find((l) => l.id === body.replaceLayerId);
+      if (existingLayer) {
+        targetSceneId = targetScene.id;
+        insertedLayerId = existingLayer.id;
+        if (existingLayer.type === "background" && !isVideo) {
+          ops.push({
+            op: "layer.update",
+            sceneId: targetScene.id,
+            layerId: existingLayer.id,
+            patch: { name: body.name, sourceType: "asset", assetId, fit: "cover" },
+          });
+        } else if (existingLayer.type === "sprite" && !isVideo) {
+          ops.push({
+            op: "layer.update",
+            sceneId: targetScene.id,
+            layerId: existingLayer.id,
+            patch: { name: body.name, assetId },
+          });
+        } else if (existingLayer.type === "pip" && !isVideo) {
+          ops.push({
+            op: "layer.update",
+            sceneId: targetScene.id,
+            layerId: existingLayer.id,
+            patch: { name: body.name, assetId, label: body.pipLabel ?? body.name.slice(0, 40) },
+          });
+        } else if (existingLayer.type === "video" && isVideo) {
+          ops.push({
+            op: "layer.update",
+            sceneId: targetScene.id,
+            layerId: existingLayer.id,
+            patch: { name: body.name, assetId },
+          });
+        }
+      }
+    } else if (body.insertMode !== "asset_only" && project.scenes.length > 0) {
+      const targetScene =
+        (body.sceneId ? project.scenes.find((s) => s.id === body.sceneId) : undefined) ?? project.scenes[0]!;
+      targetSceneId = targetScene.id;
+      const effectiveMode = isVideo ? "video" : body.insertMode;
+
+      if (effectiveMode === "video") {
+        insertedLayerId = sanitizeId(`vid_${Date.now().toString(36)}`);
+        ops.push({
+          op: "layer.add",
+          sceneId: targetScene.id,
+          layer: {
+            id: insertedLayerId,
+            type: "video",
+            name: body.name,
+            assetId,
+            trimStart: 0,
+            playbackRate: 1,
+            muted: body.videoMuted,
+            volume: body.videoMuted ? 0 : 1,
+            loop: body.videoLoop,
+            fit: body.videoFit,
+            widthNorm: body.widthNorm ?? 1,
+            scaleMode: "linear",
+            start: 0,
+            visible: true,
+            locked: false,
+            zIndex: body.videoFit === "cover" ? 2 : 18,
+            parallaxDepth: 0.9,
+            blendMode: "normal",
+            transform: {
+              x: 0.5,
+              y: 0.5,
+              anchor: { x: 0.5, y: 0.5 },
+              scaleX: 1,
+              scaleY: 1,
+              rotation: 0,
+              opacity: 1,
+              flipX: false,
+              flipY: false,
+            },
+            keyframes: {},
+          },
+        });
+      } else if (effectiveMode === "background") {
+        const existingBg = targetScene.layers.find((l) => l.type === "background");
+        if (existingBg) {
+          insertedLayerId = existingBg.id;
+          ops.push({
+            op: "layer.update",
+            sceneId: targetScene.id,
+            layerId: existingBg.id,
+            patch: { name: body.name, sourceType: "asset", assetId, fit: "cover", scaleMode: "linear" },
+          });
+        } else {
+          insertedLayerId = sanitizeId(`bg_${Date.now().toString(36)}`);
+          ops.push({
+            op: "layer.add",
+            sceneId: targetScene.id,
+            layer: {
+              id: insertedLayerId,
+              type: "background",
+              name: body.name,
+              sourceType: "asset",
+              assetId,
+              color: "#121622",
+              gradientTop: "#1a2036",
+              gradientBottom: "#0a0d16",
+              mood: targetScene.mood,
+              seed: 1,
+              fit: "cover",
+              scaleMode: "linear",
+              driftX: 0,
+              driftY: 0,
+              start: 0,
+              visible: true,
+              locked: false,
+              zIndex: 0,
+              parallaxDepth: 0.8,
+              blendMode: "normal",
+              transform: {
+                x: 0.5,
+                y: 0.5,
+                anchor: { x: 0.5, y: 0.5 },
+                scaleX: 1,
+                scaleY: 1,
+                rotation: 0,
+                opacity: 1,
+                flipX: false,
+                flipY: false,
+              },
+              keyframes: {},
+            },
+          });
+        }
+      } else if (effectiveMode === "pip") {
+        insertedLayerId = sanitizeId(`pip_${Date.now().toString(36)}`);
+        ops.push({
+          op: "layer.add",
+          sceneId: targetScene.id,
+          layer: {
+            id: insertedLayerId,
+            type: "pip",
+            name: body.name,
+            shape: body.pipShape,
+            widthNorm: body.widthNorm ?? 0.5,
+            heightNorm: 0.3,
+            borderColor: "#ffd447",
+            label: (body.pipLabel ?? body.name).slice(0, 48),
+            sourceTimeOffset: 0,
+            assetId,
+            scaleMode: "linear",
+            start: 0,
+            visible: true,
+            locked: false,
+            zIndex: 28,
+            parallaxDepth: 1.05,
+            blendMode: "normal",
+            transform: {
+              x: 0.5,
+              y: 0.36,
+              anchor: { x: 0.5, y: 0.5 },
+              scaleX: 1,
+              scaleY: 1,
+              rotation: 0,
+              opacity: 1,
+              flipX: false,
+              flipY: false,
+            },
+            keyframes: {},
+          },
+        });
+      } else {
+        insertedLayerId = sanitizeId(`sp_${Date.now().toString(36)}`);
+        ops.push({
+          op: "layer.add",
+          sceneId: targetScene.id,
+          layer: {
+            id: insertedLayerId,
+            type: "sprite",
+            name: body.name,
+            assetId,
+            widthNorm: body.widthNorm ?? 0.52,
+            scaleMode: "linear",
+            pixelSnap: false,
+            bobAmplitude: 0,
+            bobSpeed: 1.2,
+            start: 0,
+            visible: true,
+            locked: false,
+            zIndex: 22,
+            parallaxDepth: 1.04,
+            blendMode: "normal",
+            transform: {
+              x: 0.5,
+              y: 0.45,
+              anchor: { x: 0.5, y: 0.5 },
+              scaleX: 1,
+              scaleY: 1,
+              rotation: 0,
+              opacity: 1,
+              flipX: false,
+              flipY: false,
+            },
+            keyframes: {},
+          },
+        });
+      }
+    }
+
+    const { project: saved, receipt } = await storage.applyOperations(id, ops, body.requestSource);
+    await appendProjectCredit(
+      path.resolve(storage.rootDir, id),
+      `[${isVideo ? "Video" : "Photo"} · ${body.source}] ${safeFile}: "${body.name}"${body.author ? ` by ${body.author}` : ""} — ${body.license ?? body.source}${body.sourceUrl ? ` (${body.sourceUrl})` : ""}`,
+    ).catch(() => {});
+
+    broadcastProjectUpdate(saved, body.requestSource, receipt);
+    return reply.status(201).send({
+      asset,
+      insertedLayerId,
+      sceneId: targetSceneId,
+      project: saved,
+      receipt,
+    });
+  });
+
   app.get("/api/libraries/audio", async (req) => {
     const q = (req.query ?? {}) as Record<string, string | undefined>;
     return libraryManager.searchAudio({
@@ -1971,18 +2611,24 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     const total = buffer.byteLength;
     const rangeHeader = req.headers.range;
     reply.header("Content-Type", mimeType);
+    reply.header("X-Content-Type-Options", "nosniff");
     reply.header("Accept-Ranges", "bytes");
     reply.header("Cache-Control", "public, max-age=3600");
 
-    if (rangeHeader && /^bytes=\d*-\d*$/i.test(rangeHeader)) {
-      const [startStr, endStr] = rangeHeader.replace(/^bytes=/i, "").split("-");
-      const start = startStr ? Math.min(total - 1, Math.max(0, Number.parseInt(startStr, 10))) : 0;
-      const end = endStr ? Math.min(total - 1, Math.max(start, Number.parseInt(endStr, 10))) : total - 1;
-      const chunk = buffer.subarray(start, end + 1);
-      reply.status(206);
-      reply.header("Content-Range", `bytes ${start}-${end}/${total}`);
-      reply.header("Content-Length", String(chunk.byteLength));
-      return reply.send(chunk);
+    if (rangeHeader && /^bytes=\d*-\d*$/i.test(rangeHeader.trim())) {
+      const parsed = parseByteRangeHeader(rangeHeader, total);
+      if (parsed === "unsatisfiable") {
+        reply.status(416);
+        reply.header("Content-Range", `bytes */${total}`);
+        return reply.send();
+      }
+      if (parsed) {
+        const chunk = buffer.subarray(parsed.start, parsed.end + 1);
+        reply.status(206);
+        reply.header("Content-Range", `bytes ${parsed.start}-${parsed.end}/${total}`);
+        reply.header("Content-Length", String(chunk.byteLength));
+        return reply.send(chunk);
+      }
     }
 
     reply.header("Content-Length", String(total));
@@ -2280,6 +2926,461 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     });
   });
 
+  // ============================================================================
+  // AUTO JUMP-CUT (SILENCE REMOVAL) & BEAT GRID DETECTION / SCENE ALIGNMENT
+  // ============================================================================
+
+  app.post("/api/projects/:id/audio/jump-cut", async (req, reply) => {
+    const { id } = z.object({ id: IdSchema }).parse(req.params);
+    const body = z
+      .object({
+        trackId: IdSchema,
+        clipId: IdSchema,
+        noiseDb: z.number().min(-70).max(-10).default(-36),
+        minSilenceSec: z.number().min(0.1).max(5).default(0.45),
+        padSec: z.number().min(0).max(0.3).default(0.07),
+        syncSubtitles: z.boolean().default(true),
+        syncScenes: z.boolean().default(false),
+        requestSource: z.enum(["ui", "mcp", "api"]).default("ui"),
+      })
+      .parse(req.body ?? {});
+
+    const project = await storage.get(id);
+    if (!project) return reply.status(404).send({ error: "not_found", message: `Project '${id}' not found` });
+
+    const track = project.audioTracks.find((t) => t.id === body.trackId);
+    const clip = track?.clips.find((c) => c.id === body.clipId);
+    if (!track || !clip) {
+      return reply.status(404).send({ error: "clip_not_found", message: "Clip de audio no encontrado." });
+    }
+    const asset = project.assets.find((a) => a.id === clip.assetId);
+    if (!asset) {
+      return reply.status(404).send({ error: "asset_not_found", message: "Archivo de audio no encontrado." });
+    }
+
+    const cleanSrc = asset.src.split("?")[0] ?? "";
+    const fileMatch = cleanSrc.match(/\/assets\/([^/?#]+)$/);
+    const srcFilename = fileMatch?.[1] ? path.basename(decodeURIComponent(fileMatch[1])) : path.basename(cleanSrc);
+    const inputPath = path.resolve(storage.rootDir, id, "assets", srcFilename);
+
+    const { silences } = await detectAudioSilences({
+      inputPath,
+      noiseDb: body.noiseDb,
+      minSilenceSec: body.minSilenceSec,
+    });
+
+    const plan = buildJumpCutSegments({
+      clipStart: clip.start,
+      clipDuration: clip.duration,
+      trimStart: clip.trimStart,
+      silences,
+      padSec: body.padSec,
+    });
+
+    if (plan.removedSec < 0.05) {
+      return reply.status(200).send({
+        ok: true,
+        removedSec: 0,
+        cutsCount: 0,
+        silencesDetected: silences.length,
+        project,
+      });
+    }
+
+    const ops: ProjectOperation[] = [{ op: "audioClip.remove", trackId: track.id, clipId: clip.id }];
+    const stamp = Date.now().toString(36).slice(-4);
+    plan.segments.forEach((seg, idx) => {
+      ops.push({
+        op: "audioClip.upsert",
+        trackId: track.id,
+        clip: {
+          ...clip,
+          id: idx === 0 ? clip.id : sanitizeId(`${clip.id}_jc${idx + 1}_${stamp}`),
+          name: plan.segments.length > 1 ? `${clip.name} #${idx + 1}` : clip.name,
+          start: seg.newStart,
+          duration: seg.duration,
+          trimStart: seg.srcTrimStart,
+          fadeIn: Math.min(clip.fadeIn || 0.015, seg.duration * 0.25),
+          fadeOut: Math.min(clip.fadeOut || 0.02, seg.duration * 0.25),
+        },
+      });
+    });
+
+    if (body.syncSubtitles && project.subtitles.cues.length > 0) {
+      const remappedCues = project.subtitles.cues
+        .map((cue) => {
+          const ns = plan.remapGlobalTime(cue.start);
+          const ne = Math.max(ns + 0.08, plan.remapGlobalTime(cue.end));
+          return {
+            ...cue,
+            start: ns,
+            end: Number(ne.toFixed(3)),
+            words: cue.words.map((w) => {
+              const ws = plan.remapGlobalTime(w.start);
+              const we = Math.max(ws + 0.04, plan.remapGlobalTime(w.end));
+              return { ...w, start: ws, end: Number(we.toFixed(3)) };
+            }),
+          };
+        })
+        .filter((c) => c.end > c.start + 0.05);
+      ops.push({ op: "subtitle.replaceAllCues", cues: remappedCues });
+    }
+
+    if (body.syncScenes && project.scenes.length > 0) {
+      let cursor = 0;
+      for (const sc of project.scenes) {
+        const ns = plan.remapGlobalTime(cursor);
+        const ne = plan.remapGlobalTime(cursor + sc.duration);
+        const nextDur = Number(Math.max(0.4, ne - ns).toFixed(3));
+        if (Math.abs(nextDur - sc.duration) > 0.05) {
+          ops.push({ op: "scene.update", sceneId: sc.id, patch: { duration: nextDur } });
+        }
+        cursor += sc.duration;
+      }
+    }
+
+    const { project: saved, receipt } = await storage.applyOperations(id, ops, body.requestSource);
+    broadcastProjectUpdate(saved, body.requestSource, receipt);
+    return reply.status(200).send({
+      ok: true,
+      removedSec: plan.removedSec,
+      cutsCount: plan.segments.length,
+      silencesDetected: silences.length,
+      project: saved,
+      receipt,
+    });
+  });
+
+  app.post("/api/projects/:id/audio/beats", async (req, reply) => {
+    const { id } = z.object({ id: IdSchema }).parse(req.params);
+    const body = z
+      .object({
+        trackId: IdSchema.optional(),
+        clipId: IdSchema.optional(),
+        alignScenes: z.boolean().default(false),
+        addMarkers: z.boolean().default(false),
+        requestSource: z.enum(["ui", "mcp", "api"]).default("ui"),
+      })
+      .parse(req.body ?? {});
+
+    const project = await storage.get(id);
+    if (!project) return reply.status(404).send({ error: "not_found", message: `Project '${id}' not found` });
+
+    // Pick explicit clip or fall back to first music track clip or first audio clip in project
+    const musicTrack =
+      (body.trackId ? project.audioTracks.find((t) => t.id === body.trackId) : undefined) ??
+      project.audioTracks.find((t) => t.role === "music" && t.clips.length > 0) ??
+      project.audioTracks.find((t) => t.clips.length > 0);
+    const clip =
+      (body.clipId && musicTrack ? musicTrack.clips.find((c) => c.id === body.clipId) : undefined) ??
+      musicTrack?.clips[0];
+    if (!musicTrack || !clip) {
+      return reply.status(400).send({
+        error: "no_audio_clip",
+        message: "Agrega primero una pista de música o audio al Timeline para detectar el Beat Grid.",
+      });
+    }
+    const asset = project.assets.find((a) => a.id === clip.assetId);
+    if (!asset) return reply.status(404).send({ error: "asset_not_found", message: "Archivo de audio no encontrado." });
+
+    const cleanSrc = asset.src.split("?")[0] ?? "";
+    const fileMatch = cleanSrc.match(/\/assets\/([^/?#]+)$/);
+    const srcFilename = fileMatch?.[1] ? path.basename(decodeURIComponent(fileMatch[1])) : path.basename(cleanSrc);
+    const inputPath = path.resolve(storage.rootDir, id, "assets", srcFilename);
+
+    const detected = await detectAudioBeats({
+      inputPath,
+      clipStartSec: clip.start,
+      trimStartSec: clip.trimStart,
+      clipDurationSec: clip.duration,
+    });
+
+    const beatGrid = {
+      bpm: detected.bpm,
+      beats: detected.beats,
+      strongBeats: detected.strongBeats,
+      sourceClipId: clip.id,
+      sourceAssetId: asset.id,
+      snapEnabled: true,
+    };
+
+    const ops: ProjectOperation[] = [{ op: "project.setBeatGrid", beatGrid }];
+
+    if (body.addMarkers) {
+      const targetBeats = detected.strongBeats.length > 0 ? detected.strongBeats : detected.beats.filter((_, i) => i % 4 === 0);
+      targetBeats.slice(0, 64).forEach((bt, idx) => {
+        ops.push({
+          op: "marker.upsert",
+          marker: {
+            id: sanitizeId(`beat_${idx + 1}`),
+            t: bt,
+            label: `Beat ${idx + 1}`,
+            color: "#4ce6c8",
+          },
+        });
+      });
+    }
+
+    if (body.alignScenes && project.scenes.length > 1 && detected.beats.length > 1) {
+      const snapPool = detected.strongBeats.length >= project.scenes.length ? detected.strongBeats : detected.beats;
+      let cursor = 0;
+      let prevSnapped = 0;
+      for (let i = 0; i < project.scenes.length - 1; i++) {
+        const sc = project.scenes[i]!;
+        cursor += sc.duration;
+        // Find nearest beat strictly after prevSnapped + 0.4s
+        let bestBeat = cursor;
+        let bestDist = Infinity;
+        for (const b of snapPool) {
+          if (b <= prevSnapped + 0.4) continue;
+          const d = Math.abs(b - cursor);
+          if (d < bestDist) {
+            bestDist = d;
+            bestBeat = b;
+          }
+        }
+        const snappedDur = Number(Math.max(0.4, bestBeat - prevSnapped).toFixed(3));
+        ops.push({ op: "scene.update", sceneId: sc.id, patch: { duration: snappedDur } });
+        prevSnapped += snappedDur;
+      }
+    }
+
+    const { project: saved, receipt } = await storage.applyOperations(id, ops, body.requestSource);
+    broadcastProjectUpdate(saved, body.requestSource, receipt);
+    return reply.status(200).send({
+      ok: true,
+      beatGrid,
+      project: saved,
+      receipt,
+    });
+  });
+
+  // ============================================================================
+  // BRAND KITS (REUSABLE CHANNEL PROFILES)
+  // ============================================================================
+
+  app.get("/api/brand-kits", async () => {
+    return { kits: await brandKitManager.list() };
+  });
+
+  app.post("/api/brand-kits", async (req, reply) => {
+    const input = BrandKitInputSchema.parse(req.body ?? {});
+    const kit = await brandKitManager.upsert(input);
+    return reply.status(201).send({ kit, kits: await brandKitManager.list() });
+  });
+
+  app.delete("/api/brand-kits/:kitId", async (req, reply) => {
+    const { kitId } = z.object({ kitId: IdSchema }).parse(req.params);
+    const removed = await brandKitManager.remove(kitId);
+    if (!removed) return reply.status(404).send({ error: "not_found", message: `Brand kit '${kitId}' not found` });
+    return { ok: true, kits: await brandKitManager.list() };
+  });
+
+  app.post("/api/projects/:id/brand-kits/:kitId/apply", async (req, reply) => {
+    const { id, kitId } = z.object({ id: IdSchema, kitId: IdSchema }).parse(req.params);
+    const body = z
+      .object({ requestSource: z.enum(["ui", "mcp", "api"]).default("ui") })
+      .parse(req.body ?? {});
+    const [project, kit] = await Promise.all([storage.get(id), brandKitManager.get(kitId)]);
+    if (!project) return reply.status(404).send({ error: "not_found", message: `Project '${id}' not found` });
+    if (!kit) return reply.status(404).send({ error: "kit_not_found", message: `Brand kit '${kitId}' not found` });
+
+    const ops = buildApplyBrandKitOperations(project, kit);
+    const { project: saved, receipt } = await storage.applyOperations(id, ops, body.requestSource);
+    broadcastProjectUpdate(saved, body.requestSource, receipt);
+    return { ok: true, kit, project: saved, receipt };
+  });
+
+  // ============================================================================
+  // THUMBNAIL / COVER GENERATOR (16:9, 9:16, 1:1)
+  // ============================================================================
+
+  app.post("/api/projects/:id/thumbnail", async (req, reply) => {
+    const { id } = z.object({ id: IdSchema }).parse(req.params);
+    const options = ThumbnailRequestSchema.parse(req.body ?? {});
+    const project = await storage.get(id);
+    if (!project) return reply.status(404).send({ error: "not_found", message: `Project '${id}' not found` });
+
+    const exportsDir = path.resolve(storage.rootDir, id, "exports");
+    const result = await generateProjectThumbnail({
+      exportManager,
+      projectId: id,
+      exportsDir,
+      options,
+    });
+    // Also persist as project cover if none has been captured yet
+    if (!(await storage.hasCapturedCover(id))) {
+      const buf = await fs.readFile(result.filePath).catch(() => null);
+      if (buf) {
+        await storage.saveCoverBuffer(id, buf, "png").catch(() => {});
+      }
+    }
+    return reply.status(201).send({ ok: true, ...result });
+  });
+
+  // ============================================================================
+  // PROJECT COVER / PREVIEW THUMBNAIL ENDPOINTS
+  // ============================================================================
+
+  app.get("/api/projects/:id/cover", async (req, reply) => {
+    const { id } = z.object({ id: IdSchema }).parse(req.params);
+    const resolved = await storage.resolveCoverFile(id);
+    if (!resolved) {
+      return reply.status(404).send({ error: "not_found", message: `No cover available for '${id}'` });
+    }
+    const buf = await fs.readFile(resolved.filePath);
+    reply.header("Content-Type", resolved.mimeType);
+    reply.header("Content-Length", String(buf.byteLength));
+    reply.header("Cache-Control", "private, max-age=3600");
+    return reply.send(buf);
+  });
+
+  app.post("/api/projects/:id/cover", async (req, reply) => {
+    const { id } = z.object({ id: IdSchema }).parse(req.params);
+    const project = await storage.get(id);
+    if (!project) return reply.status(404).send({ error: "not_found", message: `Project '${id}' not found` });
+
+    const body = z
+      .object({
+        dataUrl: z.string().min(32).max(3_500_000),
+      })
+      .parse(req.body ?? {});
+
+    const match = body.dataUrl.match(/^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=\r\n]+)$/i);
+    if (!match) {
+      return reply.status(400).send({ error: "invalid_image", message: "Expected base64 data URL (jpeg, png, or webp)." });
+    }
+    const rawFmt = match[1]!.toLowerCase();
+    const ext: "jpg" | "png" | "webp" = rawFmt === "png" ? "png" : rawFmt === "webp" ? "webp" : "jpg";
+    const buf = Buffer.from(match[2]!, "base64");
+    if (buf.byteLength === 0 || buf.byteLength > 2_500_000) {
+      return reply.status(400).send({ error: "image_too_large", message: "Cover image must be under 2.5 MB." });
+    }
+    const saved = await storage.saveCoverBuffer(id, buf, ext);
+    return reply.status(200).send({ ok: true, coverUrl: saved.coverUrl, coverKind: "captured" as const });
+  });
+
+  app.post("/api/projects/:id/cover/render", async (req, reply) => {
+    const { id } = z.object({ id: IdSchema }).parse(req.params);
+    const project = await storage.get(id);
+    if (!project) return reply.status(404).send({ error: "not_found", message: `Project '${id}' not found` });
+
+    const body = z
+      .object({
+        timeSec: z.number().min(0).optional(),
+      })
+      .parse(req.body ?? {});
+
+    const dur = getProjectDuration(project);
+    const targetT = body.timeSec ?? Math.min(1.5, Math.max(0.25, dur * 0.15));
+    const aspect = project.canvas.aspectRatio;
+    const width = aspect === "9:16" ? 450 : aspect === "1:1" ? 540 : 640;
+    const height = aspect === "9:16" ? 800 : aspect === "1:1" ? 540 : 360;
+
+    const captured = await exportManager.captureFrame(id, {
+      timeSec: targetT,
+      width,
+      height,
+      burnSubtitles: false,
+    });
+    const saved = await storage.saveCoverBuffer(id, captured.pngBuffer, "png");
+    return reply.status(201).send({ ok: true, coverUrl: saved.coverUrl, coverKind: "captured" as const });
+  });
+
+  // ============================================================================
+  // PORTABLE `.storia` PACKAGES & SHAREABLE TEMPLATES
+  // ============================================================================
+
+  app.get("/api/projects/:id/export-storia", async (req, reply) => {
+    const { id } = z.object({ id: IdSchema }).parse(req.params);
+    const q = (req.query ?? {}) as { template?: string };
+    const project = await storage.get(id);
+    if (!project) return reply.status(404).send({ error: "not_found", message: `Project '${id}' not found` });
+
+    const projectDir = path.resolve(storage.rootDir, id);
+    const { buffer, filename } = await exportProjectToStoriaPackage({
+      project,
+      projectDir,
+      asTemplate: q.template === "true" || q.template === "1",
+    });
+    reply.header("Content-Type", "application/gzip");
+    reply.header("Content-Disposition", `attachment; filename="${filename}"`);
+    reply.header("Content-Length", String(buffer.byteLength));
+    return reply.send(buffer);
+  });
+
+  app.post("/api/projects/import-storia", async (req, reply) => {
+    const body = z
+      .object({
+        base64: z.string().min(16),
+        projectId: IdSchema.optional(),
+        name: z.string().min(1).max(160).optional(),
+      })
+      .parse(req.body ?? {});
+    const rawB64 = body.base64.includes(",") ? body.base64.split(",")[1] ?? "" : body.base64;
+    const archiveBuffer = Buffer.from(rawB64, "base64");
+    const { project, importedAssets } = await importStoriaPackage({
+      archiveBuffer,
+      projectsRootDir: storage.rootDir,
+      targetProjectId: body.projectId,
+      customName: body.name,
+    });
+    return reply.status(201).send({ ok: true, project, importedAssets });
+  });
+
+  // ============================================================================
+  // INSTALLABLE COMMUNITY PACKS (PROPS, SUBTITLE PRESETS, CHARACTERS, THEMES)
+  // ============================================================================
+
+  app.get("/api/community-packs", async () => {
+    return { packs: await communityPackManager.list() };
+  });
+
+  app.post("/api/community-packs/install", async (req, reply) => {
+    const body = (req.body ?? {}) as { archiveBase64?: string; manifest?: unknown; pack?: unknown };
+    let pack;
+    if (typeof body.archiveBase64 === "string" && body.archiveBase64.trim().length > 16) {
+      const raw = body.archiveBase64.includes(",")
+        ? body.archiveBase64.split(",")[1] ?? ""
+        : body.archiveBase64;
+      pack = await communityPackManager.installFromTarGz(Buffer.from(raw, "base64"));
+    } else {
+      pack = await communityPackManager.installFromJson(body.manifest ?? body.pack ?? body);
+    }
+    return reply.status(201).send({ ok: true, pack, packs: await communityPackManager.list() });
+  });
+
+  app.delete("/api/community-packs/:packId", async (req, reply) => {
+    const { packId } = z.object({ packId: IdSchema }).parse(req.params);
+    const removed = await communityPackManager.remove(packId);
+    if (!removed) return reply.status(404).send({ error: "not_found", message: `Pack '${packId}' not found` });
+    return { ok: true, packs: await communityPackManager.list() };
+  });
+
+  // ============================================================================
+  // LIVE AI AGENT ACTIVITY BROADCAST (FOR STUDIO HUD)
+  // ============================================================================
+
+  app.post("/api/projects/:id/ai-activity", async (req, reply) => {
+    const { id } = z.object({ id: IdSchema }).parse(req.params);
+    const body = z
+      .object({
+        status: z.enum(["running", "done", "error"]).default("running"),
+        toolName: z.string().max(100).optional(),
+        summary: z.string().max(240),
+        receiptId: z.string().max(120).optional(),
+        snapshotId: z.string().max(120).optional(),
+      })
+      .parse(req.body ?? {});
+    broadcastToRoom(id, {
+      type: "mcp.activity",
+      projectId: id,
+      ...body,
+      timestamp: new Date().toISOString(),
+    });
+    return reply.status(200).send({ ok: true });
+  });
+
   app.post("/api/projects/:id/transitions/apply", async (req, reply) => {
     const { id } = z.object({ id: IdSchema }).parse(req.params);
     const body = ApplyTransitionBodySchema.parse(req.body ?? {});
@@ -2417,12 +3518,18 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   });
 
   // ============================================================================
-  // MULTI-PROVIDER TEXT-TO-SPEECH (TTS) SUITE
-  // (Windows SAPI, ElevenLabs, VoiceStudio, Piper, Kokoro, OpenAI, Custom API)
+  // MULTI-PROVIDER TEXT-TO-SPEECH (TTS) SUITE + HUGGING FACE MODEL HUB
+  // (Windows SAPI, macOS Say, Edge-TTS, Hugging Face Hub, Gemini TTS,
+  //  Google Cloud TTS, ElevenLabs, VoiceStudio, Piper, Kokoro, OpenAI, Custom API)
   // ============================================================================
 
   const TtsProviderSchema = z.enum([
     "windows_sapi",
+    "macos_say",
+    "edge_tts",
+    "huggingface",
+    "gemini_tts",
+    "google_cloud_tts",
     "elevenlabs",
     "voicestudio",
     "piper",
@@ -2432,6 +3539,12 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   ]);
 
   const TtsConfigPatchSchema = z.object({
+    huggingfaceToken: z.string().max(256).optional(),
+    huggingfaceDefaultModel: z.string().max(160).optional(),
+    huggingfaceUseInferenceApi: z.union([z.boolean(), z.string().max(16)]).optional(),
+    geminiApiKey: z.string().max(256).optional(),
+    geminiTtsModel: z.string().max(120).optional(),
+    googleCloudTtsApiKey: z.string().max(256).optional(),
     elevenlabsApiKey: z.string().max(256).optional(),
     elevenlabsModel: z.string().max(80).optional(),
     openaiApiKey: z.string().max(256).optional(),
@@ -2448,10 +3561,12 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   const TtsGenerateBodySchema = z.object({
     provider: TtsProviderSchema,
     text: z.string().min(1).max(8000),
-    voiceId: z.string().max(160).optional(),
+    voiceId: z.string().max(200).optional(),
     language: z.string().max(24).default("es"),
     speed: z.number().min(0.5).max(2.0).default(1.0),
-    modelId: z.string().max(80).optional(),
+    pitch: z.number().min(-50).max(50).optional(),
+    modelId: z.string().max(160).optional(),
+    stylePrompt: z.string().max(400).optional(),
     stability: z.number().min(0).max(1).optional(),
     similarityBoost: z.number().min(0).max(1).optional(),
     style: z.number().min(0).max(1).optional(),
@@ -2471,7 +3586,8 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   app.get("/api/tts/providers", async (req) => {
     const q = (req.query ?? {}) as Record<string, string | undefined>;
     const admin = checkStrictLocalAdminRequest(req);
-    const overview = await ttsManager.getProvidersOverview(q.refresh === "true");
+    const locale = await getReqLocale(req);
+    const overview = await ttsManager.getProvidersOverview(q.refresh === "true", locale);
     return {
       ...overview,
       security: {
@@ -2489,15 +3605,180 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
         message: admin.reason,
       });
     }
-    const patch = TtsConfigPatchSchema.parse(req.body ?? {});
-    const config = await ttsManager.updateConfig(patch);
+    const { huggingfaceUseInferenceApi, ...restPatch } = TtsConfigPatchSchema.parse(req.body ?? {});
+    const normalizedPatch = {
+      ...restPatch,
+      ...(huggingfaceUseInferenceApi !== undefined
+        ? { huggingfaceUseInferenceApi: String(huggingfaceUseInferenceApi) }
+        : {}),
+    };
+    const config = await ttsManager.updateConfig(normalizedPatch);
     return { config };
+  });
+
+  app.get("/api/tts/hub", async (req) => {
+    const q = (req.query ?? {}) as Record<string, string | undefined>;
+    const admin = checkStrictLocalAdminRequest(req);
+    const locale = await getReqLocale(req);
+    const hub = await ttsManager.getHubOverview(q.refresh === "true", locale);
+    return {
+      ...hub,
+      security: {
+        localAdminAllowed: admin.ok,
+        ...(admin.ok ? {} : { reason: admin.reason }),
+      },
+    };
+  });
+
+  app.get("/api/tts/hf/search", async (req) => {
+    const q = (req.query ?? {}) as Record<string, string | undefined>;
+    const locale = await getReqLocale(req);
+    const sortVal =
+      q.sort === "likes" || q.sort === "trending" || q.sort === "lastModified" ? q.sort : "downloads";
+    const limitVal = q.limit ? Number.parseInt(q.limit, 10) : 24;
+    return ttsManager.searchHfHub({
+      query: q.q,
+      language: q.language,
+      sort: sortVal,
+      limit: Number.isFinite(limitVal) ? limitVal : 24,
+      onlyCompatible: q.onlyCompatible === "true",
+      locale,
+    });
+  });
+
+  app.get("/api/tts/hf/model", async (req, reply) => {
+    const q = (req.query ?? {}) as Record<string, string | undefined>;
+    const locale = await getReqLocale(req);
+    if (!q.repoId?.trim()) {
+      return reply.status(400).send({ error: "missing_repo_id", message: "Falta el parámetro repoId." });
+    }
+    return ttsManager.getHfModelDetails(q.repoId, locale);
+  });
+
+  app.post("/api/tts/hf/verify-token", async (req, reply) => {
+    const admin = checkStrictLocalAdminRequest(req);
+    if (!admin.ok) {
+      return reply.status(403).send({
+        error: "local_admin_required",
+        message: admin.reason,
+      });
+    }
+    const body = z.object({ token: z.string().max(256).optional(), save: z.boolean().default(false) }).parse(req.body ?? {});
+    const account = await ttsManager.verifyHfToken(body.token);
+    let config = await ttsManager.getPublicConfig();
+    if (body.save && body.token?.trim() && account.authenticated) {
+      config = await ttsManager.updateConfig({ huggingfaceToken: body.token.trim() });
+    }
+    return { account, config };
+  });
+
+  app.post("/api/tts/hf/install", async (req, reply) => {
+    const admin = checkStrictLocalAdminRequest(req);
+    if (!admin.ok) {
+      return reply.status(403).send({
+        error: "local_admin_required",
+        message: admin.reason,
+      });
+    }
+    const body = z.object({ repoId: z.string().min(3).max(160) }).parse(req.body ?? {});
+    const job = await ttsManager.startHfModelInstall(body.repoId);
+    return reply.status(202).send({ job });
+  });
+
+  app.get("/api/tts/hf/install/:jobId", async (req, reply) => {
+    const { jobId } = z.object({ jobId: z.string().min(1).max(80) }).parse(req.params);
+    const job = ttsManager.getHfInstallJob(jobId);
+    if (!job) {
+      return reply.status(404).send({ error: "not_found", message: `Job '${jobId}' no encontrado.` });
+    }
+    return { job };
+  });
+
+  app.post("/api/tts/hf/install/:jobId/cancel", async (req, reply) => {
+    const admin = checkStrictLocalAdminRequest(req);
+    if (!admin.ok) {
+      return reply.status(403).send({
+        error: "local_admin_required",
+        message: admin.reason,
+      });
+    }
+    const { jobId } = z.object({ jobId: z.string().min(1).max(80) }).parse(req.params);
+    const job = ttsManager.cancelHfInstallJob(jobId);
+    if (!job) {
+      return reply.status(404).send({ error: "not_found", message: `Job '${jobId}' no encontrado.` });
+    }
+    return { job };
+  });
+
+  app.post("/api/tts/hf/uninstall", async (req, reply) => {
+    const admin = checkStrictLocalAdminRequest(req);
+    if (!admin.ok) {
+      return reply.status(403).send({
+        error: "local_admin_required",
+        message: admin.reason,
+      });
+    }
+    const body = z.object({ repoId: z.string().min(3).max(160) }).parse(req.body ?? {});
+    return ttsManager.uninstallHfModelById(body.repoId);
+  });
+
+  app.post("/api/tts/runtime/install", async (req, reply) => {
+    const admin = checkStrictLocalAdminRequest(req);
+    if (!admin.ok) {
+      return reply.status(403).send({
+        error: "local_admin_required",
+        message: admin.reason,
+      });
+    }
+    const body = z
+      .object({
+        preset: z.enum([
+          "edge_tts",
+          "piper",
+          "kokoro",
+          "transformers_tts",
+          "qwen3_tts",
+          "chatterbox",
+          "parler_tts",
+          "kitten_tts",
+          "f5_tts",
+        ]),
+      })
+      .parse(req.body ?? {});
+    return ttsManager.installPythonRuntime(body.preset as RuntimeInstallPreset);
+  });
+
+  app.post("/api/tts/runtime/uninstall", async (req, reply) => {
+    const admin = checkStrictLocalAdminRequest(req);
+    if (!admin.ok) {
+      return reply.status(403).send({
+        error: "local_admin_required",
+        message: admin.reason,
+      });
+    }
+    const body = z
+      .object({
+        preset: z.enum([
+          "edge_tts",
+          "piper",
+          "kokoro",
+          "transformers_tts",
+          "qwen3_tts",
+          "chatterbox",
+          "parler_tts",
+          "kitten_tts",
+          "f5_tts",
+        ]),
+      })
+      .parse(req.body ?? {});
+    return ttsManager.uninstallPythonRuntime(body.preset as RuntimeInstallPreset);
   });
 
   app.get("/api/tts/voices", async (req) => {
     const q = (req.query ?? {}) as Record<string, string | undefined>;
+    const locale = await getReqLocale(req);
     const provider = TtsProviderSchema.parse(q.provider ?? "windows_sapi") as TtsProviderId;
-    return ttsManager.listVoices(provider, q.refresh === "true");
+    return ttsManager.listVoices(provider, q.refresh === "true", locale);
   });
 
   app.post("/api/tts/models/install", async (req, reply) => {
@@ -2524,7 +3805,9 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       voiceId: true,
       language: true,
       speed: true,
+      pitch: true,
       modelId: true,
+      stylePrompt: true,
       stability: true,
       similarityBoost: true,
       style: true,
@@ -2696,10 +3979,12 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     provider: TtsProviderSchema,
     mode: z.enum(["grouped", "individual"]).default("grouped"),
     cueIds: z.array(IdSchema).optional(),
-    voiceId: z.string().max(160).optional(),
+    voiceId: z.string().max(200).optional(),
     language: z.string().max(24).default("es"),
     speed: z.number().min(0.5).max(2.0).default(1.0),
-    modelId: z.string().max(80).optional(),
+    pitch: z.number().min(-50).max(50).optional(),
+    modelId: z.string().max(160).optional(),
+    stylePrompt: z.string().max(400).optional(),
     stability: z.number().min(0).max(1).optional(),
     similarityBoost: z.number().min(0).max(1).optional(),
     style: z.number().min(0).max(1).optional(),
@@ -3378,10 +4663,11 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
           .min(1)
           .max(1200)
           .default("Hola, esta es una prueba rápida de voz y calidad de audio en Storia Studio."),
-        voiceId: z.string().max(160).optional(),
+        voiceId: z.string().max(200).optional(),
         language: z.string().max(24).default("es"),
         speed: z.number().min(0.5).max(2.0).default(1.0),
-        modelId: z.string().max(80).optional(),
+        modelId: z.string().max(160).optional(),
+        stylePrompt: z.string().max(400).optional(),
       })
       .parse(req.body ?? {});
 
@@ -3397,6 +4683,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
           language: body.language,
           speed: body.speed,
           modelId: body.modelId,
+          stylePrompt: body.stylePrompt,
         },
         wavPath,
       );
@@ -3710,10 +4997,12 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
           .object({
             provider: TtsProviderSchema.default("windows_sapi"),
             text: z.string().min(1).max(8000),
-            voiceId: z.string().max(160).optional(),
+            voiceId: z.string().max(200).optional(),
             language: z.string().max(24).default("es"),
             speed: z.number().min(0.5).max(2.0).default(1.0),
-            modelId: z.string().max(80).optional(),
+            pitch: z.number().min(-50).max(50).optional(),
+            modelId: z.string().max(160).optional(),
+            stylePrompt: z.string().max(400).optional(),
           })
           .optional(),
         returnPreview: z.boolean().default(true),
@@ -4453,6 +5742,8 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
         port: z.number().int().min(1024).max(65535).optional(),
         mcpHttpEnabled: z.boolean().optional(),
         mcpAuthEnabled: z.boolean().optional(),
+        mcpAutoApproveTools: z.boolean().optional(),
+        mcpToolProfile: z.enum(["full", "optimized"]).optional(),
         tunnelProvider: z.enum(["none", "ngrok", "cloudflare"]).optional(),
         tunnelAutoStart: z.boolean().optional(),
         ngrokAuthtoken: z.string().max(400).optional(),
@@ -4464,8 +5755,20 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       })
       .parse(req.body ?? {});
 
-    await connectivityManager.updateConfig(body);
-    return connectivityManager.getStatus({ ...getListeningInfo(), includeAuthToken: true });
+    const { config: nextCfg, tunnelSettingsChanged } = await connectivityManager.updateConfigWithMeta(body);
+    const info = getListeningInfo();
+    if (tunnelSettingsChanged && connectivityManager.isTunnelActive()) {
+      if (nextCfg.tunnel.provider === "none") {
+        await connectivityManager.stopTunnel();
+      } else {
+        await connectivityManager.startTunnel({
+          provider: nextCfg.tunnel.provider,
+          targetPort: info.listeningPort,
+          listeningHost: info.listeningHost,
+        });
+      }
+    }
+    return connectivityManager.getStatus({ ...info, includeAuthToken: true });
   });
 
   app.post("/api/connectivity/token/rotate", async (req, reply) => {
@@ -4564,12 +5867,12 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       })
       .parse(req.body ?? {});
     const info = getListeningInfo();
-    const tunnel = await connectivityManager.startTunnel({
+    await connectivityManager.startTunnel({
       provider: body.provider,
       targetPort: info.listeningPort,
+      listeningHost: info.listeningHost,
     });
-    const status = await connectivityManager.getStatus({ ...info, includeAuthToken: true });
-    return { ...status, tunnel };
+    return connectivityManager.getStatus({ ...info, includeAuthToken: true });
   });
 
   app.post("/api/connectivity/tunnel/stop", async (req, reply) => {
@@ -4633,6 +5936,10 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     res: ServerResponse,
     parsedBody: unknown,
     serverBaseUrl: string,
+    options?: {
+      autoApproveTools?: boolean;
+      toolProfile?: "full" | "optimized";
+    },
   ) => Promise<void>;
 
   let cachedMcpHttpHandler: McpHttpHandler | null = null;
@@ -4750,9 +6057,11 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     reply.header("Content-Type", "text/html; charset=utf-8");
     reply.header("Cache-Control", "no-store");
     reply.header("X-Frame-Options", "DENY");
+    const oauthLocale = await getReqLocale(req);
     return reply.send(
       mcpOAuth.renderConsentHtml(prepared.grant, {
         requireOwnerToken: cfg.mcpAuthEnabled,
+        locale: oauthLocale,
       }),
     );
   });
@@ -4767,6 +6076,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       });
     }
     const cfg = await connectivityManager.readConfig();
+    const oauthLocale = await getReqLocale(req);
     const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, string | undefined>;
     const action = body.action === "deny" ? "deny" : "approve";
     const enteredToken = (body.access_token_pass ?? "").trim();
@@ -4780,6 +6090,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       action,
       requireOwnerToken: cfg.mcpAuthEnabled,
       ownerTokenValid,
+      locale: oauthLocale,
     });
 
     if (!result.ok) {
@@ -4790,6 +6101,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
           mcpOAuth.renderConsentHtml(result.retryGrant, {
             requireOwnerToken: cfg.mcpAuthEnabled,
             errorMessage: result.errorMessage,
+            locale: oauthLocale,
           }),
         );
       }
@@ -4939,21 +6251,39 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       });
     }
 
+    let hijacked = false;
     try {
       const handler = await loadMcpHttpHandler();
+      const mcpCfg = await connectivityManager.readConfig();
       reply.hijack();
+      hijacked = true;
       applyMcpCorsHeaders(req, reply.raw);
-      await handler(req.raw, reply.raw, req.body, getServerOrigin());
+      await handler(req.raw, reply.raw, req.body, getServerOrigin(), {
+        autoApproveTools: mcpCfg.mcpAutoApproveTools,
+        toolProfile: mcpCfg.mcpToolProfile,
+      });
     } catch (err) {
+      const errPayload = {
+        jsonrpc: "2.0",
+        error: {
+          code: -32603,
+          message: err instanceof Error ? err.message : "Failed to handle MCP HTTP request",
+        },
+        id: null,
+      };
+      if (hijacked) {
+        if (!reply.raw.writableEnded) {
+          if (!reply.raw.headersSent) {
+            reply.raw.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+            reply.raw.end(JSON.stringify(errPayload));
+          } else {
+            reply.raw.end();
+          }
+        }
+        return;
+      }
       if (!reply.raw.headersSent) {
-        return reply.status(500).send({
-          jsonrpc: "2.0",
-          error: {
-            code: -32603,
-            message: err instanceof Error ? err.message : "Failed to handle MCP HTTP request",
-          },
-          id: null,
-        });
+        return reply.status(500).send(errPayload);
       }
     }
   };
@@ -4997,15 +6327,17 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
     }
     room.add(socket);
 
-    const project = await storage.get(projectId);
-    if (project) {
-      socket.send(JSON.stringify({ type: "project.snapshot", projectId, project }));
-    }
-
-    socket.on("close", () => {
+    const cleanupSocket = () => {
       room?.delete(socket);
       if (room && room.size === 0) rooms.delete(projectId);
-    });
+    };
+    socket.on("close", cleanupSocket);
+    socket.on("error", cleanupSocket);
+
+    const project = await storage.get(projectId);
+    if (project && socket.readyState === 1) {
+      safeWsSend(socket, JSON.stringify({ type: "project.snapshot", projectId, project }), room);
+    }
   });
 
   // ============================================================================
@@ -5031,6 +6363,18 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
 
   app.get("/", serveStudioIndex);
   app.get("/render", serveStudioIndex);
+
+  app.get("/favicon.svg", async (_req, reply) => {
+    const iconPath = path.join(studioDistDir, "favicon.svg");
+    try {
+      const svg = await fs.readFile(iconPath);
+      reply.header("Content-Type", "image/svg+xml");
+      reply.header("Cache-Control", "public, max-age=86400");
+      return reply.send(svg);
+    } catch {
+      return reply.status(404).send({ error: "not_found" });
+    }
+  });
 
   app.get("/assets/*", async (req, reply) => {
     const wildcard = (req.params as { "*": string })["*"] ?? "";

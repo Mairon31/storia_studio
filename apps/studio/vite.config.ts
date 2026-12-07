@@ -4,7 +4,10 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
-const serverHost = process.env.STORIA_SERVER_HOST ?? "localhost";
+const serverHost = process.env.STORIA_SERVER_HOST?.trim() || "127.0.0.1";
+// Proxy directly to IPv4 loopback instead of `localhost` (avoids Node dual-stack AggregateError
+// and skips the extra [::1] TCP bridge) or wildcard bind addresses (0.0.0.0 / ::).
+const proxyHost = serverHost === "0.0.0.0" || serverHost === "::" ? "127.0.0.1" : serverHost;
 const serverPort = Number(process.env.STORIA_SERVER_PORT ?? 4310);
 
 export default defineConfig({
@@ -16,11 +19,11 @@ export default defineConfig({
     port: 5173,
     proxy: {
       "/api": {
-        target: `http://${serverHost}:${serverPort}`,
+        target: `http://${proxyHost}:${serverPort}`,
         changeOrigin: true,
       },
       "/ws": {
-        target: `ws://${serverHost}:${serverPort}`,
+        target: `ws://${proxyHost}:${serverPort}`,
         ws: true,
       },
     },

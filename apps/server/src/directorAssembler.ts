@@ -18,6 +18,7 @@ import {
   FacialHairStyleSchema,
   FpsSchema,
   getAnimationStylePreset,
+  getSubtitleStylePreset,
   GlassesStyleSchema,
   HairStyleSchema,
   HatStyleSchema,
@@ -114,11 +115,27 @@ export const DirectorAssembleRequestSchema = z.object({
       script: z.string().max(12000).optional(),
       existingAudioAssetId: IdSchema.optional(),
       ttsProvider: z
-        .enum(["windows_sapi", "elevenlabs", "voicestudio", "piper", "kokoro", "openai", "custom_api"])
+        .enum([
+          "windows_sapi",
+          "macos_say",
+          "edge_tts",
+          "huggingface",
+          "gemini_tts",
+          "google_cloud_tts",
+          "elevenlabs",
+          "voicestudio",
+          "piper",
+          "kokoro",
+          "openai",
+          "custom_api",
+        ])
         .optional(),
-      voiceId: z.string().max(160).optional(),
+      voiceId: z.string().max(200).optional(),
       language: z.string().max(24).default("es"),
       speed: z.number().min(0.5).max(2.0).default(1.0),
+      pitch: z.number().min(-50).max(50).optional(),
+      modelId: z.string().max(160).optional(),
+      stylePrompt: z.string().max(400).optional(),
       autoSubtitles: z.boolean().default(true),
     })
     .optional(),
@@ -420,7 +437,7 @@ export async function assembleDirectedVideo(opts: {
       layers.push(propLayer);
     });
 
-    // Optional kinetic headline text
+    // Optional kinetic headline text (clean borderless typography across all styles)
     if (spec.headline) {
       const textLayer: Layer = {
         id: `${sceneId}_title`,
@@ -577,6 +594,9 @@ export async function assembleDirectedVideo(opts: {
           voiceId: input.narration.voiceId,
           language: input.narration.language,
           speed: input.narration.speed,
+          pitch: input.narration.pitch,
+          modelId: input.narration.modelId,
+          stylePrompt: input.narration.stylePrompt,
         },
         destPath,
       );
@@ -766,6 +786,8 @@ export async function assembleDirectedVideo(opts: {
     fps: input.fps ?? existingProject.canvas.fps,
   };
 
+  const kurzgesagtSubPreset = preset.id === "c2_kurzgesagt" ? getSubtitleStylePreset("kurzgesagt_clean") : undefined;
+
   const assembled: Project = ProjectSchema.parse({
     ...existingProject,
     name: input.name ?? existingProject.name,
@@ -780,6 +802,12 @@ export async function assembleDirectedVideo(opts: {
     postProcessing: {
       ...existingProject.postProcessing,
       preset: preset.postProcessingPreset,
+      ...(preset.id === "c2_kurzgesagt"
+        ? {
+            filmGrain: { ...existingProject.postProcessing.filmGrain, enabled: true, intensity: 0.03 },
+            vignette: { ...existingProject.postProcessing.vignette, enabled: true, intensity: 0.14 },
+          }
+        : {}),
       psx: { ...existingProject.postProcessing.psx, enabled: preset.postProcessingPreset === "psx" },
       pixelArt: { ...existingProject.postProcessing.pixelArt, enabled: preset.postProcessingPreset === "pixel_art" },
     },
@@ -787,22 +815,27 @@ export async function assembleDirectedVideo(opts: {
       ...existingProject.subtitles,
       enabled: subtitleCues.length > 0 ? true : existingProject.subtitles.enabled,
       language: input.narration?.language ?? existingProject.subtitles.language,
-      style: {
-        ...existingProject.subtitles.style,
-        fontFamily: preset.typography.subtitleFont,
-        fontSource: "local",
-        color: preset.typography.subtitleColor,
-        activeWordColor: preset.typography.activeWordColor,
-        accentWordColor: preset.typography.accentWordColor,
-        strokeColor: preset.typography.strokeColor,
-        strokeWidth: preset.typography.strokeWidth,
-        uppercase: preset.typography.uppercase,
-        backgroundBox: {
-          ...existingProject.subtitles.style.backgroundBox,
-          enabled: preset.typography.pillBackground,
-          color: preset.typography.pillColor,
-        },
-      },
+      style: kurzgesagtSubPreset
+        ? {
+            ...existingProject.subtitles.style,
+            ...kurzgesagtSubPreset.style,
+          }
+        : {
+            ...existingProject.subtitles.style,
+            fontFamily: preset.typography.subtitleFont,
+            fontSource: "local",
+            color: preset.typography.subtitleColor,
+            activeWordColor: preset.typography.activeWordColor,
+            accentWordColor: preset.typography.accentWordColor,
+            strokeColor: preset.typography.strokeColor,
+            strokeWidth: preset.typography.strokeWidth,
+            uppercase: preset.typography.uppercase,
+            backgroundBox: {
+              ...existingProject.subtitles.style.backgroundBox,
+              enabled: preset.typography.pillBackground,
+              color: preset.typography.pillColor,
+            },
+          },
       cues: subtitleCues.length > 0 ? subtitleCues : existingProject.subtitles.cues,
     },
     exportSettings: {

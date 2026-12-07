@@ -31,6 +31,7 @@ import { studioApi } from "../lib/api";
 import { ensureGoogleFontLoaded } from "../lib/fonts";
 import { useStudioStore } from "../store/useStudioStore";
 import { VisualFontPicker } from "./VisualPickers";
+import { tx, useUiText } from "../i18n";
 
 const PRESET_CATEGORIES: { id: "all" | SubtitlePresetCategory; label: string }[] = [
   { id: "all", label: "Todos" },
@@ -64,6 +65,8 @@ const OVERLAY_OPTIONS: { id: SubtitleOverlayStyle; label: string; sampleBg: stri
   { id: "polaroid_strip", label: "Polaroid", sampleBg: "#fffdf8" },
   { id: "gradient_glass", label: "Glass Grad.", sampleBg: "#16192b" },
   { id: "comic_burst_box", label: "Cómic Burst", sampleBg: "#14091f" },
+  { id: "citation_bar", label: "Cita Barra", sampleBg: "#0b0d12" },
+  { id: "terminal_pill", label: "Terminal Lab", sampleBg: "#0b0d12" },
 ];
 
 const ANIMATION_OPTIONS: { id: SubtitleAnimation; label: string; animClass: string; badge?: string }[] = [
@@ -127,6 +130,8 @@ const ACTIVE_WORD_OPTIONS: { id: ActiveWordEffect; label: string }[] = [
   { id: "bounce", label: "Salto" },
   { id: "shake", label: "Sacudida" },
   { id: "box", label: "Caja Borde" },
+  { id: "selection_box", label: "Caja Figma" },
+  { id: "dim_focus", label: "Enfoque Doc" },
   { id: "underline", label: "Subrayado" },
   { id: "color", label: "Solo Color" },
   { id: "none", label: "Ninguno" },
@@ -134,6 +139,7 @@ const ACTIVE_WORD_OPTIONS: { id: ActiveWordEffect; label: string }[] = [
 
 const KEYWORD_FX_OPTIONS: { id: KeywordFx; label: string }[] = [
   { id: "scale_pop", label: "Escala Pop" },
+  { id: "selection_box", label: "Caja Figma" },
   { id: "sparkle", label: "Destellos ★" },
   { id: "comic_star", label: "Estrella Cómic" },
   { id: "pill", label: "Píldora" },
@@ -362,6 +368,23 @@ function getOverlayPreviewStyle(
       padding: "2px 7px",
     };
   }
+  if (ov === "citation_bar") {
+    return {
+      background: "rgba(11,13,18,0.78)",
+      borderLeft: `4px solid ${activeCol}`,
+      borderRadius: 4,
+      padding: "2px 8px",
+    };
+  }
+  if (ov === "terminal_pill") {
+    return {
+      background: "#0b0d12",
+      border: "1.5px solid #e5e7eb",
+      boxShadow: "0 3px 0 rgba(255,255,255,0.12)",
+      borderRadius: 8,
+      padding: "2px 8px",
+    };
+  }
   return { padding: "2px 4px" };
 }
 
@@ -376,6 +399,7 @@ function getPresetCardContainerStyle(preset: SubtitleStylePreset): React.CSSProp
 }
 
 export const SubtitleEditor: React.FC = () => {
+  useUiText();
   const project = useStudioStore((s) => s.project);
   const currentTime = useStudioStore((s) => s.currentTime);
   const selectedCueId = useStudioStore((s) => s.selectedSubtitleCueId);
@@ -448,7 +472,7 @@ export const SubtitleEditor: React.FC = () => {
           patch: preset.style as Record<string, unknown>,
         },
       ]);
-      flashNotice(`Estilo «${preset.name}» aplicado solo al bloque seleccionado.`);
+      flashNotice(tx("Estilo «{{v0}}» aplicado solo al bloque seleccionado.", { v0: preset.name }));
     } else {
       dispatchOps([
         {
@@ -457,7 +481,7 @@ export const SubtitleEditor: React.FC = () => {
           clearCueOverrides: true,
         },
       ]);
-      flashNotice(`Estilo «${preset.name}» aplicado a todos los subtítulos.`);
+      flashNotice(tx("Estilo «{{v0}}» aplicado a todos los subtítulos.", { v0: preset.name }));
     }
   };
 
@@ -474,9 +498,9 @@ export const SubtitleEditor: React.FC = () => {
         replaceExisting: true,
       });
       setProjectFromRemote(res.project);
-      flashNotice(`Importados ${res.importedCount} subtítulos (${res.format.toUpperCase()}) con ritmo TikTok.`);
+      flashNotice(tx("Importados {{v0}} subtítulos ({{v1}}) con ritmo TikTok.", { v0: res.importedCount, v1: res.format.toUpperCase() }));
     } catch (err) {
-      flashNotice(`Error importando subtítulos: ${err instanceof Error ? err.message : String(err)}`);
+      flashNotice(tx("Error importando subtítulos: {{v0}}", { v0: err instanceof Error ? err.message : String(err) }));
     } finally {
       setBusySub(false);
     }
@@ -491,9 +515,9 @@ export const SubtitleEditor: React.FC = () => {
         breakOnSilenceAfterMs: 420,
       });
       setProjectFromRemote(res.project);
-      flashNotice(`Subtítulos re-paginados en ${res.pagesCount} páginas rítmicas TikTok / Reels.`);
+      flashNotice(tx("Subtítulos re-paginados en {{v0}} páginas rítmicas TikTok / Reels.", { v0: res.pagesCount }));
     } catch (err) {
-      flashNotice(`Error re-paginando subtítulos: ${err instanceof Error ? err.message : String(err)}`);
+      flashNotice(tx("Error re-paginando subtítulos: {{v0}}", { v0: err instanceof Error ? err.message : String(err) }));
     } finally {
       setBusySub(false);
     }
@@ -503,7 +527,7 @@ export const SubtitleEditor: React.FC = () => {
     const start = Number(currentTime.toFixed(2));
     const end = Number((start + 2.6).toFixed(2));
     const cueId = `cue_${Date.now().toString(36)}`;
-    const words = ["Nuevo", "subtítulo", "en", "vivo"].map((text, idx) => ({
+    const words = tx("Nuevo subtítulo en vivo").split(" ").map((text, idx) => ({
       id: `${cueId}_w${idx}`,
       text,
       start: Number((start + idx * 0.65).toFixed(2)),
@@ -570,20 +594,18 @@ export const SubtitleEditor: React.FC = () => {
           className="studio-btn !py-1 !px-2 !text-[10.5px] flex-1 justify-center"
           disabled={busySub}
           onClick={() => fileInputRef.current?.click()}
-          title="Importar archivo .SRT o .VTT y sincronizar palabras automáticamente"
+          title={tx("Importar archivo .SRT o .VTT y sincronizar palabras automáticamente")}
         >
           {busySub ? <Loader2 size={11} className="animate-spin" /> : <Upload size={11} />}
-          Importar SRT / VTT
-        </button>
+          {tx("Importar SRT / VTT")}{" "}</button>
         <button
           className="studio-btn studio-btn-accent !py-1 !px-2 !text-[10.5px] flex-1 justify-center"
           disabled={busySub || sub.cues.length === 0}
           onClick={() => void handleTikTokRechunk()}
-          title="Reagrupa subtítulos por silencios y ritmo estilo TikTok / Reels"
+          title={tx("Reagrupa subtítulos por silencios y ritmo estilo TikTok / Reels")}
         >
           <Sparkles size={11} />
-          Ritmo TikTok
-        </button>
+          {tx("Ritmo TikTok")}{" "}</button>
         <button
           className="studio-btn !py-1 !px-2 !text-[10.5px] shrink-0 justify-center"
           disabled={busySub || sub.cues.length === 0}
@@ -591,11 +613,10 @@ export const SubtitleEditor: React.FC = () => {
             setTtsSourceMode("subtitles");
             setActiveLeftTab("tts");
           }}
-          title="Generar narración TTS desde estos subtítulos (agrupado en 1 pieza o individual por bloque)"
+          title={tx("Generar narración TTS desde estos subtítulos (agrupado en 1 pieza o individual por bloque)")}
         >
           <AudioLines size={11} />
-          Voz TTS
-        </button>
+          {tx("Voz TTS")}{" "}</button>
       </div>
 
       {/* Scope Selector: Apply to ALL vs INDIVIDUAL cue */}
@@ -607,11 +628,10 @@ export const SubtitleEditor: React.FC = () => {
           className="flex items-center justify-between text-[10px] uppercase tracking-wider font-semibold"
           style={{ color: "var(--text-secondary)" }}
         >
-          <span>Alcance del estilo</span>
+          <span>{tx("Alcance del estilo")}</span>
           {hasCueOverride && activeCue && (
             <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">
-              Estilo propio activo
-            </span>
+              {tx("Estilo propio activo")}{" "}</span>
           )}
         </div>
         <div className="grid grid-cols-2 gap-1">
@@ -620,17 +640,15 @@ export const SubtitleEditor: React.FC = () => {
             onClick={() => setEditScope("all")}
             className={`studio-btn !py-1 !px-2 !text-[10.5px] justify-center ${editScope === "all" ? "studio-btn-accent" : ""}`}
           >
-            <Globe size={11} /> Aplicar a todos
-          </button>
+            <Globe size={11} /> {tx("Aplicar a todos")}{" "}</button>
           <button
             type="button"
             disabled={!activeCue}
             onClick={() => setEditScope("cue")}
             className={`studio-btn !py-1 !px-2 !text-[10.5px] justify-center ${editScope === "cue" ? "studio-btn-accent" : ""}`}
-            title={activeCue ? `Editar estilo solo para: "${activeCue.text.slice(0, 32)}"` : "Selecciona un subtítulo"}
+            title={activeCue ? tx("Editar estilo solo para: \"{{v0}}\"", { v0: activeCue.text.slice(0, 32) }) : tx("Selecciona un subtítulo")}
           >
-            <Layers size={11} /> Solo este bloque
-          </button>
+            <Layers size={11} /> {tx("Solo este bloque")}{" "}</button>
         </div>
 
         {activeCue && hasCueOverride && (
@@ -647,21 +665,19 @@ export const SubtitleEditor: React.FC = () => {
                   },
                 ]);
                 setEditScope("all");
-                flashNotice("Estilo de este bloque aplicado a todos los subtítulos.");
+                flashNotice(tx("Estilo de este bloque aplicado a todos los subtítulos."));
               }}
             >
-              <Check size={10} /> Copiar a todos
-            </button>
+              <Check size={10} /> {tx("Copiar a todos")}{" "}</button>
             <button
               type="button"
               className="studio-btn !py-0.5 !px-2 !text-[9.5px] flex-1 justify-center"
               onClick={() => {
                 dispatchOps([{ op: "subtitle.updateCueStyle", cueId: activeCue.id, patch: null }]);
-                flashNotice("Bloque restaurado al estilo global.");
+                flashNotice(tx("Bloque restaurado al estilo global."));
               }}
             >
-              <RotateCcw size={10} /> Usar global
-            </button>
+              <RotateCcw size={10} /> {tx("Usar global")}{" "}</button>
           </div>
         )}
       </div>
@@ -672,26 +688,24 @@ export const SubtitleEditor: React.FC = () => {
           onClick={() => setStyleTab("presets")}
           className={`studio-btn !py-1 !px-1 !text-[10px] justify-center ${styleTab === "presets" ? "studio-btn-accent" : ""}`}
         >
-          <Sparkles size={10} /> Estilos ({SUBTITLE_STYLE_PRESETS.length})
+          <Sparkles size={10} /> {tx("Estilos (")}{SUBTITLE_STYLE_PRESETS.length})
         </button>
         <button
           onClick={() => setStyleTab("anim")}
           className={`studio-btn !py-1 !px-1 !text-[10px] justify-center ${styleTab === "anim" ? "studio-btn-accent" : ""}`}
         >
-          Anim ({ANIMATION_OPTIONS.length})
+          {tx("Anim (")}{ANIMATION_OPTIONS.length})
         </button>
         <button
           onClick={() => setStyleTab("fx")}
           className={`studio-btn !py-1 !px-1 !text-[10px] justify-center ${styleTab === "fx" ? "studio-btn-accent" : ""}`}
         >
-          <Wand2 size={10} /> FX Grid
-        </button>
+          <Wand2 size={10} /> {tx("FX Grid")}{" "}</button>
         <button
           onClick={() => setStyleTab("typo")}
           className={`studio-btn !py-1 !px-1 !text-[10px] justify-center ${styleTab === "typo" ? "studio-btn-accent" : ""}`}
         >
-          <Type size={10} /> Texto
-        </button>
+          <Type size={10} /> {tx("Texto")}{" "}</button>
       </div>
 
       {/* ===================================================================== */}
@@ -713,7 +727,7 @@ export const SubtitleEditor: React.FC = () => {
                   color: presetCat === cat.id ? "#0b0d14" : "var(--text-secondary)",
                 }}
               >
-                {cat.label}
+                {tx(cat.label)}
               </button>
             ))}
           </div>
@@ -744,7 +758,7 @@ export const SubtitleEditor: React.FC = () => {
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") applyPreset(preset, editScope);
                   }}
-                  title={`${preset.name}: ${preset.description}`}
+                  title={`${tx(preset.name)}: ${tx(preset.description)}`}
                   className="rounded-xl p-1.5 flex flex-col gap-1 cursor-pointer transition-all"
                   style={{
                     background: isSelected ? "var(--glass-active)" : "rgba(7,9,15,0.68)",
@@ -768,7 +782,7 @@ export const SubtitleEditor: React.FC = () => {
                       className="text-[7px] font-mono-code px-1 rounded absolute top-1 left-1"
                       style={{ background: "rgba(0,0,0,0.6)", color: "var(--text-muted)" }}
                     >
-                      {preset.badge}
+                      {tx(preset.badge)}
                     </span>
                     <div
                       className={`flex items-center gap-1 leading-none select-none ${
@@ -810,7 +824,7 @@ export const SubtitleEditor: React.FC = () => {
                   </div>
 
                   <div className="flex items-center justify-between gap-1 px-0.5">
-                    <span className="text-[10px] font-semibold truncate">{preset.name}</span>
+                    <span className="text-[10px] font-semibold truncate">{tx(preset.name)}</span>
                     {activeCue && (
                       <button
                         type="button"
@@ -822,11 +836,11 @@ export const SubtitleEditor: React.FC = () => {
                         style={{ background: "rgba(255,255,255,0.08)", color: "var(--text-secondary)" }}
                         title={
                           editScope === "all"
-                            ? "Aplicar solo al bloque activo"
-                            : "Aplicar a todos los subtítulos"
+                            ? tx("Aplicar solo al bloque activo")
+                            : tx("Aplicar a todos los subtítulos")
                         }
                       >
-                        {editScope === "all" ? "1x" : "Todos"}
+                        {editScope === "all" ? "1x" : tx("Todos")}
                       </button>
                     )}
                   </div>
@@ -850,13 +864,13 @@ export const SubtitleEditor: React.FC = () => {
               onClick={() => setAnimDir("in")}
               className={`studio-btn !py-1 !text-[10.5px] justify-center ${animDir === "in" ? "studio-btn-accent" : ""}`}
             >
-              Entrada ({effectiveStyle.animationIn})
+              {tx("Entrada (")}{effectiveStyle.animationIn})
             </button>
             <button
               onClick={() => setAnimDir("out")}
               className={`studio-btn !py-1 !text-[10.5px] justify-center ${animDir === "out" ? "studio-btn-accent" : ""}`}
             >
-              Salida ({effectiveStyle.animationOut})
+              {tx("Salida (")}{effectiveStyle.animationOut})
             </button>
           </div>
 
@@ -892,19 +906,18 @@ export const SubtitleEditor: React.FC = () => {
                         textShadow: "0 2px 4px rgba(0,0,0,0.8)",
                       }}
                     >
-                      TEXTO
-                    </span>
+                      {tx("TEXTO")}{" "}</span>
                     {anim.badge && (
                       <span
                         className="absolute top-0.5 right-0.5 text-[6.5px] font-mono-code px-1 rounded"
                         style={{ background: "rgba(255,212,71,0.22)", color: "#ffd447" }}
                       >
-                        {anim.badge}
+                        {tx(anim.badge)}
                       </span>
                     )}
                   </div>
                   <span className="text-[9.5px] font-medium truncate w-full text-center px-0.5">
-                    {anim.label}
+                    {tx(anim.label)}
                   </span>
                 </button>
               );
@@ -1016,10 +1029,9 @@ export const SubtitleEditor: React.FC = () => {
                                 : "0 1px 3px rgba(0,0,0,0.8)",
                         }}
                       >
-                        ACTIVA
-                      </span>
+                        {tx("ACTIVA")}{" "}</span>
                     </div>
-                    <span className="text-[9px] font-medium truncate w-full text-center">{opt.label}</span>
+                    <span className="text-[9px] font-medium truncate w-full text-center">{tx(opt.label)}</span>
                   </button>
                 );
               })}
@@ -1064,10 +1076,9 @@ export const SubtitleEditor: React.FC = () => {
                           color: darkText ? "#11131a" : "#ffffff",
                         }}
                       >
-                        SUB
-                      </span>
+                        {tx("SUB")}{" "}</span>
                     </div>
-                    <span className="text-[9px] font-medium truncate w-full text-center">{ov.label}</span>
+                    <span className="text-[9px] font-medium truncate w-full text-center">{tx(ov.label)}</span>
                   </button>
                 );
               })}
@@ -1128,10 +1139,10 @@ export const SubtitleEditor: React.FC = () => {
                               : undefined,
                         }}
                       >
-                        {kw.id === "sparkle" ? "★ CLAVE" : "CLAVE"}
+                        {kw.id === "sparkle" ? tx("★ CLAVE") : tx("CLAVE")}
                       </span>
                     </div>
-                    <span className="text-[9px] font-medium truncate w-full text-center">{kw.label}</span>
+                    <span className="text-[9px] font-medium truncate w-full text-center">{tx(kw.label)}</span>
                   </button>
                 );
               })}
@@ -1143,8 +1154,7 @@ export const SubtitleEditor: React.FC = () => {
             <div className="flex flex-col gap-2 max-h-[225px] overflow-y-auto pr-0.5">
               <div>
                 <div className="text-[9.5px] font-semibold uppercase tracking-wider mb-1" style={{ color: "var(--text-muted)" }}>
-                  VFX Entrada
-                </div>
+                  {tx("VFX Entrada")}{" "}</div>
                 <div className="grid grid-cols-3 gap-1.5">
                   {VFX_IN_OPTIONS.map((v) => {
                     const isSel = (effectiveStyle.vfxIn ?? "none") === v.id;
@@ -1164,10 +1174,10 @@ export const SubtitleEditor: React.FC = () => {
                       >
                         <div className="h-8 w-full rounded flex items-center justify-center bg-[#0d101b] overflow-hidden">
                           <span className={`text-[9.5px] font-bold ${(isHov || isSel) ? v.animClass : ""}`}>
-                            {v.id === "spark_burst" ? "✦ IN" : "VFX IN"}
+                            {v.id === "spark_burst" ? tx("✦ IN") : tx("VFX IN")}
                           </span>
                         </div>
-                        <span className="text-[8.5px] truncate w-full text-center">{v.label}</span>
+                        <span className="text-[8.5px] truncate w-full text-center">{tx(v.label)}</span>
                       </button>
                     );
                   })}
@@ -1176,8 +1186,7 @@ export const SubtitleEditor: React.FC = () => {
 
               <div>
                 <div className="text-[9.5px] font-semibold uppercase tracking-wider mb-1" style={{ color: "var(--text-muted)" }}>
-                  VFX Salida
-                </div>
+                  {tx("VFX Salida")}{" "}</div>
                 <div className="grid grid-cols-3 gap-1.5">
                   {VFX_OUT_OPTIONS.map((v) => {
                     const isSel = (effectiveStyle.vfxOut ?? "none") === v.id;
@@ -1197,10 +1206,9 @@ export const SubtitleEditor: React.FC = () => {
                       >
                         <div className="h-8 w-full rounded flex items-center justify-center bg-[#0d101b] overflow-hidden">
                           <span className={`text-[9.5px] font-bold ${(isHov || isSel) ? v.animClass : ""}`}>
-                            VFX OUT
-                          </span>
+                            {tx("VFX OUT")}{" "}</span>
                         </div>
-                        <span className="text-[8.5px] truncate w-full text-center">{v.label}</span>
+                        <span className="text-[8.5px] truncate w-full text-center">{tx(v.label)}</span>
                       </button>
                     );
                   })}
@@ -1212,8 +1220,7 @@ export const SubtitleEditor: React.FC = () => {
           {/* 3D Extrusion + Glow + Tilt Sliders */}
           <div className="grid grid-cols-3 gap-1.5 pt-1.5 border-t" style={{ borderColor: "var(--border-subtle)" }}>
             <label className="flex flex-col gap-0.5 text-[9.5px]" style={{ color: "var(--text-muted)" }}>
-              3D ({effectiveStyle.extrudeDepth ?? 0}px)
-              <input
+              3D ({effectiveStyle.extrudeDepth ?? 0}{tx("px)")}{" "}<input
                 type="range"
                 min={0}
                 max={16}
@@ -1223,7 +1230,7 @@ export const SubtitleEditor: React.FC = () => {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[9.5px]" style={{ color: "var(--text-muted)" }}>
-              Glow ({Math.round((effectiveStyle.glowIntensity ?? 0) * 100)}%)
+              {tx("Glow (")}{Math.round((effectiveStyle.glowIntensity ?? 0) * 100)}%)
               <input
                 type="range"
                 min={0}
@@ -1234,7 +1241,7 @@ export const SubtitleEditor: React.FC = () => {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[9.5px]" style={{ color: "var(--text-muted)" }}>
-              Inclin. ({effectiveStyle.tiltDeg ?? 0}°)
+              {tx("Inclin. (")}{effectiveStyle.tiltDeg ?? 0}°)
               <input
                 type="range"
                 min={-12}
@@ -1248,8 +1255,7 @@ export const SubtitleEditor: React.FC = () => {
 
           <div className="grid grid-cols-2 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[9.5px]" style={{ color: "var(--text-muted)" }}>
-              Color 3D / Extrusión
-              <input
+              {tx("Color 3D / Extrusión")}{" "}<input
                 type="color"
                 className="w-full h-5 rounded border-0 bg-transparent cursor-pointer"
                 value={(effectiveStyle.extrudeColor ?? "#000000").slice(0, 7)}
@@ -1257,8 +1263,7 @@ export const SubtitleEditor: React.FC = () => {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[9.5px]" style={{ color: "var(--text-muted)" }}>
-              Color Neón / Glow
-              <input
+              {tx("Color Neón / Glow")}{" "}<input
                 type="color"
                 className="w-full h-5 rounded border-0 bg-transparent cursor-pointer"
                 value={(effectiveStyle.glowColor ?? effectiveStyle.activeWordColor).slice(0, 7)}
@@ -1279,16 +1284,14 @@ export const SubtitleEditor: React.FC = () => {
         >
           <div className="flex items-center justify-between">
             <span className="text-[10.5px] font-semibold uppercase" style={{ color: "var(--text-secondary)" }}>
-              Tipografía &amp; Colores
-            </span>
+              {tx("Tipografía &amp; Colores")}{" "}</span>
             <label className="flex items-center gap-1.5 text-[10.5px] cursor-pointer">
               <input
                 type="checkbox"
                 checked={effectiveStyle.uppercase}
                 onChange={(e) => applyStylePatch({ uppercase: e.target.checked })}
               />
-              MAYÚSCULAS
-            </label>
+              {tx("MAYÚSCULAS")}{" "}</label>
           </div>
 
           <VisualFontPicker
@@ -1306,7 +1309,7 @@ export const SubtitleEditor: React.FC = () => {
           />
 
           <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-            Palabras/ventana ({effectiveStyle.maxWordsPerWindow})
+            {tx("Palabras/ventana (")}{effectiveStyle.maxWordsPerWindow})
             <input
               type="range"
               min={1}
@@ -1319,8 +1322,7 @@ export const SubtitleEditor: React.FC = () => {
 
           <div className="grid grid-cols-2 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-              Tamaño ({effectiveStyle.fontSize}px)
-              <input
+              {tx("Tamaño (")}{effectiveStyle.fontSize}{tx("px)")}{" "}<input
                 type="range"
                 min={26}
                 max={120}
@@ -1329,8 +1331,7 @@ export const SubtitleEditor: React.FC = () => {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-              Borde ({effectiveStyle.strokeWidth}px)
-              <input
+              {tx("Borde (")}{effectiveStyle.strokeWidth}{tx("px)")}{" "}<input
                 type="range"
                 min={0}
                 max={20}
@@ -1350,7 +1351,7 @@ export const SubtitleEditor: React.FC = () => {
               ] as const
             ).map(([lbl, key, val]) => (
               <label key={key} className="flex flex-col gap-0.5 text-[9.5px] items-center" style={{ color: "var(--text-muted)" }}>
-                {lbl}
+                {tx(lbl)}
                 <input
                   type="color"
                   className="w-full h-6 rounded border-0 bg-transparent cursor-pointer"
@@ -1372,8 +1373,7 @@ export const SubtitleEditor: React.FC = () => {
                   })
                 }
               />
-              Caja fondo
-            </label>
+              {tx("Caja fondo")}{" "}</label>
             <label className="flex items-center gap-1.5 text-[10.5px] cursor-pointer">
               <input
                 type="color"
@@ -1385,8 +1385,7 @@ export const SubtitleEditor: React.FC = () => {
                   })
                 }
               />
-              Color caja / overlay
-            </label>
+              {tx("Color caja / overlay")}{" "}</label>
           </div>
         </div>
       )}
@@ -1396,11 +1395,10 @@ export const SubtitleEditor: React.FC = () => {
       {/* ===================================================================== */}
       <div className="flex items-center justify-between pt-0.5">
         <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
-          Bloques ({sub.cues.length})
+          {tx("Bloques (")}{sub.cues.length})
         </span>
         <button className="studio-btn !py-1 !px-2 !text-[10.5px]" onClick={addCueAtPlayhead}>
-          <Plus size={12} /> Añadir en cabezal
-        </button>
+          <Plus size={12} /> {tx("Añadir en cabezal")}{" "}</button>
       </div>
 
       <div className="flex flex-col gap-1 max-h-[145px] overflow-y-auto pr-0.5">
@@ -1425,8 +1423,7 @@ export const SubtitleEditor: React.FC = () => {
                   <span>{cue.start.toFixed(2)}s → {cue.end.toFixed(2)}s</span>
                   {cueCustom && (
                     <span className="px-1 rounded bg-amber-500/20 text-amber-300 text-[8.5px]">
-                      Custom
-                    </span>
+                      {tx("Custom")}{" "}</span>
                   )}
                 </div>
                 <div className="text-[11px] truncate">{cue.text}</div>
@@ -1434,7 +1431,7 @@ export const SubtitleEditor: React.FC = () => {
               <div className="flex items-center gap-1 shrink-0">
                 <button
                   className="studio-btn !p-1"
-                  title="Generar voz TTS para este subtítulo"
+                  title={tx("Generar voz TTS para este subtítulo")}
                   onClick={(e) => {
                     e.stopPropagation();
                     selectSubtitleCue(cue.id, null);
@@ -1446,7 +1443,7 @@ export const SubtitleEditor: React.FC = () => {
                 </button>
                 <button
                   className="studio-btn !p-1"
-                  title="Eliminar subtítulo"
+                  title={tx("Eliminar subtítulo")}
                   onClick={(e) => {
                     e.stopPropagation();
                     dispatchOps([{ op: "subtitle.removeCue", cueId: cue.id }]);
@@ -1470,11 +1467,9 @@ export const SubtitleEditor: React.FC = () => {
         >
           <div className="flex items-center justify-between">
             <div className="text-[10.5px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
-              Texto &amp; Palabras Clave
-            </div>
+              {tx("Texto &amp; Palabras Clave")}{" "}</div>
             <span className="text-[9.5px]" style={{ color: "var(--text-muted)" }}>
-              Clic en palabra para FX individual
-            </span>
+              {tx("Clic en palabra para FX individual")}{" "}</span>
           </div>
 
           <textarea
@@ -1486,8 +1481,7 @@ export const SubtitleEditor: React.FC = () => {
 
           <div className="grid grid-cols-2 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-              Inicio (s)
-              <input
+              {tx("Inicio (s)")}{" "}<input
                 type="number"
                 step={0.05}
                 min={0}
@@ -1502,8 +1496,7 @@ export const SubtitleEditor: React.FC = () => {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-              Fin (s)
-              <input
+              {tx("Fin (s)")}{" "}<input
                 type="number"
                 step={0.05}
                 min={activeCue.start + 0.1}
@@ -1574,7 +1567,7 @@ export const SubtitleEditor: React.FC = () => {
                 style={{ borderColor: "var(--border-subtle)" }}
               >
                 <div className="flex items-center justify-between text-[10px]" style={{ color: "var(--accent-gold)" }}>
-                  <span className="font-semibold">Efecto individual: «{word.text}»</span>
+                  <span className="font-semibold">{tx("Efecto individual: «")}{word.text}»</span>
                   <button
                     type="button"
                     className="text-[9.5px] underline cursor-pointer"
@@ -1590,8 +1583,7 @@ export const SubtitleEditor: React.FC = () => {
                       ])
                     }
                   >
-                    Limpiar FX
-                  </button>
+                    {tx("Limpiar FX")}{" "}</button>
                 </div>
 
                 <div className="grid grid-cols-2 gap-1.5">
@@ -1623,10 +1615,10 @@ export const SubtitleEditor: React.FC = () => {
                       ])
                     }
                   >
-                    <option value="normal" style={{ background: "#14161c", color: "#f3f4f6" }}>Normal</option>
-                    <option value="highlight" style={{ background: "#14161c", color: "#f3f4f6" }}>★ Destacada (Keyword)</option>
-                    <option value="accent" style={{ background: "#14161c", color: "#f3f4f6" }}>◆ Acento</option>
-                    <option value="alert" style={{ background: "#14161c", color: "#f3f4f6" }}>! Alerta / Impacto</option>
+                    <option value="normal" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Normal")}</option>
+                    <option value="highlight" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("★ Destacada (Keyword)")}</option>
+                    <option value="accent" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("◆ Acento")}</option>
+                    <option value="alert" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("! Alerta / Impacto")}</option>
                   </select>
                 </div>
 
@@ -1646,14 +1638,14 @@ export const SubtitleEditor: React.FC = () => {
                           border: `1px solid ${active ? "var(--accent-primary)" : "var(--border-subtle)"}`,
                         }}
                       >
-                        {kw.label}
+                        {tx(kw.label)}
                       </button>
                     );
                   })}
                 </div>
 
                 <label className="flex flex-col gap-0.5 text-[9.5px]" style={{ color: "var(--text-muted)" }}>
-                  Escala ({(ov.scale ?? 1).toFixed(2)}×)
+                  {tx("Escala (")}{(ov.scale ?? 1).toFixed(2)}×)
                   <input
                     type="range"
                     min={0.7}
@@ -1666,8 +1658,7 @@ export const SubtitleEditor: React.FC = () => {
 
                 <div className="grid grid-cols-4 gap-1.5 items-center">
                   <label className="flex flex-col gap-0.5 text-[9px]" style={{ color: "var(--text-muted)" }}>
-                    Color
-                    <input
+                    {tx("Color")}{" "}<input
                       type="color"
                       className="w-full h-5 rounded border-0 bg-transparent cursor-pointer"
                       value={(ov.color ?? effectiveStyle.activeWordColor).slice(0, 7)}
@@ -1675,8 +1666,7 @@ export const SubtitleEditor: React.FC = () => {
                     />
                   </label>
                   <label className="flex flex-col gap-0.5 text-[9px]" style={{ color: "var(--text-muted)" }}>
-                    Fondo FX
-                    <input
+                    {tx("Fondo FX")}{" "}<input
                       type="color"
                       className="w-full h-5 rounded border-0 bg-transparent cursor-pointer"
                       value={(ov.boxColor ?? effectiveStyle.activeWordColor).slice(0, 7)}
@@ -1689,16 +1679,14 @@ export const SubtitleEditor: React.FC = () => {
                       checked={Boolean(ov.glow)}
                       onChange={(e) => updateWordOverride({ glow: e.target.checked })}
                     />
-                    Glow
-                  </label>
+                    {tx("Glow")}{" "}</label>
                   <label className="flex items-center gap-1 text-[10px] cursor-pointer pt-3">
                     <input
                       type="checkbox"
                       checked={Boolean(ov.italic)}
                       onChange={(e) => updateWordOverride({ italic: e.target.checked })}
                     />
-                    Itálica
-                  </label>
+                    {tx("Itálica")}{" "}</label>
                 </div>
 
                 <div className="grid grid-cols-2 gap-1.5">

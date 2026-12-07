@@ -1,6 +1,7 @@
 import type { Asset, AudioClip, AudioFadeCurve, AudioTrack } from "@storia/schema";
 
 interface DecodedAudioEntry {
+  src: string;
   buffer: AudioBuffer;
   peaks: number[];
 }
@@ -96,8 +97,9 @@ class StudioAudioEngine {
   async loadAssetAudio(asset: Asset): Promise<DecodedAudioEntry | null> {
     if (asset.kind !== "audio") return null;
     const cached = this.cache.get(asset.id);
-    if (cached) return cached;
-    const inflight = this.loading.get(asset.id);
+    if (cached && cached.src === asset.src) return cached;
+    const loadKey = `${asset.id}::${asset.src}`;
+    const inflight = this.loading.get(loadKey);
     if (inflight) return inflight;
 
     const promise = (async () => {
@@ -112,17 +114,17 @@ class StudioAudioEngine {
         const arr = await res.arrayBuffer();
         const buffer = await this.decodeAudioBufferCompat(ctx, arr);
         const peaks = computeWaveformPeaks(buffer, 160);
-        const entry = { buffer, peaks };
+        const entry = { src: asset.src, buffer, peaks };
         this.cache.set(asset.id, entry);
         return entry;
       } catch {
         return null;
       } finally {
-        this.loading.delete(asset.id);
+        this.loading.delete(loadKey);
       }
     })();
 
-    this.loading.set(asset.id, promise);
+    this.loading.set(loadKey, promise);
     return promise;
   }
 
@@ -242,10 +244,13 @@ class StudioAudioEngine {
 
     const wallStart = performance.now();
 
-    // Wait for suspended AudioContext to unlock on Windows WebView2 / Chromium before reading ctx.currentTime
+    // Wait briefly for suspended AudioContext to unlock (bounded at 350ms so Safari/WKWebView never hangs without user gesture)
     if (ctx.state === "suspended") {
       try {
-        await ctx.resume();
+        await Promise.race([
+          ctx.resume(),
+          new Promise<void>((resolve) => window.setTimeout(resolve, 350)),
+        ]);
       } catch {
         // Continue best-effort if resume fails
       }
@@ -304,6 +309,10 @@ class StudioAudioEngine {
       const source = ctx.createBufferSource();
       source.buffer = entry.buffer;
       source.loop = clip.loop;
+      if (clip.loop && clip.trimStart > 0 && clip.trimStart < entry.buffer.duration) {
+        source.loopStart = clip.trimStart;
+        source.loopEnd = entry.buffer.duration;
+      }
 
       const gainNode = ctx.createGain();
       const targetGain = Math.pow(10, clip.gainDb / 20) * track.volume * duckFactor;
@@ -335,6 +344,8 @@ class StudioAudioEngine {
           remainingDur,
         );
         source.onended = () => {
+          const idx = this.activeNodes.indexOf(source);
+          if (idx >= 0) this.activeNodes.splice(idx, 1);
           try {
             source.disconnect();
             gainNode.disconnect();

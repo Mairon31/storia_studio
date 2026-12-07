@@ -447,3 +447,32 @@ body,
     font-size: 13.5px;
   }
 }
+
+/* Crisp editorial frame for interface documentation screenshots */
+.vp-doc p > img:not([src*="badge-"]) {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 580px;
+  height: auto;
+  margin: 18px auto 8px;
+  border-radius: 10px;
+  border: 1px solid var(--vp-c-border);
+  box-shadow: 0 10px 30px -14px rgba(9, 9, 11, 0.22);
+  background: #0b0b0c;
+}
+
+.dark .vp-doc p > img:not([src*="badge-"]) {
+  border-color: #27272a;
+  box-shadow: 0 14px 36px -14px rgba(0, 0, 0, 0.65);
+}
+
+.vp-doc p > img:not([src*="badge-"]) + em,
+.vp-doc p:has(> img:not([src*="badge-"])) + p > em:only-child {
+  display: block;
+  text-align: center;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--vp-c-text-3);
+  margin-bottom: 18px;
+}

@@ -37,9 +37,15 @@ export class StoriaServerClient {
   public readonly baseUrl: string;
 
   constructor(baseUrl?: string) {
-    const host = process.env.STORIA_SERVER_HOST ?? "localhost";
-    const port = process.env.STORIA_SERVER_PORT ?? "4310";
-    this.baseUrl = (baseUrl ?? process.env.STORIA_SERVER_URL ?? `http://${host}:${port}`).replace(/\/+$/, "");
+    const rawHost = (process.env.STORIA_SERVER_HOST ?? "127.0.0.1").trim();
+    const mappedHost =
+      !rawHost || rawHost === "0.0.0.0" || rawHost === "::" || rawHost === "[::]"
+        ? "127.0.0.1"
+        : rawHost.includes(":") && !rawHost.startsWith("[")
+          ? `[${rawHost}]`
+          : rawHost;
+    const port = (process.env.STORIA_SERVER_PORT ?? "4310").trim() || "4310";
+    this.baseUrl = (baseUrl ?? process.env.STORIA_SERVER_URL ?? `http://${mappedHost}:${port}`).replace(/\/+$/, "");
   }
 
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -265,6 +271,63 @@ export class StoriaServerClient {
     );
   }
 
+  searchMediaLibrary(params: {
+    q?: string;
+    source?: "all" | "pexels" | "pixabay" | "wikipedia" | "wikimedia" | "fandom" | "safebooru" | "wallhaven";
+    mediaType?: "all" | "photo" | "video";
+    orientation?: "all" | "portrait" | "landscape" | "square";
+    lang?: string;
+    wiki?: string;
+    boardCategory?: "all" | "general" | "anime" | "people";
+    page?: number;
+    pageSize?: number;
+    refresh?: boolean;
+  }): Promise<Record<string, unknown>> {
+    const sp = new URLSearchParams();
+    if (params.q) sp.set("q", params.q);
+    if (params.source) sp.set("source", params.source);
+    if (params.mediaType) sp.set("mediaType", params.mediaType);
+    if (params.orientation) sp.set("orientation", params.orientation);
+    if (params.lang) sp.set("lang", params.lang);
+    if (params.wiki) sp.set("wiki", params.wiki);
+    if (params.boardCategory) sp.set("boardCategory", params.boardCategory);
+    if (params.page) sp.set("page", String(params.page));
+    if (params.pageSize) sp.set("pageSize", String(params.pageSize));
+    if (params.refresh) sp.set("refresh", "true");
+    const qs = sp.toString();
+    return this.request(`/api/libraries/media${qs ? `?${qs}` : ""}`);
+  }
+
+  importMediaFromLibrary(
+    projectId: string,
+    payload: {
+      remoteUrl: string;
+      mediaType?: "photo" | "video";
+      name: string;
+      source?: "pexels" | "pixabay" | "wikipedia" | "wikimedia" | "fandom" | "safebooru" | "wallhaven";
+      license?: string;
+      author?: string;
+      sourceUrl?: string;
+      insertMode?: "asset_only" | "background" | "sprite" | "video" | "pip";
+      pipShape?: "rounded" | "polaroid" | "circle" | "rift";
+      pipLabel?: string;
+      videoFit?: "contain" | "cover" | "stretch";
+      videoMuted?: boolean;
+      videoLoop?: boolean;
+      sceneId?: string;
+      replaceLayerId?: string;
+      widthNorm?: number;
+    },
+  ): Promise<{ asset: Asset; insertedLayerId?: string; sceneId?: string; project: Project; receipt: EditReceipt }> {
+    return this.request(
+      `/api/projects/${encodeURIComponent(projectId)}/libraries/media/import`,
+      {
+        method: "POST",
+        body: JSON.stringify({ ...payload, requestSource: "mcp" }),
+      },
+    );
+  }
+
   searchAudioLibrary(params: {
     q?: string;
     source?: "openverse" | "wikimedia" | "internet_archive" | "local" | "all";
@@ -324,15 +387,54 @@ export class StoriaServerClient {
     );
   }
 
+  getTtsHub(refresh = false): Promise<Record<string, unknown>> {
+    return this.request<Record<string, unknown>>(`/api/tts/hub${refresh ? "?refresh=true" : ""}`);
+  }
+
+  searchHfTtsModels(params: {
+    q?: string;
+    language?: string;
+    sort?: "downloads" | "likes" | "trending" | "lastModified";
+    limit?: number;
+    onlyCompatible?: boolean;
+  }): Promise<Record<string, unknown>> {
+    const sp = new URLSearchParams();
+    if (params.q) sp.set("q", params.q);
+    if (params.language) sp.set("language", params.language);
+    if (params.sort) sp.set("sort", params.sort);
+    if (params.limit) sp.set("limit", String(params.limit));
+    if (params.onlyCompatible) sp.set("onlyCompatible", "true");
+    const qs = sp.toString();
+    return this.request<Record<string, unknown>>(`/api/tts/hf/search${qs ? `?${qs}` : ""}`);
+  }
+
+  getHfTtsModelDetails(repoId: string): Promise<Record<string, unknown>> {
+    return this.request<Record<string, unknown>>(`/api/tts/hf/model?repoId=${encodeURIComponent(repoId)}`);
+  }
+
   generateProjectTts(
     projectId: string,
     payload: {
-      provider: "windows_sapi" | "elevenlabs" | "voicestudio" | "piper" | "kokoro" | "openai" | "custom_api";
+      provider:
+        | "windows_sapi"
+        | "macos_say"
+        | "edge_tts"
+        | "huggingface"
+        | "gemini_tts"
+        | "google_cloud_tts"
+        | "elevenlabs"
+        | "voicestudio"
+        | "piper"
+        | "kokoro"
+        | "openai"
+        | "custom_api";
       text: string;
       voiceId?: string;
       language?: string;
       speed?: number;
+      pitch?: number;
       modelId?: string;
+      stylePrompt?: string;
       clipName?: string;
       insertToTimeline?: boolean;
       startSec?: number;
@@ -362,13 +464,27 @@ export class StoriaServerClient {
   generateProjectTtsFromSubtitles(
     projectId: string,
     payload: {
-      provider: "windows_sapi" | "elevenlabs" | "voicestudio" | "piper" | "kokoro" | "openai" | "custom_api";
+      provider:
+        | "windows_sapi"
+        | "macos_say"
+        | "edge_tts"
+        | "huggingface"
+        | "gemini_tts"
+        | "google_cloud_tts"
+        | "elevenlabs"
+        | "voicestudio"
+        | "piper"
+        | "kokoro"
+        | "openai"
+        | "custom_api";
       mode: "grouped" | "individual";
       cueIds?: string[];
       voiceId?: string;
       language?: string;
       speed?: number;
+      pitch?: number;
       modelId?: string;
+      stylePrompt?: string;
       clipName?: string;
       trackId?: string;
       replaceExistingVoiceClips?: boolean;
@@ -715,6 +831,7 @@ export class StoriaServerClient {
     language?: string;
     speed?: number;
     modelId?: string;
+    stylePrompt?: string;
   }): Promise<Record<string, unknown>> {
     return this.request("/api/tts/benchmark", {
       method: "POST",
@@ -765,6 +882,220 @@ export class StoriaServerClient {
     return this.request("/api/diagnostics/run", {
       method: "POST",
       body: JSON.stringify(payload),
+    });
+  }
+
+  // ============================================================================
+  // v0.3.0 STUDIO SUITE: AUTO JUMP-CUT, BEAT GRID, BRAND KITS, THUMBNAILS,
+  // COMMUNITY PACKS & LIVE AI ACTIVITY HUD
+  // ============================================================================
+
+  autoJumpCutAudio(
+    projectId: string,
+    payload: {
+      trackId: string;
+      clipId: string;
+      noiseDb?: number;
+      minSilenceSec?: number;
+      padSec?: number;
+      syncSubtitles?: boolean;
+      syncScenes?: boolean;
+    },
+  ): Promise<Record<string, unknown>> {
+    return this.request(`/api/projects/${encodeURIComponent(projectId)}/audio/jump-cut`, {
+      method: "POST",
+      body: JSON.stringify({ ...payload, requestSource: "mcp" }),
+    });
+  }
+
+  detectAudioBeats(
+    projectId: string,
+    payload: {
+      trackId?: string;
+      clipId?: string;
+      alignScenes?: boolean;
+      addMarkers?: boolean;
+    },
+  ): Promise<Record<string, unknown>> {
+    return this.request(`/api/projects/${encodeURIComponent(projectId)}/audio/beats`, {
+      method: "POST",
+      body: JSON.stringify({ ...payload, requestSource: "mcp" }),
+    });
+  }
+
+  listBrandKits(): Promise<Record<string, unknown>> {
+    return this.request("/api/brand-kits");
+  }
+
+  saveBrandKit(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.request("/api/brand-kits", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  applyBrandKit(projectId: string, kitId: string): Promise<Record<string, unknown>> {
+    return this.request(
+      `/api/projects/${encodeURIComponent(projectId)}/brand-kits/${encodeURIComponent(kitId)}/apply`,
+      {
+        method: "POST",
+        body: JSON.stringify({ requestSource: "mcp" }),
+      },
+    );
+  }
+
+  generateThumbnail(
+    projectId: string,
+    payload: {
+      timeSec?: number;
+      aspectRatio?: "16:9" | "9:16" | "1:1";
+      headline?: string;
+      subheadline?: string;
+      badgeText?: string;
+      accentColor?: string;
+      contrastBoost?: number;
+      burnSubtitles?: boolean;
+    } = {},
+  ): Promise<{
+    ok: boolean;
+    filename: string;
+    downloadUrl: string;
+    width: number;
+    height: number;
+    pngDataUrl: string;
+  }> {
+    return this.request(`/api/projects/${encodeURIComponent(projectId)}/thumbnail`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  listCommunityPacks(): Promise<Record<string, unknown>> {
+    return this.request("/api/community-packs");
+  }
+
+  reportAiActivity(
+    projectId: string,
+    payload: {
+      status: "running" | "done" | "error";
+      toolName?: string;
+      summary: string;
+      receiptId?: string;
+      snapshotId?: string;
+    },
+  ): Promise<{ ok: boolean }> {
+    return this.request(`/api/projects/${encodeURIComponent(projectId)}/ai-activity`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  // ============================================================================
+  // AUTO PUBLISHER & CONTENT SCHEDULER
+  // ============================================================================
+
+  listPublisherAccounts(platform?: string): Promise<Record<string, unknown>> {
+    const q = platform ? `?platform=${encodeURIComponent(platform)}` : "";
+    return this.request(`/api/publisher/accounts${q}`);
+  }
+
+  startPlatformOAuth(platform: string): Promise<Record<string, unknown>> {
+    return this.request("/api/publisher/accounts/oauth/start", {
+      method: "POST",
+      body: JSON.stringify({ platform }),
+    });
+  }
+
+  connectSandboxPlatformAccount(payload: {
+    platform: string;
+    displayName: string;
+    handle?: string;
+  }): Promise<Record<string, unknown>> {
+    return this.request("/api/publisher/accounts/connect", {
+      method: "POST",
+      body: JSON.stringify({ ...payload, connectionMode: "sandbox" }),
+    });
+  }
+
+  disconnectPlatformAccount(accountId: string): Promise<Record<string, unknown>> {
+    return this.request(`/api/publisher/accounts/${encodeURIComponent(accountId)}`, {
+      method: "DELETE",
+    });
+  }
+
+  publishVideo(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.request("/api/publisher/publish", {
+      method: "POST",
+      body: JSON.stringify({ ...payload, createdBy: "mcp" }),
+    });
+  }
+
+  scheduleVideo(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.request("/api/publisher/schedule", {
+      method: "POST",
+      body: JSON.stringify({ ...payload, createdBy: "mcp" }),
+    });
+  }
+
+  cancelPublication(payload: {
+    jobId?: string;
+    scheduledPostId?: string;
+    reason?: string;
+  }): Promise<Record<string, unknown>> {
+    return this.request("/api/publisher/cancel", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  generatePublisherMetadata(payload: {
+    projectId: string;
+    platforms: string[];
+    tone?: string;
+    language?: string;
+    templateId?: string;
+    customInstructions?: string;
+  }): Promise<Record<string, unknown>> {
+    return this.request("/api/publisher/metadata/generate", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getPublisherAnalytics(params?: {
+    days?: number;
+    platform?: string;
+    accountId?: string;
+    projectId?: string;
+  }): Promise<Record<string, unknown>> {
+    const qs = new URLSearchParams();
+    if (params?.days) qs.set("days", String(params.days));
+    if (params?.platform) qs.set("platform", params.platform);
+    if (params?.accountId) qs.set("accountId", params.accountId);
+    if (params?.projectId) qs.set("projectId", params.projectId);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request(`/api/publisher/analytics${suffix}`);
+  }
+
+  getPublisherQueue(params?: {
+    state?: string;
+    platform?: string;
+    accountId?: string;
+    limit?: number;
+  }): Promise<Record<string, unknown>> {
+    const qs = new URLSearchParams();
+    if (params?.state) qs.set("state", params.state);
+    if (params?.platform) qs.set("platform", params.platform);
+    if (params?.accountId) qs.set("accountId", params.accountId);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return this.request(`/api/publisher/queue${suffix}`);
+  }
+
+  createPublisherCampaign(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.request("/api/publisher/campaigns", {
+      method: "POST",
+      body: JSON.stringify({ ...payload, createdBy: "mcp" }),
     });
   }
 }

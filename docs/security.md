@@ -1,22 +1,28 @@
-# Política de seguridad
+# Security Policy
 
-## Arquitectura y protecciones integradas
+## Architecture & Built-In Protections
 
-Storia Studio está diseñado como una aplicación **local-first** con endurecimiento **Zero-Trust** para red local (LAN), túneles remotos (`ngrok` / `Cloudflare`) e integraciones con el **Model Context Protocol (MCP)**:
+Storia Studio is engineered as a **local-first** application with **Zero-Trust** hardening for LAN, remote tunnels (`Cloudflare` / `ngrok`), **Auto Publisher social accounts**, and Model Context Protocol (MCP) integrations:
 
-- **Bóveda cifrada (`AES-256-GCM`):** Las claves de API de voz (TTS), tokens de túnel y códigos de acceso remoto se cifran en disco mediante una clave maestra local de 256 bits almacenada fuera del proyecto (`~/.storia-studio/.vault.key`, permisos `0600`). Ningún secreto se devuelve en texto plano por REST y se limpian automáticamente en mensajes de error.
-- **Aislamiento estricto de administración local:** La gestión de credenciales, controles de túnel, revocación OAuth, configuración de librerías, onboarding y actualizaciones exigen una petición directa desde el equipo local (`127.0.0.1` / `localhost`) sin cabeceras de proxy ni de cliente MCP (`403 Forbidden` en cualquier otro caso).
-- **Puerta Zero-Trust para túneles remotos:** Las peticiones que llegan a través de túneles públicos o proxies inversos requieren un token válido **OAuth 2.1 + PKCE (`S256`)**, un Bearer Token MCP o una cookie firmada **`HttpOnly; SameSite=Lax; Secure`** emitida desde `/auth/remote?code=...`. Rotar el enlace móvil revoca de inmediato todas las sesiones activas.
-- **Restricción de disco en MCP HTTP:** Cuando se expone `/mcp` sobre Streamable HTTP, las herramientas de lectura/escritura arbitraria del sistema de archivos del host (`import_local_asset`, `replace_project_asset(local_file)`, `capture_frame(saveToPath)`) quedan deshabilitadas. Incluso en modo `stdio` local se bloquean rutas sensibles del sistema y credenciales (`.vault.key`, `.ssh`, `.aws`, `.gnupg`, `.env`, etc.).
-- **Protección Anti-SSRF:** Las previsualizaciones e importaciones de librerías remotas obligan a usar HTTPS, validan las direcciones IP resueltas por DNS frente a rangos locales, privados y de metadatos cloud, y revalidan cada redirección.
-- **Protección Anti-XSS y subidas seguras:** Los SVG subidos se sanitizan (`<script>`, `<foreignObject>`, `on*`, `javascript:`), se sirven con `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox` y se rechazan archivos ejecutables o HTML. Todas las respuestas incluyen `X-Content-Type-Options: nosniff` y `Referrer-Policy: no-referrer`.
-- **Limitación de tasa (Sliding-Window Rate Limiting):** Activa en el registro/autorización/intercambio OAuth, desbloqueo remoto y peticiones no autorizadas a `/mcp` o `/api/*`.
-- **Verificación de actualizaciones (SHA-256):** El actualizador integrado comprueba el hash criptográfico **SHA-256** de cada instalador descargado antes de ejecutarlo y cancela la operación si existe cualquier discrepancia.
+- **Encrypted Secret Vault (`AES-256-GCM`):** TTS API keys (**Hugging Face tokens**, **Google Gemini**, **Google Cloud TTS**, ElevenLabs, OpenAI, VoiceStudio, Custom HTTP API), **Pexels / Pixabay / Wallhaven media library API keys**, tunnel tokens, remote access codes, **Publer / Buffer / Metricool API keys**, and **social OAuth 2.0 Client Secrets, Access Tokens, and Refresh Tokens** are encrypted on disk with a machine-local 256-bit master key stored outside the repository (`~/.storia-studio/.vault.key`, `0600` permissions). Secrets are never stored in plaintext inside `publisher.db` or JSON config files, never returned in plaintext over REST, and are scrubbed from error messages and logs.
+- **Strict Local-Admin Isolation:** credential management, **Hugging Face Hub model downloads/token verification (`/api/tts/hf/*`) and Python runtime management (`/api/tts/runtime/*`)**, **media library API key mutations (`/api/libraries/credentials`)**, **social bridge configuration/sync (`/api/publisher/bridges/*`)**, **social OAuth app/account mutations (`/api/publisher/accounts/*`)**, tunnel controls, OAuth revocation, library configuration, onboarding, language persistence, and updater actions strictly require a direct loopback request (`127.0.0.1` / `localhost`) with no proxy or MCP headers (`401` / `403 Forbidden` otherwise).
+- **Ephemeral Signed Media Staging:** when publishing via APIs that fetch video by HTTPS URL (Native Instagram Reels, Buffer, Metricool), Storia Studio generates a single-purpose expiring random token (`/api/publisher/media-stage/:token.mp4`) scoped exclusively to that specific export artifact (`Cache-Control: no-store`, `Accept-Ranges: bytes`). Tokens expire automatically after upload completion.
+- **Zero-Trust Remote Tunnel Gate:** traffic arriving via public tunnels or reverse proxies must present a valid **OAuth 2.1 + PKCE (`S256`)** token, MCP Bearer token, or signed **`HttpOnly; SameSite=Lax; Secure`** mobile session cookie issued via `/auth/remote?code=...`. Rotating the mobile link immediately revokes all active mobile sessions.
+- **Remote MCP Filesystem Restriction:** over Streamable HTTP (`/mcp`), arbitrary host filesystem read/write tools (`import_local_asset`, `replace_project_asset(local_file)`, `capture_frame(saveToPath)`) are disabled. Even in local `stdio` mode, sensitive credential paths (`.vault.key`, `.ssh`, `.aws`, `.gnupg`, `.env`, etc.) are blocked.
+- **Anti-SSRF Protection:** remote library previews, imports, and CIMD fetches enforce HTTPS-only URLs, block loopback/RFC1918/link-local/cloud-metadata DNS targets, and revalidate every redirect hop.
+- **Anti-XSS & Upload Hardening:** uploaded SVGs are sanitized (`<script>`, `<foreignObject>`, `on*`, `javascript:`), served with `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox`, and executable/HTML uploads are rejected.
+- **Update Integrity (SHA-256):** every downloaded runtime archive or installer is cryptographically verified against its published **SHA-256** checksum before extraction or execution.
 
-## Reportar una vulnerabilidad
+![Settings — Encrypted API Keys Vault AES-256-GCM](./assets/screenshots/settings-apis-vault.png)
+*All cloud TTS API keys and Hugging Face tokens are stored in the local `AES-256-GCM` vault and restricted to direct loopback (`127.0.0.1`) admin access.*
 
-Si detectas una vulnerabilidad de seguridad, **no** abras un issue público con detalles de explotación. Comunícalo en privado al mantenedor del repositorio a través de GitHub Security Advisories o mensaje directo incluyendo:
+![Settings — Local Network Zero-Trust MCP Bearer token and OAuth 2.1](./assets/screenshots/settings-network.png)
+*Local-only vs. LAN bind controls, OAuth 2.1 + PKCE status, and masked/rotatable MCP Bearer token inside **Settings › Local Network (LAN)**.*
 
-1. Endpoint, herramienta MCP o archivo afectado.
-2. Pasos mínimos de reproducción o prueba de concepto.
-3. Impacto estimado y mitigación sugerida (si la conoces).
+## Reporting a Vulnerability
+
+If you discover a security vulnerability, please **do not** open a public GitHub issue with exploit details. Contact the repository maintainer privately via GitHub Security Advisories with:
+
+1. Affected endpoint, MCP tool, or file path.
+2. Minimal reproduction steps or proof of concept.
+3. Estimated impact and suggested mitigation (if known).

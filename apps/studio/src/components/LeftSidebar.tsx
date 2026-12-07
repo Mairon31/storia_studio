@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   AudioLines,
   Captions,
@@ -31,6 +32,7 @@ import {
   ALL_ASSET_EXTENSIONS,
   isAudioFilename,
   isFontFilename,
+  isVideoFilename,
   PickedLocalFile,
   pickLocalFiles,
   readDroppedFiles,
@@ -39,23 +41,26 @@ import { LeftTab, useStudioStore } from "../store/useStudioStore";
 import { AnimationStylesPanel } from "./AnimationStylesPanel";
 import { AudioLibraryPanel } from "./AudioLibraryPanel";
 import { EffectsLibraryPanel } from "./EffectsLibraryPanel";
+import { RealMediaLibraryPanel } from "./RealMediaLibraryPanel";
 import { SubtitleEditor } from "./SubtitleEditor";
 import { TransitionsLibraryPanel } from "./TransitionsLibraryPanel";
 import { TtsStudioPanel } from "./TtsStudioPanel";
 import { VectorLibraryPanel } from "./VectorLibraryPanel";
+import { tx, useUiText } from "../i18n";
 
-const TABS: { id: LeftTab; label: string; icon: React.ReactNode }[] = [
-  { id: "scenes", label: "Escenas", icon: <Clapperboard size={15} /> },
-  { id: "assets", label: "Assets", icon: <FolderOpen size={15} /> },
-  { id: "vectors", label: "Vectores", icon: <Shapes size={15} /> },
-  { id: "audio", label: "Audio", icon: <Volume2 size={15} /> },
-  { id: "tts", label: "Voz TTS", icon: <AudioLines size={15} /> },
-  { id: "transitions", label: "Transic.", icon: <Shuffle size={15} /> },
-  { id: "effects", label: "Efectos", icon: <Sparkles size={15} /> },
-  { id: "cast", label: "Elenco", icon: <Users size={15} /> },
-  { id: "subtitles", label: "Subs", icon: <Captions size={15} /> },
-  { id: "fx", label: "Look", icon: <SlidersHorizontal size={15} /> },
-  { id: "styles", label: "Estilos", icon: <Palette size={15} /> },
+const TABS: { id: LeftTab; labelKey: string; icon: React.ReactNode }[] = [
+  { id: "scenes", labelKey: "sidebar.scenes", icon: <Clapperboard size={15} /> },
+  { id: "assets", labelKey: "sidebar.assets", icon: <FolderOpen size={15} /> },
+  { id: "media", labelKey: "sidebar.media", icon: <ImageIcon size={15} /> },
+  { id: "vectors", labelKey: "sidebar.vectors", icon: <Shapes size={15} /> },
+  { id: "audio", labelKey: "sidebar.audio", icon: <Volume2 size={15} /> },
+  { id: "tts", labelKey: "sidebar.tts", icon: <AudioLines size={15} /> },
+  { id: "transitions", labelKey: "sidebar.transitions", icon: <Shuffle size={15} /> },
+  { id: "effects", labelKey: "sidebar.effects", icon: <Sparkles size={15} /> },
+  { id: "cast", labelKey: "sidebar.cast", icon: <Users size={15} /> },
+  { id: "subtitles", labelKey: "sidebar.subtitles", icon: <Captions size={15} /> },
+  { id: "fx", labelKey: "sidebar.fx", icon: <SlidersHorizontal size={15} /> },
+  { id: "styles", labelKey: "sidebar.styles", icon: <Palette size={15} /> },
 ];
 
 export interface LeftSidebarProps {
@@ -64,6 +69,8 @@ export interface LeftSidebarProps {
 }
 
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hideRail = false }) => {
+  useUiText();
+  const { t } = useTranslation();
   const project = useStudioStore((s) => s.project);
   const activeTab = useStudioStore((s) => s.activeLeftTab);
   const selectedSceneId = useStudioStore((s) => s.selectedSceneId);
@@ -93,7 +100,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
         op: "scene.add",
         scene: {
           id,
-          name: `Escena ${project.scenes.length + 1}`,
+          name: tx("Escena {{v0}}", { v0: project.scenes.length + 1 }),
           duration: 4,
           mood: "dusk",
           camera: { framing: "wide", x: 0.5, y: 0.5, zoom: 1, rotation: 0, handheld: { enabled: false, intensity: 0.2, frequency: 1 }, parallaxStrength: 1, impulses: [], keyframes: {} },
@@ -146,6 +153,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
         const ext = file.filename.split(".").pop()?.toLowerCase() ?? "";
         let kind: AssetKind = "image";
         if (ext === "svg") kind = "svg";
+        else if (isVideoFilename(file.filename)) kind = "video";
         else if (isAudioFilename(file.filename)) kind = "audio";
         else if (isFontFilename(file.filename)) kind = "font";
         else if (uploadAsPixelArt) kind = "pixel_art";
@@ -168,8 +176,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
       if (latestCount > 0) {
         setBusyNotice(
           latestCount === 1
-            ? `Archivo "${picked[0]!.filename}" importado al proyecto.`
-            : `${latestCount} archivos importados al proyecto.`,
+            ? tx('Archivo "{{v0}}" importado al proyecto.', { v0: picked[0]!.filename })
+            : tx("{{v0}} archivos importados al proyecto.", { v0: latestCount }),
         );
         window.setTimeout(() => setBusyNotice(null), 2600);
       }
@@ -184,11 +192,11 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
     setUploadError(null);
     try {
       const files = await pickLocalFiles({
-        title: "Importar SVG, imagen, audio o fuente",
+        title: "Importar SVG, imagen, video B-roll, audio o fuente",
         filterName: "Assets de Storia Studio",
         extensions: ALL_ASSET_EXTENSIONS,
         acceptAttr:
-          "image/*,audio/*,.svg,.png,.jpg,.jpeg,.webp,.gif,.mp3,.wav,.m4a,.aac,.aiff,.aif,.caf,.ogg,.opus,.flac,.webm,.ttf,.otf,.woff,.woff2",
+          "image/*,video/*,audio/*,.svg,.png,.jpg,.jpeg,.webp,.gif,.mp4,.webm,.mov,.mp3,.wav,.m4a,.aac,.aiff,.aif,.caf,.ogg,.opus,.flac,.ttf,.otf,.woff,.woff2",
         multiple: true,
       });
       await uploadPickedAssets(files);
@@ -291,20 +299,21 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
           className="flex w-[62px] shrink-0 flex-col border-r p-1.5 gap-1 overflow-y-auto no-scrollbar"
           style={{ borderColor: "var(--border-subtle)", background: "rgba(0,0,0,0.14)" }}
         >
-          {TABS.map((t) => {
-            const active = activeTab === t.id;
+          {TABS.map((tab) => {
+            const active = activeTab === tab.id;
+            const label = t(tab.labelKey);
             return (
               <button
-                key={t.id}
-                onClick={() => setActiveTab(t.id)}
-                title={t.label}
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                title={label}
                 className={`studio-btn w-full flex-col !gap-1 !px-1 !py-2 text-[9.5px] leading-none ${
                   active ? "studio-btn-active" : ""
                 }`}
                 style={active ? { color: "var(--accent-primary)" } : { color: "var(--text-secondary)" }}
               >
-                {t.icon}
-                <span className="truncate max-w-full">{t.label}</span>
+                {tab.icon}
+                <span className="truncate max-w-full">{label}</span>
               </button>
             );
           })}
@@ -314,20 +323,21 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
           className="flex shrink-0 flex-row items-center gap-1 overflow-x-auto no-scrollbar border-b px-2 py-1.5"
           style={{ borderColor: "var(--border-subtle)", background: "rgba(0,0,0,0.14)" }}
         >
-          {TABS.map((t) => {
-            const active = activeTab === t.id;
+          {TABS.map((tab) => {
+            const active = activeTab === tab.id;
+            const label = t(tab.labelKey);
             return (
               <button
-                key={t.id}
-                onClick={() => setActiveTab(t.id)}
-                title={t.label}
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                title={label}
                 className={`studio-btn shrink-0 !px-2.5 !py-1.5 text-[11px] ${
                   active ? "studio-btn-active" : ""
                 }`}
                 style={active ? { color: "var(--accent-primary)" } : { color: "var(--text-secondary)" }}
               >
-                {t.icon}
-                <span>{t.label}</span>
+                {tab.icon}
+                <span>{label}</span>
               </button>
             );
           })}
@@ -340,11 +350,10 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
-                Escenas ({project.scenes.length})
+                {tx("Escenas (")}{project.scenes.length})
               </span>
               <button className="studio-btn studio-btn-accent px-2 py-1 text-[11px]" onClick={addScene}>
-                <Plus size={12} /> Escena
-              </button>
+                <Plus size={12} /> {tx("Escena")}{" "}</button>
             </div>
             {project.scenes.map((sc, idx) => {
               const isSel = sc.id === activeScene.id;
@@ -360,10 +369,10 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
                 >
                   <div className="min-w-0">
                     <div className="text-xs font-semibold truncate">
-                      {idx + 1}. {sc.name}
+                      {idx + 1}. {tx(sc.name)}
                     </div>
                     <div className="text-[10px] font-mono-code" style={{ color: "var(--text-muted)" }}>
-                      {sc.duration.toFixed(1)}s · {sc.layers.length} capas · {sc.camera.framing}
+                      {sc.duration.toFixed(1)}s · {sc.layers.length} {tx("capas ·")}{" "}{sc.camera.framing}
                     </div>
                   </div>
                   {project.scenes.length > 1 && (
@@ -373,7 +382,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
                         e.stopPropagation();
                         dispatchOps([{ op: "scene.remove", sceneId: sc.id }]);
                       }}
-                      title="Eliminar escena"
+                      title={tx("Eliminar escena")}
                     >
                       <Trash2 size={12} />
                     </button>
@@ -415,10 +424,10 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
                 <Upload size={14} />
                 <span>
                   {uploading
-                    ? "Subiendo..."
+                    ? tx("Subiendo...")
                     : assetDragOver
-                      ? "Suelta los archivos aquí"
-                      : "Importar SVG / PNG / Audio / Fuente"}
+                      ? tx("Suelta los archivos aquí")
+                      : tx("Importar Video / SVG / PNG / Audio")}
                 </span>
               </button>
               <label className="flex items-center gap-1.5 text-[11px] cursor-pointer" style={{ color: "var(--text-secondary)" }}>
@@ -427,7 +436,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
                   checked={uploadAsPixelArt}
                   onChange={(e) => setUploadAsPixelArt(e.target.checked)}
                 />
-                <span>Tratar imagen como Pixel-Art (nítido, sin suavizado)</span>
+                <span>{tx("Tratar imagen como Pixel-Art (nítido, sin suavizado)")}</span>
               </label>
               {uploadError && (
                 <div
@@ -442,8 +451,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
             {/* Quick Add Creative Layers */}
             <div className="flex flex-col gap-1.5">
               <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
-                Añadir Capa Rápida
-              </span>
+                {tx("Añadir Capa Rápida")}{" "}</span>
               <div className="grid grid-cols-2 gap-1.5">
                 <button
                   className="studio-btn justify-start border"
@@ -452,10 +460,10 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
                     addLayerToActiveScene({
                       id: `txt_${Date.now().toString(36)}`,
                       type: "text",
-                      name: "Título",
+                      name: tx("Título"),
                       variant: "kinetic_title",
-                      kicker: "DESTACADO",
-                      text: "NUEVO TÍTULO",
+                      kicker: tx("DESTACADO"),
+                      text: tx("NUEVO TÍTULO"),
                       fontFamily: "Figtree",
                       fontWeight: 800,
                       fontSize: 58,
@@ -476,8 +484,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
                     })
                   }
                 >
-                  <Type size={13} /> Texto
-                </button>
+                  <Type size={13} /> {tx("Texto")}{" "}</button>
                 <button
                   className="studio-btn justify-start border"
                   style={{ borderColor: "var(--border-subtle)" }}
@@ -503,8 +510,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
                     })
                   }
                 >
-                  <ImageIcon size={13} /> Prop 2D
-                </button>
+                  <ImageIcon size={13} /> {tx("Prop 2D")}{" "}</button>
                 <button
                   className="studio-btn justify-start border"
                   style={{ borderColor: "var(--border-subtle)" }}
@@ -528,8 +534,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
                     })
                   }
                 >
-                  <Wand2 size={13} /> VFX
-                </button>
+                  <Wand2 size={13} /> {tx("VFX")}{" "}</button>
                 <button
                   className="studio-btn justify-start border"
                   style={{ borderColor: "var(--border-subtle)" }}
@@ -556,20 +561,18 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
                     })
                   }
                 >
-                  <Clapperboard size={13} /> PiP
-                </button>
+                  <Clapperboard size={13} /> {tx("PiP")}{" "}</button>
               </div>
             </div>
 
             {/* Uploaded Assets Library */}
             <div className="flex flex-col gap-1.5">
               <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
-                Biblioteca ({project.assets.length})
+                {tx("Biblioteca (")}{project.assets.length})
               </span>
               {project.assets.length === 0 ? (
                 <div className="text-[11px] py-3 text-center rounded-lg" style={{ color: "var(--text-muted)", background: "var(--glass-hover)" }}>
-                  Sube tus SVGs, sprites pixel-art, audio o fuentes locales.
-                </div>
+                  {tx("Sube tus SVGs, sprites pixel-art, audio o fuentes locales.")}{" "}</div>
               ) : (
                 project.assets.map((asset) => (
                   <div
@@ -578,7 +581,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
                     style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
                   >
                     <div className="min-w-0">
-                      <div className="text-xs font-medium truncate">{asset.name}</div>
+                      <div className="text-xs font-medium truncate">{tx(asset.name)}</div>
                       <div className="text-[10px] font-mono-code" style={{ color: "var(--text-muted)" }}>
                         {asset.kind}
                         {asset.kind === "audio" && asset.durationSec
@@ -593,7 +596,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
                         <button
                           className="studio-btn !px-1.5 !py-1 text-[10.5px]"
                           style={{ color: "#7dd3fc" }}
-                          title="Editar código SVG en vivo (manual o vía MCP)"
+                          title={tx("Editar código SVG en vivo (manual o vía MCP)")}
                           onClick={() => openSvgEditor({ assetId: asset.id })}
                         >
                           <Code2 size={12} />
@@ -602,11 +605,58 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
                       {asset.kind === "audio" ? (
                         <button
                           className="studio-btn studio-btn-accent px-2 py-1 text-[11px]"
-                          title="Insertar este audio en el Timeline en el cursor actual"
+                          title={tx("Insertar este audio en el Timeline en el cursor actual")}
                           onClick={() => void addAudioAssetToTimeline(asset)}
                         >
                           <Music size={12} /> +
                         </button>
+                      ) : asset.kind === "video" ? (
+                        <button
+                          className="studio-btn studio-btn-accent px-2 py-1 text-[11px]"
+                          title={tx("Añadir capa de Video B-Roll (compatible con Chroma Key)")}
+                          onClick={() =>
+                            addLayerToActiveScene({
+                              id: `vid_${Date.now().toString(36)}`,
+                              type: "video",
+                              name: asset.name,
+                              assetId: asset.id,
+                              trimStart: 0,
+                              playbackRate: 1,
+                              muted: false,
+                              volume: 1,
+                              loop: false,
+                              fit: "contain",
+                              widthNorm: 0.9,
+                              scaleMode: "linear",
+                              chromaKey: {
+                                enabled: false,
+                                keyColor: "#00ff00",
+                                similarity: 0.35,
+                                smoothness: 0.12,
+                                spillSuppression: 0.55,
+                              },
+                              start: 0,
+                              visible: true,
+                              locked: false,
+                              zIndex: 13,
+                              parallaxDepth: 0.9,
+                              blendMode: "normal",
+                              transform: {
+                                x: 0.5,
+                                y: 0.5,
+                                anchor: { x: 0.5, y: 0.5 },
+                                scaleX: 1,
+                                scaleY: 1,
+                                rotation: 0,
+                                opacity: 1,
+                                flipX: false,
+                                flipY: false,
+                              },
+                              keyframes: {},
+                            })
+                          }
+                        >
+                          {tx("+ Video")}{" "}</button>
                       ) : asset.kind !== "font" ? (
                         <button
                           className="studio-btn studio-btn-accent px-2 py-1 text-[11px]"
@@ -632,8 +682,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
                             })
                           }
                         >
-                          + Escena
-                        </button>
+                          {tx("+ Escena")}{" "}</button>
                       ) : null}
                     </div>
                   </div>
@@ -642,6 +691,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
             </div>
           </div>
         )}
+
+        {activeTab === "media" && <RealMediaLibraryPanel />}
 
         {activeTab === "vectors" && <VectorLibraryPanel />}
 
@@ -657,11 +708,10 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
-                Personajes Articulados ({project.cast.length})
+                {tx("Personajes Articulados (")}{project.cast.length})
               </span>
               <button className="studio-btn studio-btn-accent px-2 py-1 text-[11px]" onClick={addCharacterToCast}>
-                <Plus size={12} /> Nuevo
-              </button>
+                <Plus size={12} /> {tx("Nuevo")}{" "}</button>
             </div>
             {project.cast.map((ch) => (
               <div
@@ -677,7 +727,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
                     <User size={14} />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold truncate">{ch.name}</div>
+                    <div className="text-xs font-semibold truncate">{tx(ch.name)}</div>
                     <div className="text-[10px] font-mono-code" style={{ color: "var(--text-muted)" }}>
                       {ch.age} · {ch.hairStyle}
                     </div>
@@ -711,8 +761,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
                     })
                   }
                 >
-                  + Escena
-                </button>
+                  {tx("+ Escena")}{" "}</button>
               </div>
             ))}
           </div>
@@ -723,8 +772,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
         {activeTab === "fx" && (
           <div className="flex flex-col gap-3">
             <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
-              Shaders GPU WebGL2 (Vista previa)
-            </span>
+              {tx("Shaders GPU WebGL2 (Vista previa)")}{" "}</span>
             <div className="grid grid-cols-2 gap-1.5">
               {Object.values(SHADER_PRESET_PLUGINS).map((plugin) => {
                 const active = project.postProcessing.preset === plugin.id;
@@ -811,9 +859,9 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
                       )}
                     </div>
                     <div className="px-0.5">
-                      <div className="text-[11px] font-semibold truncate">{plugin.label}</div>
+                      <div className="text-[11px] font-semibold truncate">{tx(plugin.label)}</div>
                       <div className="text-[9.5px] line-clamp-2 leading-tight" style={{ color: "var(--text-muted)" }}>
-                        {plugin.description}
+                        {tx(plugin.description)}
                       </div>
                     </div>
                   </button>
@@ -824,7 +872,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
             {/* Fine-tune postFX toggles */}
             <div className="rounded-lg p-2.5 flex flex-col gap-2 text-[11px]" style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}>
               <label className="flex items-center justify-between">
-                <span>Halation (Brillo cine)</span>
+                <span>{tx("Halation (Brillo cine)")}</span>
                 <input
                   type="checkbox"
                   checked={project.postProcessing.halation.enabled}
@@ -839,7 +887,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
                 />
               </label>
               <label className="flex items-center justify-between">
-                <span>Grano de película</span>
+                <span>{tx("Grano de película")}</span>
                 <input
                   type="checkbox"
                   checked={project.postProcessing.filmGrain.enabled}
@@ -854,7 +902,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
                 />
               </label>
               <label className="flex items-center justify-between">
-                <span>Aberración cromática</span>
+                <span>{tx("Aberración cromática")}</span>
                 <input
                   type="checkbox"
                   checked={project.postProcessing.chromaticAberration.enabled}
@@ -874,7 +922,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
                 />
               </label>
               <label className="flex items-center justify-between">
-                <span>Viñeta</span>
+                <span>{tx("Viñeta")}</span>
                 <input
                   type="checkbox"
                   checked={project.postProcessing.vignette.enabled}
@@ -893,7 +941,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
             {/* BaoCut-inspired Edit Receipts & Snapshot Rollback */}
             <div className="flex flex-col gap-1.5 pt-1">
               <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
-                <History size={12} /> Recibos de Edición ({receipts.length})
+                <History size={12} /> {tx("Recibos de Edición (")}{receipts.length})
               </div>
               {receipts.slice(0, 8).map((r) => (
                 <div
@@ -911,7 +959,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
                     <button
                       className="studio-btn px-1.5 py-1"
                       onClick={() => void restoreSnapshot(r.snapshotId!)}
-                      title="Restaurar snapshot previo"
+                      title={tx("Restaurar snapshot previo")}
                     >
                       <RotateCcw size={11} />
                     </button>

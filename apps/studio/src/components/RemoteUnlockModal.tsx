@@ -3,8 +3,10 @@ import { KeyRound, Loader2, Lock, ShieldCheck } from "lucide-react";
 import { studioApi } from "../lib/api";
 import { ensureBundledFontsLoaded } from "../lib/fonts";
 import { useStudioStore } from "../store/useStudioStore";
+import { tx, useUiText } from "../i18n";
 
 export const RemoteUnlockModal: React.FC = () => {
+  useUiText();
   const remoteAuthRequired = useStudioStore((s) => s.remoteAuthRequired);
   const remoteAuthMessage = useStudioStore((s) => s.remoteAuthMessage);
   const setRemoteAuthRequired = useStudioStore((s) => s.setRemoteAuthRequired);
@@ -22,7 +24,7 @@ export const RemoteUnlockModal: React.FC = () => {
     e.preventDefault();
     const cleaned = token.trim();
     if (!cleaned) {
-      setErrorMsg("Pega el código de acceso móvil o el Bearer Token MCP.");
+      setErrorMsg(tx("Pega el código de acceso móvil o el Bearer Token MCP."));
       return;
     }
 
@@ -45,16 +47,16 @@ export const RemoteUnlockModal: React.FC = () => {
       setToken("");
       setRemoteAuthRequired(false, null);
       clearError();
-      setBusyNotice("Sesión remota autorizada con cookie HttpOnly segura.");
+      setBusyNotice(tx("Sesión remota autorizada con cookie HttpOnly segura."));
       window.setTimeout(() => setBusyNotice(null), 2800);
       void ensureBundledFontsLoaded();
       await bootstrap();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.includes("401") || msg.includes("invalid_remote_token")) {
-        setErrorMsg("Código o token incorrecto. Copia la URL Segura para Móvil desde tu PC en Ajustes › Conexión Remota.");
+        setErrorMsg(tx("Código o token incorrecto. Copia la URL Segura para Móvil desde tu PC en Ajustes › Conexión Remota."));
       } else if (msg.includes("429")) {
-        setErrorMsg("Demasiados intentos fallidos. Espera unos minutos antes de reintentar.");
+        setErrorMsg(tx("Demasiados intentos fallidos. Espera unos minutos antes de reintentar."));
       } else {
         setErrorMsg(msg);
       }
@@ -84,12 +86,10 @@ export const RemoteUnlockModal: React.FC = () => {
           </div>
           <div className="min-w-0">
             <h2 className="text-[15px] font-semibold leading-tight" style={{ color: "var(--text-primary)" }}>
-              Acceso Remoto Protegido
-            </h2>
+              {tx("Acceso Remoto Protegido")}{" "}</h2>
             <p className="text-[11.5px] mt-1 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-              Estás entrando a Storia Studio mediante un túnel público. Abre la{" "}
-              <strong style={{ color: "var(--accent-teal)" }}>URL Segura para Móvil</strong> desde tu PC (Ajustes › Conexión Remota) o pega tu código de acceso aquí.
-            </p>
+              {tx("Estás entrando a Storia Studio mediante un túnel público. Abre la")}{" "}
+              <strong style={{ color: "var(--accent-teal)" }}>{tx("URL Segura para Móvil")}</strong> {tx("desde tu PC (Ajustes › Conexión Remota) o pega tu código de acceso aquí.")}{" "}</p>
           </div>
         </div>
 
@@ -108,8 +108,7 @@ export const RemoteUnlockModal: React.FC = () => {
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-2.5">
           <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-            Código móvil, enlace completo o Bearer Token MCP
-            <input
+            {tx("Código móvil, enlace completo o Bearer Token MCP")}{" "}<input
               type="password"
               autoFocus
               autoComplete="off"
@@ -127,8 +126,7 @@ export const RemoteUnlockModal: React.FC = () => {
             className="studio-btn studio-btn-accent justify-center !py-2 !text-[12px] font-semibold disabled:opacity-50"
           >
             {submitting ? <Loader2 size={14} className="animate-spin" /> : <KeyRound size={14} />}
-            Desbloquear sesión segura
-          </button>
+            {tx("Desbloquear sesión segura")}{" "}</button>
         </form>
 
         <div
@@ -137,8 +135,7 @@ export const RemoteUnlockModal: React.FC = () => {
         >
           <ShieldCheck size={14} className="shrink-0 mt-0.5" style={{ color: "var(--accent-teal)" }} />
           <span>
-            Al desbloquear, tu navegador guarda una cookie cifrada <code className="font-mono-code">HttpOnly</code> válida por 7 días. Las API keys y ajustes del túnel permanecen bloqueados fuera del equipo principal.
-          </span>
+            {tx("Al desbloquear, tu navegador guarda una cookie cifrada")}{" "}<code className="font-mono-code">HttpOnly</code> {tx("válida por 7 días. Las API keys y ajustes del túnel permanecen bloqueados fuera del equipo principal.")}{" "}</span>
         </div>
       </div>
     </div>

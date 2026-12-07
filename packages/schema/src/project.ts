@@ -58,7 +58,23 @@ export const AssetSchema = z.object({
   scaleMode: ScaleModeSchema.default("linear"),
   tags: z.array(z.string().max(48)).default([]),
   provenance: z.object({
-    source: z.enum(["local", "imported_legacy", "generated", "openverse", "svgrepo", "google_fonts"]).default("local"),
+    source: z
+      .enum([
+        "local",
+        "imported_legacy",
+        "generated",
+        "openverse",
+        "svgrepo",
+        "google_fonts",
+        "pexels",
+        "pixabay",
+        "wikipedia",
+        "wikimedia",
+        "fandom",
+        "safebooru",
+        "wallhaven",
+      ])
+      .default("local"),
     license: z.string().max(120).optional(),
     author: z.string().max(120).optional(),
     url: z.string().max(512).optional(),
@@ -227,6 +243,14 @@ export const TransitionTypeSchema = z.enum([
   "match_cut",
   "morph",
   "pixelate",
+  "depth_zoom_3d",
+  "card_flip_3d",
+  "cube_rotate_3d",
+  "dof_blur_cross",
+  "anamorphic_flare_wipe",
+  "parallax_wipe_25d",
+  "ink_brush_wipe",
+  "portal_vortex",
 ]);
 export type TransitionType = z.infer<typeof TransitionTypeSchema>;
 
@@ -301,6 +325,12 @@ export const LayerEnterAnimSchema = z.enum([
   "unfold_y",
   "rise_spring",
   "spiral_in",
+  "draw_reveal",
+  "depth_rise",
+  "perspective_drop_3d",
+  "anticipate_pop",
+  "hologram_materialize",
+  "depth_zoom_in",
 ]);
 export type LayerEnterAnim = z.infer<typeof LayerEnterAnimSchema>;
 
@@ -349,6 +379,11 @@ export const LayerLoopMotionSchema = z.enum([
   "tilt_rock",
   "hover_drift",
   "rubber_pulse",
+  "signal_pulse",
+  "parallax_glide",
+  "levitate_3d",
+  "cinematic_drift_25d",
+  "turntable_3d",
 ]);
 export type LayerLoopMotion = z.infer<typeof LayerLoopMotionSchema>;
 
@@ -427,9 +462,20 @@ export const ProceduralSetSchema = z.enum([
   "mythic_temple_b8",
   "stylized_3d_stage",
   "kurzgesagt_cosmos",
+  "kurzgesagt_ocean",
+  "kurzgesagt_biology",
+  "kurzgesagt_energy",
   "anime_sky_cel",
   "retro_psx_arena",
   "paper_cutout_stage",
+  "scitech_dotgrid",
+  "cutaway_strata",
+  "contour_chamber",
+  "diorama_25d_stage",
+  "studio_3d_world",
+  "hybrid_2d3d_world",
+  "hybrid_3d_cyberstreet",
+  "hybrid_3d_sanctuary",
 ]);
 
 export const BackgroundLayerSchema = BaseLayerSchema.extend({
@@ -519,7 +565,21 @@ export const CharacterLayerSchema = BaseLayerSchema.extend({
 
 export const TextLayerSchema = BaseLayerSchema.extend({
   type: z.literal("text"),
-  variant: z.enum(["free", "kinetic_title", "tag", "callout", "stat_pop"]).default("free"),
+  variant: z
+    .enum([
+      "free",
+      "kinetic_title",
+      "tag",
+      "callout",
+      "stat_pop",
+      "doc_pill",
+      "citation_card",
+      "terminal_cmd",
+      "odometer_stat",
+      "strike_badge",
+      "kurzgesagt_card",
+    ])
+    .default("free"),
   text: z.string().min(1).max(400),
   subtitle: z.string().max(240).optional(),
   kicker: z.string().max(120).optional(),
@@ -562,6 +622,18 @@ export const ShapeKindSchema = z.enum([
   "pie",
   "heart",
   "spark",
+  "dimension_ruler",
+  "chip_grid",
+  "halftone_disc",
+  "radar_cone",
+  "oscilloscope",
+  "battery_gauge",
+  "force_arrow",
+  "bar_chart",
+  "line_chart",
+  "progress_bar",
+  "zoom_circle",
+  "leader_callout",
 ]);
 export type ShapeKind = z.infer<typeof ShapeKindSchema>;
 
@@ -600,11 +672,46 @@ export const VfxLayerSchema = BaseLayerSchema.extend({
     "speed_lines",
     "impact_burst",
     "light_leak",
+    "flashlight_beam",
+    "dot_matrix_overlay",
+    "pyrite_sparkle",
+    "onion_echo",
+    "volumetric_fog",
+    "floating_embers_3d",
   ]),
   intensity: z.number().min(0).max(2).default(0.8),
   color: HexColorSchema.default("#ffd447"),
   seed: z.number().int().default(7),
 });
+
+export const ChromaKeySchema = z.object({
+  enabled: z.boolean().default(false),
+  keyColor: HexColorSchema.default("#00ff00"),
+  similarity: z.number().min(0.01).max(0.95).default(0.35),
+  smoothness: z.number().min(0.005).max(0.5).default(0.12),
+  spillSuppression: z.number().min(0).max(1).default(0.55),
+});
+export type ChromaKeyConfig = z.infer<typeof ChromaKeySchema>;
+
+export const VideoLayerSchema = BaseLayerSchema.extend({
+  type: z.literal("video"),
+  assetId: IdSchema,
+  /** Start trim inside source video file (seconds). */
+  trimStart: z.number().min(0).default(0),
+  playbackRate: z.number().min(0.1).max(8).default(1),
+  muted: z.boolean().default(false),
+  volume: z.number().min(0).max(2).default(1),
+  loop: z.boolean().default(false),
+  fit: z.enum(["contain", "cover", "stretch"]).default("contain"),
+  /** Normalized width relative to canvas short side (or full canvas when fit='cover'). */
+  widthNorm: z.number().min(0.05).max(4).default(1),
+  heightNorm: z.number().min(0.05).max(4).optional(),
+  scaleMode: ScaleModeSchema.default("linear"),
+  chromaKey: ChromaKeySchema.optional(),
+  colorAdjust: LayerColorAdjustSchema.optional(),
+  shadow: LayerShadowSchema.optional(),
+});
+export type VideoLayer = z.infer<typeof VideoLayerSchema>;
 
 export const PipLayerSchema = BaseLayerSchema.extend({
   type: z.literal("pip"),
@@ -625,6 +732,7 @@ export const PipLayerSchema = BaseLayerSchema.extend({
 export const LayerSchema = z.discriminatedUnion("type", [
   BackgroundLayerSchema,
   SpriteLayerSchema,
+  VideoLayerSchema,
   CharacterLayerSchema,
   TextLayerSchema,
   ShapeLayerSchema,
@@ -696,6 +804,10 @@ export const EffectClipTypeSchema = z.enum([
   "cold_cinema",
   "prism_refract",
   "strobe_flash",
+  "tilt_shift_dof",
+  "anamorphic_bloom",
+  "spiderverse_halftone",
+  "filmic_teal_orange",
   // Motion / Camera Effects
   "camera_shake",
   "handheld_drift",
@@ -709,6 +821,13 @@ export const EffectClipTypeSchema = z.enum([
   "earthquake_heavy",
   "orbit_drift",
   "vertigo_tilt",
+  "vertical_pan_dive",
+  "camera_orbit_3d",
+  "crane_reveal",
+  "dolly_push_3d",
+  "rack_focus_dof",
+  "parallax_sway_25d",
+  "cinematic_tracking",
   // Visual / Atmospheric Overlays
   "speed_lines",
   "light_leaks",
@@ -725,6 +844,12 @@ export const EffectClipTypeSchema = z.enum([
   "lens_flare_sweep",
   "fireflies",
   "starfield",
+  "flashlight_beam",
+  "dot_matrix_overlay",
+  "pyrite_sparkle",
+  "onion_echo",
+  "volumetric_fog",
+  "floating_embers_3d",
 ]);
 export type EffectClipType = z.infer<typeof EffectClipTypeSchema>;
 
@@ -823,11 +948,44 @@ export const TimelineMarkerSchema = z.object({
 });
 export type TimelineMarker = z.infer<typeof TimelineMarkerSchema>;
 
+export const BeatGridSchema = z.object({
+  bpm: z.number().min(30).max(300),
+  beats: z.array(z.number().min(0)).default([]),
+  strongBeats: z.array(z.number().min(0)).default([]),
+  sourceClipId: IdSchema.optional(),
+  sourceAssetId: IdSchema.optional(),
+  snapEnabled: z.boolean().default(true),
+});
+export type BeatGrid = z.infer<typeof BeatGridSchema>;
+
+export const ProjectWorkflowStatusSchema = z.enum([
+  "draft",
+  "in_progress",
+  "review",
+  "completed",
+  "archived",
+]);
+export type ProjectWorkflowStatus = z.infer<typeof ProjectWorkflowStatusSchema>;
+
+export const ProjectAutoPublishConfigSchema = z.object({
+  enabled: z.boolean().default(false),
+  autoExportOnComplete: z.boolean().default(true),
+  autoGenerateMetadata: z.boolean().default(true),
+  targetAccountIds: z.array(IdSchema).default([]),
+  exportTemplateId: IdSchema.optional(),
+  scheduleMode: z.enum(["draft_queue", "smart_schedule", "immediate"]).default("draft_queue"),
+  tone: z.enum(["educational", "viral", "professional", "storytelling", "news"]).default("viral"),
+  language: z.enum(["en", "es", "pt", "ja", "fr", "de"]).default("en"),
+});
+export type ProjectAutoPublishConfig = z.infer<typeof ProjectAutoPublishConfigSchema>;
+
 export const ProjectSchema = z.object({
   schemaVersion: z.literal(SCHEMA_VERSION).default(SCHEMA_VERSION),
   id: IdSchema,
   name: z.string().min(1).max(160),
   description: z.string().max(1000).default(""),
+  status: ProjectWorkflowStatusSchema.default("draft"),
+  autoPublish: ProjectAutoPublishConfigSchema.default({}),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
   canvas: CanvasConfigSchema.default({}),
@@ -840,6 +998,7 @@ export const ProjectSchema = z.object({
   audioTracks: z.array(AudioTrackSchema).default([]),
   subtitles: SubtitleTrackSchema.default({}),
   markers: z.array(TimelineMarkerSchema).default([]),
+  beatGrid: BeatGridSchema.optional(),
   postProcessing: PostProcessingSchema.default({}),
   exportSettings: ExportSettingsSchema.default({}),
   metadata: z.object({

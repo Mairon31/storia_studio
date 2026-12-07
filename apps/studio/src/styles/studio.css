@@ -3,12 +3,13 @@
 :root,
 [data-theme="dark"] {
   --bg-canvas: #0b0c10;
+  --bg-sidebar: #0e1016;
   --bg-stage: #07080b;
   --glass-surface: rgba(20, 22, 28, 0.72);
   --glass-surface-elevated: rgba(28, 31, 39, 0.82);
-  --glass-hover: rgba(255, 255, 255, 0.06);
-  --glass-active: rgba(247, 200, 214, 0.14);
-  --border-subtle: rgba(255, 255, 255, 0.09);
+  --glass-hover: rgba(255, 255, 255, 0.055);
+  --glass-active: rgba(247, 200, 214, 0.12);
+  --border-subtle: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.16);
   --text-primary: #f3f4f6;
   --text-secondary: #a1a7b3;
@@ -19,10 +20,22 @@
   --accent-teal: #4ce6c8;
   --accent-danger: #ff6470;
   --shadow-glass: 0 12px 36px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --control-bg: rgba(255, 255, 255, 0.055);
+  --control-bg-hover: rgba(255, 255, 255, 0.11);
+  --control-border: rgba(255, 255, 255, 0.22);
+  --control-border-hover: rgba(247, 200, 214, 0.65);
+  --control-track: rgba(255, 255, 255, 0.13);
+  --control-track-hover: rgba(255, 255, 255, 0.20);
+  --control-fill: var(--accent-primary);
+  --control-thumb-bg: #ffffff;
+  --control-thumb-border: rgba(17, 18, 22, 0.18);
+  --control-thumb-shadow: 0 1px 4px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.14);
+  --control-ring: rgba(247, 200, 214, 0.28);
 }
 
 [data-theme="light"] {
   --bg-canvas: #eeeff2;
+  --bg-sidebar: #f6f7f9;
   --bg-stage: #e4e6eb;
   --glass-surface: rgba(255, 255, 255, 0.76);
   --glass-surface-elevated: rgba(255, 255, 255, 0.90);
@@ -39,6 +52,17 @@
   --accent-teal: #0f8a75;
   --accent-danger: #d63644;
   --shadow-glass: 0 10px 30px rgba(15, 20, 30, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --control-bg: rgba(15, 17, 22, 0.05);
+  --control-bg-hover: rgba(15, 17, 22, 0.09);
+  --control-border: rgba(15, 17, 22, 0.24);
+  --control-border-hover: rgba(20, 22, 28, 0.58);
+  --control-track: rgba(15, 17, 22, 0.14);
+  --control-track-hover: rgba(15, 17, 22, 0.22);
+  --control-fill: var(--accent-primary);
+  --control-thumb-bg: #ffffff;
+  --control-thumb-border: rgba(20, 22, 28, 0.22);
+  --control-thumb-shadow: 0 1px 4px rgba(15, 20, 30, 0.22), 0 0 0 1px rgba(15, 17, 22, 0.08);
+  --control-ring: rgba(20, 22, 28, 0.18);
 }
 
 html,
@@ -71,6 +95,26 @@ body,
   -webkit-backdrop-filter: blur(24px) saturate(145%);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-glass);
+}
+
+.studio-panel {
+  background: var(--glass-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+}
+
+.studio-workspace-container {
+  width: 100%;
+  max-width: 1180px;
+  margin-left: auto;
+  margin-right: auto;
+  padding: 1.5rem 1.25rem 2.5rem;
+}
+
+@media (min-width: 640px) {
+  .studio-workspace-container {
+    padding: 2rem 1.75rem 3rem;
+  }
 }
 
 .studio-input {
@@ -133,6 +177,236 @@ body,
 
 .font-mono-code {
   font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+/* ============================================================================
+   Unified Studio Controls: Checkboxes & Range Sliders (Dark / Light Glass)
+   Placed in @layer base so Tailwind utilities (w-*, flex-1, hidden) still win.
+   ============================================================================ */
+@layer base {
+  input[type="checkbox"] {
+    appearance: none;
+    -webkit-appearance: none;
+    position: relative;
+    display: inline-grid;
+    place-content: center;
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+    margin: 0;
+    border-radius: 5px;
+    background-color: var(--control-bg);
+    border: 1px solid var(--control-border);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    vertical-align: middle;
+    cursor: pointer;
+    outline: none;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      box-shadow 150ms ease,
+      transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  input[type="checkbox"]::after {
+    content: "";
+    width: 10px;
+    height: 10px;
+    background-color: var(--accent-ink);
+    opacity: 0;
+    transform: scale(0.45);
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M2.3 6.2L4.9 8.8L9.7 3.4' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M2.3 6.2L4.9 8.8L9.7 3.4' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-position: center;
+    mask-position: center;
+    -webkit-mask-size: contain;
+    mask-size: contain;
+    transition:
+      transform 160ms cubic-bezier(0.22, 1.35, 0.36, 1),
+      opacity 120ms ease;
+  }
+
+  input[type="checkbox"]:hover:not(:disabled) {
+    background-color: var(--control-bg-hover);
+    border-color: var(--control-border-hover);
+  }
+
+  input[type="checkbox"]:active:not(:disabled) {
+    transform: scale(0.91);
+  }
+
+  input[type="checkbox"]:checked,
+  input[type="checkbox"]:indeterminate {
+    background-color: var(--accent-primary);
+    border-color: var(--accent-primary);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+  }
+
+  input[type="checkbox"]:checked:hover:not(:disabled),
+  input[type="checkbox"]:indeterminate:hover:not(:disabled) {
+    background-color: var(--accent-primary);
+    border-color: var(--accent-primary);
+    filter: brightness(1.04);
+  }
+
+  input[type="checkbox"]:checked::after {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  input[type="checkbox"]:indeterminate::after {
+    width: 8px;
+    height: 2px;
+    border-radius: 999px;
+    -webkit-mask-image: none;
+    mask-image: none;
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  input[type="checkbox"]:focus-visible {
+    box-shadow: 0 0 0 2.5px var(--control-ring);
+  }
+
+  input[type="checkbox"]:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+
+  /* Range Sliders */
+  input[type="range"] {
+    appearance: none;
+    -webkit-appearance: none;
+    background: transparent;
+    height: 18px;
+    margin: 0;
+    padding: 0;
+    cursor: pointer;
+    outline: none;
+    vertical-align: middle;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 999px;
+    background: linear-gradient(
+      to right,
+      var(--control-fill) 0%,
+      var(--control-fill) var(--range-pct, 0%),
+      var(--control-track) var(--range-pct, 0%),
+      var(--control-track) 100%
+    );
+    box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.22);
+    transition: background 140ms ease, height 120ms ease;
+  }
+
+  input[type="range"]:hover:not(:disabled)::-webkit-slider-runnable-track {
+    background: linear-gradient(
+      to right,
+      var(--control-fill) 0%,
+      var(--control-fill) var(--range-pct, 0%),
+      var(--control-track-hover) var(--range-pct, 0%),
+      var(--control-track-hover) 100%
+    );
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 13px;
+    height: 13px;
+    margin-top: -4.5px;
+    border-radius: 999px;
+    background: var(--control-thumb-bg);
+    border: 1.5px solid var(--control-thumb-border);
+    box-shadow: var(--control-thumb-shadow);
+    cursor: grab;
+    transition:
+      transform 140ms cubic-bezier(0.22, 1.35, 0.36, 1),
+      box-shadow 140ms ease,
+      border-color 140ms ease;
+  }
+
+  input[type="range"]:hover:not(:disabled)::-webkit-slider-thumb {
+    transform: scale(1.14);
+    border-color: var(--accent-primary);
+    box-shadow: var(--control-thumb-shadow), 0 0 0 3px var(--control-ring);
+  }
+
+  input[type="range"]:active:not(:disabled)::-webkit-slider-thumb {
+    cursor: grabbing;
+    transform: scale(1.2);
+    border-color: var(--accent-primary);
+    box-shadow: var(--control-thumb-shadow), 0 0 0 4px var(--control-ring);
+  }
+
+  input[type="range"]:focus-visible::-webkit-slider-thumb {
+    border-color: var(--accent-primary);
+    box-shadow: var(--control-thumb-shadow), 0 0 0 3.5px var(--control-ring);
+  }
+
+  /* Firefox Range Track / Progress / Thumb */
+  input[type="range"]::-moz-range-track {
+    height: 4px;
+    border-radius: 999px;
+    background: var(--control-track);
+    box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.22);
+    border: none;
+  }
+
+  input[type="range"]:hover:not(:disabled)::-moz-range-track {
+    background: var(--control-track-hover);
+  }
+
+  input[type="range"]::-moz-range-progress {
+    height: 4px;
+    border-radius: 999px;
+    background: var(--control-fill);
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 13px;
+    height: 13px;
+    border-radius: 999px;
+    background: var(--control-thumb-bg);
+    border: 1.5px solid var(--control-thumb-border);
+    box-shadow: var(--control-thumb-shadow);
+    cursor: grab;
+    transition:
+      transform 140ms cubic-bezier(0.22, 1.35, 0.36, 1),
+      box-shadow 140ms ease,
+      border-color 140ms ease;
+  }
+
+  input[type="range"]:hover:not(:disabled)::-moz-range-thumb {
+    transform: scale(1.14);
+    border-color: var(--accent-primary);
+    box-shadow: var(--control-thumb-shadow), 0 0 0 3px var(--control-ring);
+  }
+
+  input[type="range"]:active:not(:disabled)::-moz-range-thumb {
+    cursor: grabbing;
+    transform: scale(1.2);
+    border-color: var(--accent-primary);
+    box-shadow: var(--control-thumb-shadow), 0 0 0 4px var(--control-ring);
+  }
+
+  input[type="range"]:focus-visible::-moz-range-thumb {
+    border-color: var(--accent-primary);
+    box-shadow: var(--control-thumb-shadow), 0 0 0 3.5px var(--control-ring);
+  }
+
+  input[type="range"]:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  input[type="range"]:disabled::-webkit-slider-thumb,
+  input[type="range"]:disabled::-moz-range-thumb {
+    cursor: not-allowed;
+  }
 }
 
 /* Subtle custom scrollbars */
@@ -491,15 +765,30 @@ body,
 /* Touch-friendly form controls on mobile/tablet touchscreens without inflating toolbar icons */
 @media (pointer: coarse) {
   input[type="range"] {
-    min-height: 24px;
+    min-height: 26px;
+  }
+  input[type="range"]::-webkit-slider-runnable-track,
+  input[type="range"]::-moz-range-track,
+  input[type="range"]::-moz-range-progress {
+    height: 5px;
   }
   input[type="range"]::-webkit-slider-thumb {
-    width: 17px;
-    height: 17px;
+    width: 18px;
+    height: 18px;
+    margin-top: -6.5px;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
   }
   input[type="checkbox"] {
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
+    border-radius: 6px;
+  }
+  input[type="checkbox"]::after {
+    width: 12px;
+    height: 12px;
   }
 }
 

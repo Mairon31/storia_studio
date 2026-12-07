@@ -39,6 +39,7 @@ import { Inspector } from "./Inspector";
 import { LeftSidebar } from "./LeftSidebar";
 import { Timeline } from "./Timeline";
 import { Viewport } from "./Viewport";
+import { tx, useUiText } from "../i18n";
 
 type MobileDrawerId = "inspector" | LeftTab;
 
@@ -57,6 +58,7 @@ const MOBILE_TOOLS: ToolItem[] = [
   { id: "transitions", label: "Transic.", icon: <Shuffle size={18} className="shrink-0" /> },
   { id: "effects", label: "Efectos", icon: <Sparkles size={18} className="shrink-0" /> },
   { id: "vectors", label: "Vectores", icon: <Shapes size={18} className="shrink-0" /> },
+  { id: "media", label: "Media", icon: <Clapperboard size={18} className="shrink-0" /> },
   { id: "cast", label: "Elenco", icon: <Users size={18} className="shrink-0" /> },
   { id: "assets", label: "Assets", icon: <FolderOpen size={18} className="shrink-0" /> },
   { id: "fx", label: "Look", icon: <SlidersHorizontal size={18} className="shrink-0" /> },
@@ -72,6 +74,7 @@ export interface MobileStudioLayoutProps {
 }
 
 export const MobileStudioLayout: React.FC<MobileStudioLayoutProps> = ({ layout }) => {
+  useUiText();
   const project = useStudioStore((s) => s.project);
   const projectsList = useStudioStore((s) => s.projectsList);
   const activeLeftTab = useStudioStore((s) => s.activeLeftTab);
@@ -203,7 +206,7 @@ export const MobileStudioLayout: React.FC<MobileStudioLayoutProps> = ({ layout }
         <button
           className="studio-btn !w-8 !h-8 !p-0 shrink-0"
           onClick={() => setActiveView("home")}
-          title="Inicio · Proyectos"
+          title={tx("Inicio · Proyectos")}
         >
           <Home size={15} />
         </button>
@@ -216,26 +219,26 @@ export const MobileStudioLayout: React.FC<MobileStudioLayoutProps> = ({ layout }
           }`}
           value={project.id}
           onChange={(e) => void loadProject(e.target.value, true)}
-          title="Cambiar proyecto"
+          title={tx("Cambiar proyecto")}
         >
           {!projectsList.some((p) => p.id === project.id) && (
             <option value={project.id} style={{ background: "#14161c", color: "#f3f4f6" }}>
-              {project.name}
+              {tx(project.name)}
             </option>
           )}
           {projectsList.map((p) => (
             <option key={p.id} value={p.id} style={{ background: "#14161c", color: "#f3f4f6" }}>
-              {p.name}
+              {tx(p.name)}
             </option>
           ))}
         </select>
 
         {layout.isTablet && (
           <>
-            <button className="studio-btn !w-8 !h-8 !p-0 shrink-0" onClick={handleUndo} title="Deshacer">
+            <button className="studio-btn !w-8 !h-8 !p-0 shrink-0" onClick={handleUndo} title={tx("Deshacer")}>
               <Undo2 size={14} />
             </button>
-            <button className="studio-btn !w-8 !h-8 !p-0 shrink-0" onClick={handleRedo} title="Rehacer">
+            <button className="studio-btn !w-8 !h-8 !p-0 shrink-0" onClick={handleRedo} title={tx("Rehacer")}>
               <Redo2 size={14} />
             </button>
           </>
@@ -254,7 +257,7 @@ export const MobileStudioLayout: React.FC<MobileStudioLayoutProps> = ({ layout }
                 { op: "exportSettings.update", patch: { aspectRatio: e.target.value as AspectRatio } },
               ])
             }
-            title="Relación de aspecto"
+            title={tx("Relación de aspecto")}
           >
             <option value="9:16" style={{ background: "#14161c", color: "#f3f4f6" }}>9:16</option>
             <option value="16:9" style={{ background: "#14161c", color: "#f3f4f6" }}>16:9</option>
@@ -270,7 +273,7 @@ export const MobileStudioLayout: React.FC<MobileStudioLayoutProps> = ({ layout }
                 { op: "exportSettings.update", patch: { resolution: e.target.value as ResolutionPreset } },
               ])
             }
-            title="Resolución"
+            title={tx("Resolución")}
           >
             <option value="360p" style={{ background: "#14161c", color: "#f3f4f6" }}>360p</option>
             <option value="720p" style={{ background: "#14161c", color: "#f3f4f6" }}>720p</option>
@@ -304,7 +307,7 @@ export const MobileStudioLayout: React.FC<MobileStudioLayoutProps> = ({ layout }
           <button
             className={`studio-btn !h-8 !px-2 !text-[10.5px] font-mono-code shrink-0 ${quickMenuOpen ? "studio-btn-active" : ""}`}
             onClick={() => setQuickMenuOpen((v) => !v)}
-            title="Formato, guardar y opciones"
+            title={tx("Formato, guardar y opciones")}
           >
             <Sliders size={13} className="shrink-0" />
             <span>{project.canvas.resolution}</span>
@@ -314,28 +317,28 @@ export const MobileStudioLayout: React.FC<MobileStudioLayoutProps> = ({ layout }
             <button
               className="studio-btn !w-8 !h-8 !p-0"
               onClick={() => void saveProjectNow()}
-              title="Guardar proyecto"
+              title={tx("Guardar proyecto")}
             >
               <Save size={14} />
             </button>
             <button
               className={`studio-btn !w-8 !h-8 !p-0 ${showSafeZones ? "studio-btn-active" : ""}`}
               onClick={toggleSafeZones}
-              title="Zonas seguras"
+              title={tx("Zonas seguras")}
             >
               <Frame size={14} />
             </button>
             <button
               className={`studio-btn !w-8 !h-8 !p-0 ${snapEnabled ? "studio-btn-active" : ""}`}
               onClick={toggleSnap}
-              title="Ajuste magnético"
+              title={tx("Ajuste magnético")}
             >
               <Magnet size={14} />
             </button>
             <button
               className="studio-btn !w-8 !h-8 !p-0"
               onClick={toggleTheme}
-              title="Cambiar tema"
+              title={tx("Cambiar tema")}
             >
               {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
             </button>
@@ -343,23 +346,23 @@ export const MobileStudioLayout: React.FC<MobileStudioLayoutProps> = ({ layout }
               <button
                 className={`studio-btn !h-8 !px-2 !text-[11px] ${tabletInspectorOpen ? "studio-btn-active" : ""}`}
                 onClick={() => setTabletInspectorOpen((v) => !v)}
-                title="Mostrar / ocultar Inspector"
+                title={tx("Mostrar / ocultar Inspector")}
               >
                 <Layers size={13} />
-                <span className="hidden lg:inline">Inspector</span>
+                <span className="hidden lg:inline">{tx("Inspector")}</span>
               </button>
             )}
             <button
               className="studio-btn !w-8 !h-8 !p-0"
               onClick={() => setUiLayoutMode("desktop")}
-              title="Cambiar a interfaz de Escritorio"
+              title={tx("Cambiar a interfaz de Escritorio")}
             >
               <Monitor size={14} />
             </button>
             <button
               className="studio-btn !w-8 !h-8 !p-0"
               onClick={() => setSettingsModalOpen(true)}
-              title="Configuración"
+              title={tx("Configuración")}
             >
               <Settings size={14} />
             </button>
@@ -370,7 +373,7 @@ export const MobileStudioLayout: React.FC<MobileStudioLayoutProps> = ({ layout }
                 border: "1px solid var(--border-subtle)",
                 color: wsStatus === "connected" ? "var(--accent-teal)" : "var(--text-muted)",
               }}
-              title={wsStatus === "connected" ? "Conectado en tiempo real" : "Modo local"}
+              title={wsStatus === "connected" ? tx("Conectado en tiempo real") : tx("Modo local")}
             >
               {wsStatus === "connected" ? <Wifi size={11} /> : <WifiOff size={11} />}
               <span className="hidden md:inline">{isSaving ? "..." : wsStatus === "connected" ? "LIVE" : "LOCAL"}</span>
@@ -383,7 +386,7 @@ export const MobileStudioLayout: React.FC<MobileStudioLayoutProps> = ({ layout }
           onClick={() => setExportModalOpen(true)}
         >
           <Download size={13} className="shrink-0" />
-          <span>{isPhonePortrait ? "Export" : "Exportar"}</span>
+          <span>{isPhonePortrait ? tx("Export") : tx("Exportar")}</span>
         </button>
       </div>
 
@@ -397,14 +400,13 @@ export const MobileStudioLayout: React.FC<MobileStudioLayoutProps> = ({ layout }
           >
             <div className="flex items-center justify-between">
               <span className="text-[10.5px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
-                Formato y Opciones
-              </span>
+                {tx("Formato y Opciones")}{" "}</span>
               <div
                 className="flex items-center gap-1.5 text-[10px] font-mono-code"
                 style={{ color: wsStatus === "connected" ? "var(--accent-teal)" : "var(--text-muted)" }}
               >
                 {wsStatus === "connected" ? <Wifi size={11} /> : <WifiOff size={11} />}
-                {isSaving ? "Guardando" : wsStatus === "connected" ? "LIVE" : "LOCAL"}
+                {isSaving ? tx("Guardando") : wsStatus === "connected" ? "LIVE" : "LOCAL"}
               </div>
             </div>
 
@@ -477,7 +479,7 @@ export const MobileStudioLayout: React.FC<MobileStudioLayoutProps> = ({ layout }
             >
               {Object.values(SHADER_PRESET_PLUGINS).map((p) => (
                 <option key={p.id} value={p.id} style={{ background: "#14161c", color: "#f3f4f6" }}>
-                  Shader: {p.label}
+                  {tx("Shader:")}{" "}{tx(p.label)}
                 </option>
               ))}
             </select>
@@ -490,8 +492,7 @@ export const MobileStudioLayout: React.FC<MobileStudioLayoutProps> = ({ layout }
                   setQuickMenuOpen(false);
                 }}
               >
-                <Save size={12} /> Guardar
-              </button>
+                <Save size={12} /> {tx("Guardar")}{" "}</button>
               <button
                 className="studio-btn !py-2 !text-[11px] justify-center"
                 onClick={() => {
@@ -499,26 +500,23 @@ export const MobileStudioLayout: React.FC<MobileStudioLayoutProps> = ({ layout }
                   setSettingsModalOpen(true);
                 }}
               >
-                <Settings size={12} /> Ajustes
-              </button>
+                <Settings size={12} /> {tx("Ajustes")}{" "}</button>
               <button
                 className={`studio-btn !py-2 !text-[11px] justify-center ${showSafeZones ? "studio-btn-active" : ""}`}
                 onClick={toggleSafeZones}
               >
-                <Frame size={12} /> Safe Zones
-              </button>
+                <Frame size={12} /> {tx("Safe Zones")}{" "}</button>
               <button
                 className={`studio-btn !py-2 !text-[11px] justify-center ${snapEnabled ? "studio-btn-active" : ""}`}
                 onClick={toggleSnap}
               >
-                <Magnet size={12} /> Imán
-              </button>
+                <Magnet size={12} /> {tx("Imán")}{" "}</button>
               <button
                 className="studio-btn !py-2 !text-[11px] justify-center"
                 onClick={toggleTheme}
               >
                 {theme === "dark" ? <Sun size={12} /> : <Moon size={12} />}
-                {theme === "dark" ? "Tema claro" : "Tema oscuro"}
+                {theme === "dark" ? tx("Tema claro") : tx("Tema oscuro")}
               </button>
               <button
                 className="studio-btn !py-2 !text-[11px] justify-center"
@@ -527,8 +525,7 @@ export const MobileStudioLayout: React.FC<MobileStudioLayoutProps> = ({ layout }
                   setQuickMenuOpen(false);
                 }}
               >
-                <Monitor size={12} /> Vista PC
-              </button>
+                <Monitor size={12} /> {tx("Vista PC")}{" "}</button>
             </div>
           </div>
         </>
@@ -556,7 +553,7 @@ export const MobileStudioLayout: React.FC<MobileStudioLayoutProps> = ({ layout }
                   className={`mobile-rail-btn ${active ? "mobile-rail-btn-active" : ""}`}
                 >
                   {t.icon}
-                  <span className="truncate max-w-full">{t.label}</span>
+                  <span className="truncate max-w-full">{tx(t.label)}</span>
                 </button>
               );
             })}
@@ -570,12 +567,12 @@ export const MobileStudioLayout: React.FC<MobileStudioLayoutProps> = ({ layout }
                 style={{ borderColor: "var(--border-subtle)" }}
               >
                 <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--accent-primary)" }}>
-                  {TABLET_LEFT_TOOLS.find((t) => t.id === activeLeftTab)?.label ?? "Herramientas"}
+                  {tx(TABLET_LEFT_TOOLS.find((t) => t.id === activeLeftTab)?.label ?? "Herramientas")}
                 </span>
                 <button
                   className="studio-btn !p-1"
                   onClick={() => setTabletLeftOpen(false)}
-                  title="Contraer panel"
+                  title={tx("Contraer panel")}
                 >
                   <X size={13} />
                 </button>
@@ -635,14 +632,13 @@ export const MobileStudioLayout: React.FC<MobileStudioLayoutProps> = ({ layout }
               >
                 <span className="text-[11px] font-semibold flex items-center gap-1.5" style={{ color: "var(--accent-primary)" }}>
                   {activeToolDef?.icon}
-                  {activeToolDef?.label}
+                  {tx(activeToolDef?.label)}
                 </span>
                 <button
                   className="studio-btn studio-btn-accent !py-0.5 !px-2 !text-[10.5px]"
                   onClick={() => setActiveDrawer(null)}
                 >
-                  <Check size={12} /> Listo
-                </button>
+                  <Check size={12} /> {tx("Listo")}{" "}</button>
               </div>
               {activeDrawer === "inspector" ? <Inspector embedded /> : <LeftSidebar embedded hideRail />}
             </aside>
@@ -660,7 +656,7 @@ export const MobileStudioLayout: React.FC<MobileStudioLayoutProps> = ({ layout }
                   className={`mobile-rail-btn relative ${isActive ? "mobile-rail-btn-active" : ""}`}
                 >
                   {tool.icon}
-                  <span className="truncate max-w-full">{tool.label}</span>
+                  <span className="truncate max-w-full">{tx(tool.label)}</span>
                   {showBadge && !isActive && (
                     <span
                       className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full"
@@ -716,10 +712,10 @@ export const MobileStudioLayout: React.FC<MobileStudioLayoutProps> = ({ layout }
               className="px-1.5 py-0.5 rounded text-[9.5px] font-semibold uppercase tracking-wider shrink-0"
               style={{ background: "var(--glass-active)", color: "var(--accent-primary)" }}
             >
-              {selectionChip.kind}
+              {tx(selectionChip.kind)}
             </span>
             <span className="truncate" style={{ color: "var(--text-primary)" }}>
-              {selectionChip.name}
+              {tx(selectionChip.name)}
             </span>
           </div>
           <div className="flex items-center gap-1 shrink-0">
@@ -727,12 +723,11 @@ export const MobileStudioLayout: React.FC<MobileStudioLayoutProps> = ({ layout }
               className="studio-btn studio-btn-accent !h-7 !px-2.5 !text-[10.5px]"
               onClick={() => handleSelectTool(selectionChip.target)}
             >
-              <Layers size={11} /> Editar
-            </button>
+              <Layers size={11} /> {tx("Editar")}{" "}</button>
             <button
               className="studio-btn !w-7 !h-7 !p-0"
               onClick={clearSelection}
-              title="Deseleccionar"
+              title={tx("Deseleccionar")}
             >
               <X size={12} />
             </button>
@@ -757,24 +752,23 @@ export const MobileStudioLayout: React.FC<MobileStudioLayoutProps> = ({ layout }
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <span style={{ color: "var(--accent-primary)" }}>{activeToolDef?.icon}</span>
-                <span className="text-[12px] font-semibold truncate">{activeToolDef?.label}</span>
+                <span className="text-[12px] font-semibold truncate">{tx(activeToolDef?.label)}</span>
               </div>
 
               <div className="flex items-center gap-1 shrink-0">
                 <button
                   className="studio-btn !w-7 !h-7 !p-0"
                   onClick={() => setSheetSize((s) => (s === "half" ? "tall" : "half"))}
-                  title={sheetSize === "half" ? "Expandir panel" : "Reducir panel"}
+                  title={sheetSize === "half" ? tx("Expandir panel") : tx("Reducir panel")}
                 >
                   {sheetSize === "half" ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                 </button>
                 <button
                   className="studio-btn studio-btn-accent !h-7 !px-2.5 !text-[11px]"
                   onClick={() => setActiveDrawer(null)}
-                  title="Volver al timeline"
+                  title={tx("Volver al timeline")}
                 >
-                  <Check size={12} /> Listo
-                </button>
+                  <Check size={12} /> {tx("Listo")}{" "}</button>
               </div>
             </div>
           </div>
@@ -787,7 +781,7 @@ export const MobileStudioLayout: React.FC<MobileStudioLayoutProps> = ({ layout }
       {/* Bottom CapCut Signature Horizontal Tool Dock (Fixed-geometry non-colliding tiles) */}
       <nav
         className="glass-panel rounded-2xl px-1.5 pt-1.5 pb-safe shrink-0"
-        aria-label="Herramientas de edición"
+        aria-label={tx("Herramientas de edición")}
       >
         <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
           {MOBILE_TOOLS.map((tool) => {
@@ -801,7 +795,7 @@ export const MobileStudioLayout: React.FC<MobileStudioLayoutProps> = ({ layout }
                 style={isTabletPortrait ? { width: 70, height: 54, fontSize: 10.5 } : undefined}
               >
                 {tool.icon}
-                <span className="whitespace-nowrap truncate max-w-[56px]">{tool.label}</span>
+                <span className="whitespace-nowrap truncate max-w-[56px]">{tx(tool.label)}</span>
                 {showDot && !isActive && (
                   <span
                     className="absolute top-1.5 right-2 w-1.5 h-1.5 rounded-full"

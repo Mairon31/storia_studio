@@ -1,7 +1,7 @@
 ---
 layout: page
 title: Storia Studio
-titleTemplate: ":title — Editor de video 2D & Retro local-first"
+titleTemplate: ":title — Local-first 2D & Retro Video Editor"
 sidebar: false
 aside: false
 ---

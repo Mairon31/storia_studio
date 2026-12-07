@@ -1,24 +1,56 @@
+pub mod i18n;
+pub mod publisher;
 pub mod runtime;
 
+use i18n::{strings, Locale};
 use runtime::{
-    current_platform_label, launch_verified_update_installer, local_server_url, normalize_host_path,
-    open_in_system, probe_ffmpeg, probe_node, read_bind_config, resolve_storia_paths, BootSnapshot,
-    ServerSupervisor, ToolProbe, DEFAULT_PORT, LOOPBACK_ADDR,
+    clear_active_runtime_override, current_platform_label, desktop_bootstrap_config_path,
+    launch_verified_update_installer, local_server_url, normalize_host_path, open_in_system,
+    prepare_verified_update_installer, probe_ffmpeg, probe_node, read_bind_config,
+    read_close_to_tray, read_preferred_language, resolve_available_bind, resolve_storia_paths,
+    write_close_to_tray, write_preferred_language, BootSnapshot, ServerSupervisor, ToolProbe,
+    DEFAULT_PORT, LOOPBACK_ADDR,
 };
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tauri::menu::{Menu, MenuItem};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, RunEvent, State, Url};
+use tauri::{AppHandle, Manager, RunEvent, State, Url, WindowEvent, Wry};
 use tauri_plugin_dialog::DialogExt;
+
+struct TrayItems {
+    open: MenuItem<Wry>,
+    open_projects_view: MenuItem<Wry>,
+    open_browser: MenuItem<Wry>,
+    projects: MenuItem<Wry>,
+    background: MenuItem<Wry>,
+    restart: MenuItem<Wry>,
+    quit: MenuItem<Wry>,
+}
 
 struct DesktopAppState {
     supervisor: Arc<ServerSupervisor>,
     snapshot: Arc<Mutex<BootSnapshot>>,
     resource_dir: Option<PathBuf>,
+    app_data_dir: Option<PathBuf>,
+    locale: Arc<Mutex<Locale>>,
+    close_to_tray: Arc<AtomicBool>,
+    boot_generation: Arc<AtomicU64>,
+    tray_items: Mutex<Option<TrayItems>>,
+}
+
+fn resolve_initial_locale() -> Locale {
+    let boot_path = desktop_bootstrap_config_path();
+    if let Some(saved) = read_preferred_language(&boot_path) {
+        if let Some(loc) = Locale::from_code(&saved) {
+            return loc;
+        }
+    }
+    Locale::detect_system()
 }
 
 fn empty_probe() -> ToolProbe {
@@ -29,10 +61,11 @@ fn empty_probe() -> ToolProbe {
     }
 }
 
-fn initial_snapshot() -> BootSnapshot {
+fn initial_snapshot(locale: Locale) -> BootSnapshot {
+    let s = strings(locale);
     BootSnapshot {
         phase: "starting".to_string(),
-        message: "Inicializando motor local de Storia Studio…".to_string(),
+        message: s.boot_starting.to_string(),
         ready: false,
         error: None,
         server_url: local_server_url(DEFAULT_PORT),
@@ -45,6 +78,7 @@ fn initial_snapshot() -> BootSnapshot {
         ffmpeg: empty_probe(),
         logs: Vec::new(),
         platform: current_platform_label(),
+        language: locale.as_str().to_string(),
     }
 }
 
@@ -63,38 +97,66 @@ fn spawn_boot_sequence(
     app: AppHandle,
     supervisor: Arc<ServerSupervisor>,
     snapshot: Arc<Mutex<BootSnapshot>>,
+    locale_state: Arc<Mutex<Locale>>,
+    boot_generation: Arc<AtomicU64>,
     resource_dir: Option<PathBuf>,
+    app_data_dir: Option<PathBuf>,
     force_restart: bool,
 ) {
+    let my_gen = boot_generation.fetch_add(1, Ordering::SeqCst) + 1;
     thread::spawn(move || {
+        let is_current = || boot_generation.load(Ordering::SeqCst) == my_gen;
+        let locale = locale_state
+            .lock()
+            .map(|g| *g)
+            .unwrap_or_else(|_| resolve_initial_locale());
+        let tr = strings(locale);
+
         if force_restart {
             supervisor.stop();
             thread::sleep(Duration::from_millis(180));
+        }
+        if !is_current() {
+            return;
         }
 
         update_snapshot(&snapshot, &supervisor, |s| {
             s.phase = "probing".to_string();
             s.ready = false;
             s.error = None;
-            s.message = "Verificando runtime local, Node.js y FFmpeg…".to_string();
+            s.language = locale.as_str().to_string();
+            s.message = tr.boot_probing.to_string();
         });
 
-        let paths = match resolve_storia_paths(resource_dir.as_deref(), None) {
+        let mut paths = match resolve_storia_paths(resource_dir.as_deref(), app_data_dir.as_deref()) {
             Ok(p) => p,
             Err(err) => {
-                update_snapshot(&snapshot, &supervisor, |s| {
-                    s.phase = "error".to_string();
-                    s.message = "No se pudo localizar el paquete de Storia Studio.".to_string();
-                    s.error = Some(err);
-                });
+                if is_current() {
+                    update_snapshot(&snapshot, &supervisor, |s| {
+                        s.phase = "error".to_string();
+                        s.message = tr.boot_package_not_found.to_string();
+                        s.error = Some(err);
+                    });
+                }
                 return;
             }
         };
 
-        let bind = read_bind_config(&paths.models_dir, None);
+        let preferred_bind = read_bind_config(&paths.models_dir, None);
+        let (bind, occupied_port) = resolve_available_bind(preferred_bind);
+        if let Some(prev_port) = occupied_port {
+            supervisor.push_log(format!(
+                "[launcher] Puerto {} ocupado por otro proceso; cambiando automáticamente al puerto {}",
+                prev_port, bind.port
+            ));
+        }
         let server_url = local_server_url(bind.port);
-        let node = probe_node(&paths.runtime_root);
-        let ffmpeg = probe_ffmpeg(&paths.runtime_root);
+        let mut node = probe_node(&paths.runtime_root);
+        let ffmpeg = probe_ffmpeg(&paths.runtime_root, Some(&paths.models_dir));
+
+        if !is_current() {
+            return;
+        }
 
         update_snapshot(&snapshot, &supervisor, |s| {
             s.runtime_root = paths.runtime_root.to_string_lossy().to_string();
@@ -107,37 +169,85 @@ fn spawn_boot_sequence(
             s.ffmpeg = ffmpeg.clone();
         });
 
-        let Some(node_bin) = node.path.clone() else {
+        let Some(mut node_bin) = node.path.clone() else {
             update_snapshot(&snapshot, &supervisor, |s| {
                 s.phase = "error".to_string();
-                s.message = "Node.js 22+ no está instalado en este equipo.".to_string();
-                s.error = Some(
-                    "Instala Node.js LTS (v22+) desde nodejs.org y pulsa Reintentar.".to_string(),
-                );
+                s.message = tr.boot_node_missing.to_string();
+                s.error = Some(tr.boot_node_hint.to_string());
             });
             return;
         };
 
         update_snapshot(&snapshot, &supervisor, |s| {
             s.phase = "launching".to_string();
-            s.message = format!("Iniciando servidor Storia Studio en puerto {}…", bind.port);
+            s.message = format!("{} {}…", tr.boot_launching_prefix, bind.port);
         });
 
-        if let Err(err) = supervisor.start(&paths, &bind, &node_bin, true) {
-            update_snapshot(&snapshot, &supervisor, |s| {
-                s.phase = "error".to_string();
-                s.message = "Error al arrancar el servidor local.".to_string();
-                s.error = Some(err);
-            });
-            return;
+        let try_start_and_wait = |p: &runtime::StoriaPaths, nb: &str| -> Result<(), (bool, String)> {
+            if let Err(err) = supervisor.start(p, &bind, nb, true) {
+                return Err((true, err));
+            }
+            if let Err(err) = supervisor.wait_until_healthy(bind.port, Duration::from_secs(25)) {
+                supervisor.stop();
+                return Err((false, err));
+            }
+            Ok(())
+        };
+
+        if let Err((is_start_err, err)) = try_start_and_wait(&paths, &node_bin) {
+            if !is_current() {
+                return;
+            }
+            // If an in-app runtime update failed to start or pass healthcheck, roll back once to the bundled runtime.
+            if paths.using_override_runtime {
+                supervisor.push_log(format!(
+                    "[launcher] Runtime actualizado falló al arrancar ({}). Revirtiendo automáticamente al runtime incluido…",
+                    err
+                ));
+                let _ = clear_active_runtime_override(&paths.bootstrap_config_path);
+                let bundled = paths.bundled_runtime_root.clone();
+                paths.runtime_root = bundled.clone();
+                paths.server_entry = bundled.join("apps").join("server").join("dist").join("index.js");
+                paths.studio_dist = bundled.join("apps").join("studio").join("dist");
+                paths.using_override_runtime = false;
+                node = probe_node(&paths.runtime_root);
+                if let Some(bundled_node) = node.path.clone() {
+                    node_bin = bundled_node;
+                }
+                update_snapshot(&snapshot, &supervisor, |s| {
+                    s.runtime_root = paths.runtime_root.to_string_lossy().to_string();
+                    s.node = node.clone();
+                    s.message = format!("{} {}…", tr.boot_launching_prefix, bind.port);
+                });
+                if let Err((rb_is_start, rb_err)) = try_start_and_wait(&paths, &node_bin) {
+                    if is_current() {
+                        update_snapshot(&snapshot, &supervisor, |s| {
+                            s.phase = "error".to_string();
+                            s.message = if rb_is_start {
+                                tr.boot_start_error.to_string()
+                            } else {
+                                tr.boot_timeout_error.to_string()
+                            };
+                            s.error = Some(rb_err);
+                        });
+                    }
+                    return;
+                }
+            } else {
+                update_snapshot(&snapshot, &supervisor, |s| {
+                    s.phase = "error".to_string();
+                    s.message = if is_start_err {
+                        tr.boot_start_error.to_string()
+                    } else {
+                        tr.boot_timeout_error.to_string()
+                    };
+                    s.error = Some(err);
+                });
+                return;
+            }
         }
 
-        if let Err(err) = supervisor.wait_until_healthy(bind.port, Duration::from_secs(25)) {
-            update_snapshot(&snapshot, &supervisor, |s| {
-                s.phase = "error".to_string();
-                s.message = "El servidor no respondió a tiempo.".to_string();
-                s.error = Some(err);
-            });
+        if !is_current() {
             return;
         }
 
@@ -145,7 +255,7 @@ fn spawn_boot_sequence(
             s.phase = "ready".to_string();
             s.ready = true;
             s.error = None;
-            s.message = format!("Conectado a {}", server_url);
+            s.message = format!("{} {}", tr.boot_connected_prefix, server_url);
         });
 
         if let Some(window) = app.get_webview_window("main") {
@@ -167,13 +277,73 @@ fn spawn_boot_sequence(
 
 #[tauri::command]
 fn get_boot_state(state: State<'_, DesktopAppState>) -> BootSnapshot {
+    let locale = state.locale.lock().map(|g| *g).unwrap_or(Locale::En);
     let mut snap = state
         .snapshot
         .lock()
         .map(|g| g.clone())
-        .unwrap_or_else(|_| initial_snapshot());
+        .unwrap_or_else(|_| initial_snapshot(locale));
+    snap.language = locale.as_str().to_string();
     snap.logs = state.supervisor.recent_logs();
     snap
+}
+
+#[tauri::command]
+fn set_desktop_language(
+    state: State<'_, DesktopAppState>,
+    language: String,
+) -> Result<String, String> {
+    let next_locale = Locale::from_code(&language).unwrap_or(Locale::En);
+    if let Ok(mut guard) = state.locale.lock() {
+        *guard = next_locale;
+    }
+    if let Ok(mut snap) = state.snapshot.lock() {
+        snap.language = next_locale.as_str().to_string();
+    }
+    let tr = strings(next_locale);
+    let bg_enabled = state.close_to_tray.load(Ordering::Relaxed);
+    if let Ok(guard) = state.tray_items.lock() {
+        if let Some(items) = guard.as_ref() {
+            let _ = items.open.set_text(tr.tray_open);
+            let _ = items.open_projects_view.set_text(tr.tray_open_projects_view);
+            let _ = items.open_browser.set_text(tr.tray_open_browser);
+            let _ = items.projects.set_text(tr.tray_projects);
+            let _ = items.background.set_text(if bg_enabled {
+                tr.tray_background_on
+            } else {
+                tr.tray_background_off
+            });
+            let _ = items.restart.set_text(tr.tray_restart);
+            let _ = items.quit.set_text(tr.tray_quit);
+        }
+    }
+    let boot_path = desktop_bootstrap_config_path();
+    let _ = write_preferred_language(&boot_path, next_locale.as_str());
+    Ok(next_locale.as_str().to_string())
+}
+
+#[tauri::command]
+fn get_close_to_tray(state: State<'_, DesktopAppState>) -> bool {
+    state.close_to_tray.load(Ordering::Relaxed)
+}
+
+#[tauri::command]
+fn set_close_to_tray(state: State<'_, DesktopAppState>, enabled: bool) -> Result<bool, String> {
+    state.close_to_tray.store(enabled, Ordering::Relaxed);
+    let locale = state.locale.lock().map(|g| *g).unwrap_or(Locale::En);
+    let tr = strings(locale);
+    if let Ok(guard) = state.tray_items.lock() {
+        if let Some(items) = guard.as_ref() {
+            let _ = items.background.set_text(if enabled {
+                tr.tray_background_on
+            } else {
+                tr.tray_background_off
+            });
+        }
+    }
+    let boot_path = desktop_bootstrap_config_path();
+    write_close_to_tray(&boot_path, enabled)?;
+    Ok(enabled)
 }
 
 #[tauri::command]
@@ -182,7 +352,10 @@ fn retry_boot(app: AppHandle, state: State<'_, DesktopAppState>) {
         app,
         Arc::clone(&state.supervisor),
         Arc::clone(&state.snapshot),
+        Arc::clone(&state.locale),
+        Arc::clone(&state.boot_generation),
         state.resource_dir.clone(),
+        state.app_data_dir.clone(),
         false,
     );
 }
@@ -193,33 +366,46 @@ fn restart_server(app: AppHandle, state: State<'_, DesktopAppState>) {
         app,
         Arc::clone(&state.supervisor),
         Arc::clone(&state.snapshot),
+        Arc::clone(&state.locale),
+        Arc::clone(&state.boot_generation),
         state.resource_dir.clone(),
+        state.app_data_dir.clone(),
         true,
     );
 }
 
 #[tauri::command]
 fn open_data_dir(state: State<'_, DesktopAppState>) -> Result<(), String> {
+    let locale = state.locale.lock().map(|g| *g).unwrap_or(Locale::En);
+    let tr = strings(locale);
     let dir = state
         .snapshot
         .lock()
         .ok()
         .map(|s| s.projects_dir.clone())
         .filter(|s| !s.is_empty())
-        .ok_or_else(|| "La carpeta de proyectos aún no está lista.".to_string())?;
+        .ok_or_else(|| tr.err_projects_not_ready.to_string())?;
     open_in_system(&dir)
 }
 
 #[tauri::command]
-fn open_external_url(url: String) -> Result<(), String> {
+fn open_external_url(state: State<'_, DesktopAppState>, url: String) -> Result<(), String> {
+    let locale = state.locale.lock().map(|g| *g).unwrap_or(Locale::En);
+    let tr = strings(locale);
     if !url.starts_with("https://") && !url.starts_with("http://") {
-        return Err("Solo se permiten URLs http:// o https://".to_string());
+        return Err(tr.err_url_scheme.to_string());
     }
     open_in_system(&url)
 }
 
 #[tauri::command]
-async fn pick_folder(app: AppHandle, title: Option<String>) -> Result<Option<String>, String> {
+async fn pick_folder(
+    app: AppHandle,
+    state: State<'_, DesktopAppState>,
+    title: Option<String>,
+) -> Result<Option<String>, String> {
+    let locale = state.locale.lock().map(|g| *g).unwrap_or(Locale::En);
+    let tr = strings(locale);
     let (tx, rx) = mpsc::channel();
     let mut builder = app.dialog().file();
     if let Some(t) = title.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
@@ -235,7 +421,7 @@ async fn pick_folder(app: AppHandle, title: Option<String>) -> Result<Option<Str
     });
     tauri::async_runtime::spawn_blocking(move || rx.recv().ok().flatten())
         .await
-        .map_err(|e| format!("No se pudo abrir el selector de carpetas: {}", e))
+        .map_err(|e| format!("{}: {}", tr.err_pick_folder, e))
 }
 
 #[derive(serde::Serialize)]
@@ -271,16 +457,18 @@ fn encode_base64(bytes: &[u8]) -> String {
 }
 
 /// Native OS file picker (NSOpenPanel on macOS, Win32 IFileOpenDialog on Windows, GTK/Portal on Linux).
-/// Bypasses macOS WKWebView `<input type="file">` extension grey-out issues for `.m4a`, `.aiff`, `.aac`, `.caf`, `.ogg`, etc.
 #[tauri::command]
 async fn pick_media_files(
     app: AppHandle,
+    state: State<'_, DesktopAppState>,
     title: Option<String>,
     filter_name: Option<String>,
     extensions: Option<Vec<String>>,
     multiple: Option<bool>,
 ) -> Result<Vec<PickedMediaFile>, String> {
     const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
+    let locale = state.locale.lock().map(|g| *g).unwrap_or(Locale::En);
+    let tr = strings(locale);
     let (tx, rx) = mpsc::channel::<Vec<PathBuf>>();
 
     let mut builder = app.dialog().file();
@@ -299,7 +487,7 @@ async fn pick_media_files(
                 .as_deref()
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
-                .unwrap_or("Archivos multimedia");
+                .unwrap_or(tr.filter_media_default);
             builder = builder.add_filter(label, &ext_refs);
         }
     }
@@ -325,20 +513,20 @@ async fn pick_media_files(
 
     let picked_paths = tauri::async_runtime::spawn_blocking(move || rx.recv().unwrap_or_default())
         .await
-        .map_err(|e| format!("No se pudo abrir el selector de archivos: {}", e))?;
+        .map_err(|e| format!("{}: {}", tr.err_pick_files, e))?;
 
     let mut results = Vec::with_capacity(picked_paths.len());
     for path in picked_paths {
         let meta = fs::metadata(&path)
-            .map_err(|e| format!("No se pudo leer '{}': {}", path.display(), e))?;
+            .map_err(|e| format!("Failed to read '{}': {}", path.display(), e))?;
         if meta.len() > MAX_FILE_BYTES {
             return Err(format!(
-                "El archivo '{}' supera el límite de 64 MB.",
-                path.file_name().and_then(|n| n.to_str()).unwrap_or("archivo")
+                "File '{}' exceeds the 64 MB limit.",
+                path.file_name().and_then(|n| n.to_str()).unwrap_or("file")
             ));
         }
         let bytes = fs::read(&path)
-            .map_err(|e| format!("No se pudo leer '{}': {}", path.display(), e))?;
+            .map_err(|e| format!("Failed to read '{}': {}", path.display(), e))?;
         let filename = path
             .file_name()
             .and_then(|n| n.to_str())
@@ -359,15 +547,21 @@ fn install_update_and_restart(
     state: State<'_, DesktopAppState>,
     installer_path: String,
 ) -> Result<bool, String> {
-    let paths = resolve_storia_paths(state.resource_dir.as_deref(), None)?;
+    let paths = resolve_storia_paths(state.resource_dir.as_deref(), state.app_data_dir.as_deref())?;
     let updates_dir = paths.models_dir.join("updates");
     let installer = PathBuf::from(installer_path.trim());
 
-    // Stop local Node server first so Windows/Linux never hit file-in-use locks during update
-    state.supervisor.stop();
+    // Validate path & check whether the installer requires exiting BEFORE stopping the running server.
+    let (_canonical, will_exit) = prepare_verified_update_installer(&installer, &updates_dir)?;
+    if will_exit {
+        state.supervisor.stop();
+    }
 
     let should_exit = launch_verified_update_installer(&installer, &updates_dir)?;
     if should_exit {
+        if !will_exit {
+            state.supervisor.stop();
+        }
         let app_clone = app.clone();
         thread::spawn(move || {
             thread::sleep(Duration::from_millis(250));
@@ -378,7 +572,8 @@ fn install_update_and_restart(
 }
 
 #[tauri::command]
-fn get_desktop_build_info() -> serde_json::Value {
+fn get_desktop_build_info(state: State<'_, DesktopAppState>) -> serde_json::Value {
+    let locale = state.locale.lock().map(|g| *g).unwrap_or(Locale::En);
     serde_json::json!({
         "version": env!("CARGO_PKG_VERSION"),
         "channel": env!("STORIA_BUILD_CHANNEL"),
@@ -386,6 +581,36 @@ fn get_desktop_build_info() -> serde_json::Value {
         "commitShort": env!("STORIA_BUILD_SHORT"),
         "repo": env!("STORIA_UPDATE_REPO"),
         "platform": current_platform_label(),
+        "language": locale.as_str(),
+    })
+}
+
+#[tauri::command]
+fn publisher_open_oauth_browser(auth_url: String) -> Result<(), String> {
+    let validated = publisher::validate_oauth_authorize_url(&auth_url)?;
+    open::that_detached(validated.as_str())
+        .map_err(|e| format!("Could not open system browser: {}", e))
+}
+
+#[tauri::command]
+fn publisher_set_tray_badge(app: AppHandle, active_jobs: u32, failed_jobs: u32) {
+    publisher::update_tray_publish_tooltip(&app, active_jobs, failed_jobs);
+}
+
+#[tauri::command]
+fn publisher_get_desktop_info(
+    state: State<'_, DesktopAppState>,
+) -> Result<publisher::PublisherDesktopInfo, String> {
+    let paths = resolve_storia_paths(state.resource_dir.as_deref(), state.app_data_dir.as_deref())?;
+    let db_path = paths.models_dir.join("config").join("publisher.db");
+    let vault_exists = publisher::resolve_vault_key_path()
+        .map(|p| p.exists())
+        .unwrap_or(false);
+    Ok(publisher::PublisherDesktopInfo {
+        publisher_db_path: db_path.to_string_lossy().to_string(),
+        vault_key_exists: vault_exists,
+        oauth_browser_ready: true,
+        supported_platforms: publisher::all_supported_platforms(),
     })
 }
 
@@ -398,13 +623,42 @@ fn focus_main_window(app: &AppHandle) {
 }
 
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    {
+        if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none()
+            && std::env::var("STORIA_KEEP_DMABUF").ok().as_deref() != Some("1")
+        {
+            std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+        }
+    }
+
+    let initial_locale = resolve_initial_locale();
+    let initial_close_to_tray = read_close_to_tray(&desktop_bootstrap_config_path());
     let supervisor = Arc::new(ServerSupervisor::new());
-    let snapshot = Arc::new(Mutex::new(initial_snapshot()));
+    let snapshot = Arc::new(Mutex::new(initial_snapshot(initial_locale)));
+    let locale_state = Arc::new(Mutex::new(initial_locale));
+    let close_to_tray_state = Arc::new(AtomicBool::new(initial_close_to_tray));
+    let boot_generation_state = Arc::new(AtomicU64::new(0));
     let supervisor_for_exit = Arc::clone(&supervisor);
+    let supervisor_for_window = Arc::clone(&supervisor);
+    let close_to_tray_for_window = Arc::clone(&close_to_tray_state);
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .on_window_event(move |window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if close_to_tray_for_window.load(Ordering::Relaxed) {
+                    api.prevent_close();
+                    let _ = window.hide();
+                } else {
+                    // Default behavior: closing the main window terminates the local Node server
+                    // and every child process (FFmpeg, Chromium, Python, cloudflared) cleanly.
+                    supervisor_for_window.stop();
+                    window.app_handle().exit(0);
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             get_boot_state,
             retry_boot,
@@ -414,42 +668,117 @@ pub fn run() {
             pick_folder,
             pick_media_files,
             install_update_and_restart,
-            get_desktop_build_info
+            get_desktop_build_info,
+            set_desktop_language,
+            get_close_to_tray,
+            set_close_to_tray,
+            publisher_open_oauth_browser,
+            publisher_set_tray_badge,
+            publisher_get_desktop_info
         ])
         .setup(move |app| {
             let resource_dir = app.path().resource_dir().ok();
+            let app_data_dir = app.path().app_data_dir().ok();
+            let tr = strings(initial_locale);
+
+            let open_item = MenuItem::with_id(app, "open", tr.tray_open, true, None::<&str>)?;
+            let open_projects_view_item = MenuItem::with_id(
+                app,
+                "open_projects_view",
+                tr.tray_open_projects_view,
+                true,
+                None::<&str>,
+            )?;
+            let open_browser_item = MenuItem::with_id(
+                app,
+                "open_browser",
+                tr.tray_open_browser,
+                true,
+                None::<&str>,
+            )?;
+            let projects_item =
+                MenuItem::with_id(app, "projects", tr.tray_projects, true, None::<&str>)?;
+            let sep_main = PredefinedMenuItem::separator(app)?;
+            let background_label = if initial_close_to_tray {
+                tr.tray_background_on
+            } else {
+                tr.tray_background_off
+            };
+            let background_item =
+                MenuItem::with_id(app, "toggle_background", background_label, true, None::<&str>)?;
+            let restart_item =
+                MenuItem::with_id(app, "restart", tr.tray_restart, true, None::<&str>)?;
+            let sep_quit = PredefinedMenuItem::separator(app)?;
+            let quit_item = MenuItem::with_id(app, "quit", tr.tray_quit, true, None::<&str>)?;
+            let menu = Menu::with_items(
+                app,
+                &[
+                    &open_item,
+                    &open_projects_view_item,
+                    &open_browser_item,
+                    &projects_item,
+                    &sep_main,
+                    &background_item,
+                    &restart_item,
+                    &sep_quit,
+                    &quit_item,
+                ],
+            )?;
+
             app.manage(DesktopAppState {
                 supervisor: Arc::clone(&supervisor),
                 snapshot: Arc::clone(&snapshot),
                 resource_dir: resource_dir.clone(),
+                app_data_dir: app_data_dir.clone(),
+                locale: Arc::clone(&locale_state),
+                close_to_tray: Arc::clone(&close_to_tray_state),
+                boot_generation: Arc::clone(&boot_generation_state),
+                tray_items: Mutex::new(Some(TrayItems {
+                    open: open_item,
+                    open_projects_view: open_projects_view_item,
+                    open_browser: open_browser_item,
+                    projects: projects_item,
+                    background: background_item,
+                    restart: restart_item,
+                    quit: quit_item,
+                })),
             });
 
-            let open_item =
-                MenuItem::with_id(app, "open", "Abrir Storia Studio", true, None::<&str>)?;
-            let projects_item = MenuItem::with_id(
-                app,
-                "projects",
-                "Abrir carpeta de proyectos",
-                true,
-                None::<&str>,
-            )?;
-            let restart_item = MenuItem::with_id(
-                app,
-                "restart",
-                "Reiniciar servidor local",
-                true,
-                None::<&str>,
-            )?;
-            let quit_item = MenuItem::with_id(app, "quit", "Salir", true, None::<&str>)?;
-            let menu =
-                Menu::with_items(app, &[&open_item, &projects_item, &restart_item, &quit_item])?;
-
-            let mut tray_builder = TrayIconBuilder::new()
+            let mut tray_builder = TrayIconBuilder::with_id("main-tray")
                 .menu(&menu)
                 .tooltip("Storia Studio")
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "open" => focus_main_window(app),
+                    "open_projects_view" => {
+                        focus_main_window(app);
+                        let server_url = {
+                            let st = app.state::<DesktopAppState>();
+                            st.snapshot
+                                .lock()
+                                .ok()
+                                .map(|s| s.server_url.clone())
+                                .unwrap_or_default()
+                        };
+                        if let Some(win) = app.get_webview_window("main") {
+                            if let Ok(target) = Url::parse(&format!("{}/", server_url.trim_end_matches('/'))) {
+                                let _ = win.navigate(target);
+                            }
+                        }
+                    }
+                    "open_browser" => {
+                        let server_url = {
+                            let st = app.state::<DesktopAppState>();
+                            st.snapshot
+                                .lock()
+                                .ok()
+                                .map(|s| s.server_url.clone())
+                                .unwrap_or_default()
+                        };
+                        if !server_url.is_empty() {
+                            let _ = open_in_system(&server_url);
+                        }
+                    }
                     "projects" => {
                         let projects_dir = {
                             let st = app.state::<DesktopAppState>();
@@ -463,13 +792,33 @@ pub fn run() {
                             let _ = open_in_system(&projects_dir);
                         }
                     }
+                    "toggle_background" => {
+                        let st = app.state::<DesktopAppState>();
+                        let next = !st.close_to_tray.load(Ordering::Relaxed);
+                        st.close_to_tray.store(next, Ordering::Relaxed);
+                        let locale = st.locale.lock().map(|g| *g).unwrap_or(Locale::En);
+                        let tr = strings(locale);
+                        if let Ok(guard) = st.tray_items.lock() {
+                            if let Some(items) = guard.as_ref() {
+                                let _ = items.background.set_text(if next {
+                                    tr.tray_background_on
+                                } else {
+                                    tr.tray_background_off
+                                });
+                            }
+                        }
+                        let _ = write_close_to_tray(&desktop_bootstrap_config_path(), next);
+                    }
                     "restart" => {
                         let st = app.state::<DesktopAppState>();
                         spawn_boot_sequence(
                             app.clone(),
                             Arc::clone(&st.supervisor),
                             Arc::clone(&st.snapshot),
+                            Arc::clone(&st.locale),
+                            Arc::clone(&st.boot_generation),
                             st.resource_dir.clone(),
+                            st.app_data_dir.clone(),
                             true,
                         );
                     }
@@ -494,13 +843,20 @@ pub fn run() {
             if let Some(icon) = app.default_window_icon().cloned() {
                 tray_builder = tray_builder.icon(icon);
             }
+            #[cfg(target_os = "macos")]
+            {
+                tray_builder = tray_builder.icon_as_template(false);
+            }
             let _ = tray_builder.build(app);
 
             spawn_boot_sequence(
                 app.handle().clone(),
                 Arc::clone(&supervisor),
                 Arc::clone(&snapshot),
+                Arc::clone(&locale_state),
+                Arc::clone(&boot_generation_state),
                 resource_dir,
+                app_data_dir,
                 false,
             );
 
@@ -509,15 +865,23 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error building Storia Studio desktop app");
 
-    app.run(move |_app_handle, event| {
-        if let RunEvent::Exit = event {
+    app.run(move |app_handle, event| match event {
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => {
+            focus_main_window(app_handle);
+        }
+        RunEvent::Exit => {
             supervisor_for_exit.stop();
+        }
+        _ => {
+            let _ = app_handle;
         }
     });
 }
 
 #[cfg(test)]
 mod tests {
+    use super::i18n::{strings, Locale};
     use tauri::utils::acl::RemoteUrlPattern;
     use tauri::Url;
 
@@ -552,6 +916,21 @@ mod tests {
             let u = Url::parse(blocked).unwrap();
             assert!(!ip_pat.test(&u), "expected 127.0.0.1 pattern to reject {}", blocked);
             assert!(!host_pat.test(&u), "expected localhost pattern to reject {}", blocked);
+        }
+    }
+
+    #[test]
+    fn desktop_i18n_parses_all_supported_locales() {
+        assert_eq!(Locale::from_code("en-US"), Some(Locale::En));
+        assert_eq!(Locale::from_code("es_ES.UTF-8"), Some(Locale::Es));
+        assert_eq!(Locale::from_code("pt-BR"), Some(Locale::Pt));
+        assert_eq!(Locale::from_code("fr_FR"), Some(Locale::Fr));
+        assert_eq!(Locale::from_code("xx"), None);
+
+        for loc in [Locale::En, Locale::Es, Locale::Pt, Locale::Fr] {
+            let tr = strings(loc);
+            assert!(!tr.tray_open.is_empty());
+            assert!(!tr.boot_starting.is_empty());
         }
     }
 }

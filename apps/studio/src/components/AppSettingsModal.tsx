@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   AudioLines,
   Award,
@@ -17,6 +18,7 @@ import {
   Loader2,
   Mic,
   Moon,
+  Package,
   RefreshCw,
   RotateCcw,
   Server,
@@ -31,12 +33,23 @@ import {
   X,
 } from "lucide-react";
 import { StorageStatsResponse, studioApi } from "../lib/api";
+import {
+  DEFAULT_CUSTOM_SHORTCUTS,
+  formatComboLabel,
+  keyboardEventToCombo,
+  SHORTCUT_DEFINITIONS,
+  ShortcutActionId,
+} from "../lib/shortcuts";
 import { useStudioStore } from "../store/useStudioStore";
+import { CommunityPacksSettingsPanel } from "./CommunityPacksSettingsPanel";
 import { ConnectivitySettingsPanel } from "./ConnectivitySettingsPanel";
 import { CreditsSettingsPanel } from "./CreditsSettingsPanel";
+import { LanguageSwitcher } from "./LanguageSwitcher";
 import { LibrariesSettingsPanel } from "./LibrariesSettingsPanel";
 import { ProvidersSettingsPanel } from "./ProvidersSettingsPanel";
+import { TtsModelHubPanel } from "./TtsModelHubPanel";
 import { UpdatesSettingsPanel } from "./UpdatesSettingsPanel";
+import { tx, useUiText } from "../i18n";
 
 type SettingsSection =
   | "render"
@@ -47,8 +60,10 @@ type SettingsSection =
   | "audio"
   | "whisper"
   | "tts"
+  | "tts_hub"
   | "apis"
   | "libraries"
+  | "community_packs"
   | "network"
   | "remote"
   | "mcp"
@@ -60,79 +75,50 @@ type SettingsSection =
   | "credits";
 
 interface NavGroup {
-  group: string;
-  items: { id: SettingsSection; label: string; icon: React.ReactNode }[];
+  groupKey: string;
+  items: { id: SettingsSection; labelKey: string; icon: React.ReactNode }[];
 }
 
 const NAV_GROUPS: NavGroup[] = [
   {
-    group: "Producción",
+    groupKey: "settings.groups.production",
     items: [
-      { id: "render", label: "Renderizado", icon: <Sliders size={13} /> },
-      { id: "export", label: "Exportación", icon: <Film size={13} /> },
-      { id: "editor", label: "Editor", icon: <Settings size={13} /> },
-      { id: "interface", label: "Interfaz", icon: <Layout size={13} /> },
-      { id: "shortcuts", label: "Atajos de teclado", icon: <Keyboard size={13} /> },
+      { id: "render", labelKey: "settings.sections.render", icon: <Sliders size={13} /> },
+      { id: "export", labelKey: "settings.sections.export", icon: <Film size={13} /> },
+      { id: "editor", labelKey: "settings.sections.editor", icon: <Settings size={13} /> },
+      { id: "interface", labelKey: "settings.sections.interface", icon: <Layout size={13} /> },
+      { id: "shortcuts", labelKey: "settings.sections.shortcuts", icon: <Keyboard size={13} /> },
     ],
   },
   {
-    group: "Audio, IA y Proveedores",
+    groupKey: "settings.groups.audioAi",
     items: [
-      { id: "audio", label: "Audio", icon: <Volume2 size={13} /> },
-      { id: "whisper", label: "Whisper IA", icon: <Captions size={13} /> },
-      { id: "tts", label: "Voz TTS y Modelos", icon: <AudioLines size={13} /> },
-      { id: "apis", label: "APIs y Credenciales", icon: <KeyRound size={13} /> },
-      { id: "libraries", label: "Librerías", icon: <Shapes size={13} /> },
+      { id: "audio", labelKey: "settings.sections.audio", icon: <Volume2 size={13} /> },
+      { id: "whisper", labelKey: "settings.sections.whisper", icon: <Captions size={13} /> },
+      { id: "tts", labelKey: "settings.sections.tts", icon: <AudioLines size={13} /> },
+      { id: "tts_hub", labelKey: "settings.sections.ttsHub", icon: <Sparkles size={13} /> },
+      { id: "apis", labelKey: "settings.sections.apis", icon: <KeyRound size={13} /> },
+      { id: "libraries", labelKey: "settings.sections.libraries", icon: <Shapes size={13} /> },
+      { id: "community_packs", labelKey: "settings.sections.packs", icon: <Package size={13} /> },
     ],
   },
   {
-    group: "Conectividad e IAs",
+    groupKey: "settings.groups.connectivity",
     items: [
-      { id: "network", label: "Red Local (LAN)", icon: <Wifi size={13} /> },
-      { id: "remote", label: "Remoto (Túnel)", icon: <Cloud size={13} /> },
-      { id: "mcp", label: "MCP para IAs", icon: <Bot size={13} /> },
+      { id: "network", labelKey: "settings.sections.network", icon: <Wifi size={13} /> },
+      { id: "remote", labelKey: "settings.sections.remote", icon: <Cloud size={13} /> },
+      { id: "mcp", labelKey: "settings.sections.mcp", icon: <Bot size={13} /> },
     ],
   },
   {
-    group: "Equipo y Aplicación",
+    groupKey: "settings.groups.system",
     items: [
-      { id: "storage", label: "Almacenamiento", icon: <HardDrive size={13} /> },
-      { id: "hardware", label: "Hardware", icon: <Cpu size={13} /> },
-      { id: "system", label: "Sistema", icon: <Server size={13} /> },
-      { id: "updates", label: "Actualizaciones", icon: <Download size={13} /> },
-      { id: "about", label: "Sobre nosotros", icon: <Info size={13} /> },
-      { id: "credits", label: "Créditos", icon: <Award size={13} /> },
-    ],
-  },
-];
-
-const KEYBOARD_SHORTCUTS: { category: string; items: { keys: string; desc: string }[] }[] = [
-  {
-    category: "Reproducción y Navegación",
-    items: [
-      { keys: "Espacio", desc: "Reproducir / Pausar vista previa" },
-      { keys: "← / →", desc: "Avanzar o retroceder 1 fotograma exacto" },
-      { keys: "Shift + ← / →", desc: "Saltar 5 fotogramas" },
-      { keys: "Ctrl + Rueda", desc: "Acercar / alejar zoom de vista previa" },
-    ],
-  },
-  {
-    category: "Edición y Proyecto",
-    items: [
-      { keys: "Ctrl + Z", desc: "Deshacer última acción" },
-      { keys: "Ctrl + Shift + Z", desc: "Rehacer acción" },
-      { keys: "Ctrl + S", desc: "Guardar proyecto inmediatamente en disco" },
-      { keys: "Ctrl + E", desc: "Abrir ventana de Exportación MP4" },
-      { keys: "Supr / Backspace", desc: "Eliminar capa seleccionada (no bloqueada)" },
-    ],
-  },
-  {
-    category: "Vista Previa y Timeline",
-    items: [
-      { keys: "Esc", desc: "Salir de pantalla completa o cerrar ventana activa" },
-      { keys: "Clic derecho (Audio)", desc: "Abrir menú Whisper IA / Denoise / Voz / Normalizar" },
-      { keys: "Clic derecho (Capa)", desc: "Duplicar, reemplazar recurso, ocultar o eliminar" },
-      { keys: "Clic derecho (Marcador)", desc: "Eliminar marcador de la regla del timeline" },
+      { id: "storage", labelKey: "settings.sections.storage", icon: <HardDrive size={13} /> },
+      { id: "hardware", labelKey: "settings.sections.hardware", icon: <Cpu size={13} /> },
+      { id: "system", labelKey: "settings.sections.system", icon: <Server size={13} /> },
+      { id: "updates", labelKey: "settings.sections.updates", icon: <Download size={13} /> },
+      { id: "about", labelKey: "settings.sections.about", icon: <Info size={13} /> },
+      { id: "credits", labelKey: "settings.sections.credits", icon: <Award size={13} /> },
     ],
   },
 ];
@@ -155,6 +141,8 @@ function formatUptime(sec: number): string {
 }
 
 export const AppSettingsModal: React.FC = () => {
+  useUiText();
+  const { t } = useTranslation();
   const open = useStudioStore((s) => s.settingsModalOpen);
   const storeSection = useStudioStore((s) => s.settingsSection);
   const setOpen = useStudioStore((s) => s.setSettingsModalOpen);
@@ -176,6 +164,35 @@ export const AppSettingsModal: React.FC = () => {
   const [storageStats, setStorageStats] = useState<StorageStatsResponse | null>(null);
   const [loadingStorage, setLoadingStorage] = useState(false);
   const [clearingCache, setClearingCache] = useState(false);
+  const [recordingShortcutId, setRecordingShortcutId] = useState<ShortcutActionId | null>(null);
+  const [isDesktopShell, setIsDesktopShell] = useState(false);
+  const [closeToTray, setCloseToTray] = useState(false);
+  const [savingCloseToTray, setSavingCloseToTray] = useState(false);
+
+  useEffect(() => {
+    if (!recordingShortcutId) return;
+    const onCapture = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === "Escape") {
+        setRecordingShortcutId(null);
+        return;
+      }
+      const combo = keyboardEventToCombo(e);
+      if (!combo) return;
+      updateAppSettings({
+        customShortcuts: {
+          ...appSettings.customShortcuts,
+          [recordingShortcutId]: combo,
+        },
+      });
+      setRecordingShortcutId(null);
+      setBusyNotice(tx("Atajo actualizado: {{v0}}", { v0: formatComboLabel(combo) }));
+      window.setTimeout(() => setBusyNotice(null), 2000);
+    };
+    window.addEventListener("keydown", onCapture, true);
+    return () => window.removeEventListener("keydown", onCapture, true);
+  }, [recordingShortcutId, appSettings.customShortcuts, updateAppSettings, setBusyNotice]);
 
   const loadStorageStats = async () => {
     setLoadingStorage(true);
@@ -193,7 +210,55 @@ export const AppSettingsModal: React.FC = () => {
     if (open && (section === "storage" || section === "hardware" || section === "system")) {
       void loadStorageStats();
     }
+    if (open && section === "system") {
+      const tauriInvoke = (
+        window as unknown as {
+          __TAURI__?: {
+            core?: {
+              invoke?: <T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
+            };
+          };
+        }
+      ).__TAURI__?.core?.invoke;
+      if (tauriInvoke) {
+        setIsDesktopShell(true);
+        void tauriInvoke<boolean>("get_close_to_tray")
+          .then((val) => setCloseToTray(Boolean(val)))
+          .catch(() => {});
+      } else {
+        setIsDesktopShell(false);
+      }
+    }
   }, [open, section]);
+
+  const handleToggleCloseToTray = async (next: boolean) => {
+    const tauriInvoke = (
+      window as unknown as {
+        __TAURI__?: {
+          core?: {
+            invoke?: <T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
+          };
+        };
+      }
+    ).__TAURI__?.core?.invoke;
+    if (!tauriInvoke) return;
+    setSavingCloseToTray(true);
+    try {
+      const saved = await tauriInvoke<boolean>("set_close_to_tray", { enabled: next });
+      setCloseToTray(Boolean(saved));
+      setBusyNotice(
+        saved
+          ? tx("Modo segundo plano activado: al cerrar la ventana Storia seguirá en la bandeja del sistema.")
+          : tx("Cierre completo activado: al cerrar la ventana se detendrán el servidor y todos los procesos."),
+      );
+      window.setTimeout(() => setBusyNotice(null), 3200);
+    } catch {
+      setBusyNotice(tx("No se pudo actualizar la preferencia de bandeja del sistema."));
+      window.setTimeout(() => setBusyNotice(null), 2600);
+    } finally {
+      setSavingCloseToTray(false);
+    }
+  };
 
   if (!open) return null;
 
@@ -202,7 +267,7 @@ export const AppSettingsModal: React.FC = () => {
     try {
       await studioApi.clearLibraryCache();
       await loadStorageStats();
-      setBusyNotice("Caché de librerías vaciada correctamente.");
+      setBusyNotice(tx("Caché de librerías vaciada correctamente."));
       window.setTimeout(() => setBusyNotice(null), 2600);
     } finally {
       setClearingCache(false);
@@ -229,7 +294,7 @@ export const AppSettingsModal: React.FC = () => {
           <div className="flex items-center gap-2 min-w-0">
             <Settings size={16} className="shrink-0" style={{ color: "var(--accent-primary)" }} />
             <h2 className="text-[13.5px] sm:text-[14.5px] font-bold tracking-tight truncate">
-              Configuración de Storia Studio
+              {t("settings.title")}
             </h2>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -237,14 +302,14 @@ export const AppSettingsModal: React.FC = () => {
               className="studio-btn !py-1 !px-2 sm:!px-2.5 !text-[10.5px]"
               onClick={() => {
                 resetAppSettings();
-                setBusyNotice("Ajustes restaurados a valores recomendados.");
+                setBusyNotice(t("settings.restoredNotice"));
                 window.setTimeout(() => setBusyNotice(null), 2200);
               }}
-              title="Restaurar valores por defecto"
+              title={t("settings.restoreDefaults")}
             >
-              <RotateCcw size={12} /> <span className="hidden sm:inline">Restaurar defaults</span>
+              <RotateCcw size={12} /> <span className="hidden sm:inline">{t("settings.restoreDefaults")}</span>
             </button>
-            <button className="studio-btn !p-1.5" onClick={() => setOpen(false)} title="Cerrar">
+            <button className="studio-btn !p-1.5" onClick={() => setOpen(false)} title={t("common.close")}>
               <X size={15} />
             </button>
           </div>
@@ -257,12 +322,12 @@ export const AppSettingsModal: React.FC = () => {
             style={{ borderColor: "var(--border-subtle)", background: "rgba(0,0,0,0.14)" }}
           >
             {NAV_GROUPS.map((grp) => (
-              <div key={grp.group} className="flex flex-row md:flex-col gap-1 md:gap-0.5 shrink-0">
+              <div key={grp.groupKey} className="flex flex-row md:flex-col gap-1 md:gap-0.5 shrink-0">
                 <div
                   className="hidden md:block px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wider"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  {grp.group}
+                  {t(grp.groupKey)}
                 </div>
                 {grp.items.map((item) => {
                   const active = section === item.id;
@@ -278,7 +343,19 @@ export const AppSettingsModal: React.FC = () => {
                       }}
                     >
                       {item.icon}
-                      <span className="truncate">{item.label}</span>
+                      <span className="truncate">{t(item.labelKey)}</span>
+                      {item.id === "tts_hub" && (
+                        <span
+                          className="ml-auto text-[8px] font-mono-code font-bold uppercase px-1 py-0.2 rounded shrink-0"
+                          style={{
+                            background: "rgba(250,204,21,0.16)",
+                            color: "#fde047",
+                            border: "1px solid rgba(250,204,21,0.3)",
+                          }}
+                        >
+                          BETA
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -294,43 +371,41 @@ export const AppSettingsModal: React.FC = () => {
             {section === "render" && (
               <>
                 <div>
-                  <h3 className="text-[13.5px] font-bold mb-1">Motor de Renderizado WebGL2 &amp; PixiJS</h3>
+                  <h3 className="text-[13.5px] font-bold mb-1">{tx("Motor de Renderizado WebGL2 &amp; PixiJS")}</h3>
                   <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                    Controla la calidad de vista previa en vivo, suavizado vectorial, Motion Blur sub-frame y caché de texturas GPU.
-                  </p>
+                    {tx("Controla la calidad de vista previa en vivo, suavizado vectorial, Motion Blur sub-frame y caché de texturas GPU.")}{" "}</p>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Calidad de vista previa en vivo
-                    <select
+                    {tx("Calidad de vista previa en vivo")}{" "}<select
                       className="studio-input"
                       value={appSettings.previewQuality}
                       onChange={(e) => updateAppSettings({ previewQuality: e.target.value as typeof appSettings.previewQuality })}
                     >
-                      <option value="full" style={{ background: "#14161c", color: "#f3f4f6" }}>Completa (1:1 Nítido)</option>
-                      <option value="half" style={{ background: "#14161c", color: "#f3f4f6" }}>Media (1/2 · Rápida)</option>
-                      <option value="proxy" style={{ background: "#14161c", color: "#f3f4f6" }}>Proxy (1/4 · Ultra fluida)</option>
+                      <option value="full" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Completa (1:1 Nítido)")}</option>
+                      <option value="half" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Media (1/2 · Rápida)")}</option>
+                      <option value="proxy" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Proxy (1/4 · Ultra fluida)")}</option>
                     </select>
                   </label>
 
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Muestras de Motion Blur por defecto ({appSettings.defaultMotionBlurSamples}x)
+                    {tx("Muestras de Motion Blur por defecto (")}{appSettings.defaultMotionBlurSamples}x)
                     <select
                       className="studio-input font-mono-code"
                       value={appSettings.defaultMotionBlurSamples}
                       onChange={(e) => updateAppSettings({ defaultMotionBlurSamples: Number(e.target.value) })}
                     >
-                      <option value={1} style={{ background: "#14161c", color: "#f3f4f6" }}>1x (Desactivado)</option>
-                      <option value={2} style={{ background: "#14161c", color: "#f3f4f6" }}>2x (Sutil)</option>
-                      <option value={4} style={{ background: "#14161c", color: "#f3f4f6" }}>4x (Cinematográfico)</option>
-                      <option value={8} style={{ background: "#14161c", color: "#f3f4f6" }}>8x (Alta calidad)</option>
-                      <option value={16} style={{ background: "#14161c", color: "#f3f4f6" }}>16x (Máxima suavidad)</option>
+                      <option value={1} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("1x (Desactivado)")}</option>
+                      <option value={2} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("2x (Sutil)")}</option>
+                      <option value={4} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("4x (Cinematográfico)")}</option>
+                      <option value={8} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("8x (Alta calidad)")}</option>
+                      <option value={16} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("16x (Máxima suavidad)")}</option>
                     </select>
                   </label>
 
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Ángulo de obturación ({appSettings.defaultShutterAngle}°)
+                    {tx("Ángulo de obturación (")}{appSettings.defaultShutterAngle}°)
                     <input
                       type="range"
                       min={0}
@@ -342,8 +417,7 @@ export const AppSettingsModal: React.FC = () => {
                   </label>
 
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Límite de caché de texturas GPU ({appSettings.textureCacheLimit} texturas)
-                    <input
+                    {tx("Límite de caché de texturas GPU (")}{appSettings.textureCacheLimit} {tx("texturas)")}{" "}<input
                       type="range"
                       min={30}
                       max={300}
@@ -361,16 +435,14 @@ export const AppSettingsModal: React.FC = () => {
                       checked={appSettings.webglAntialias}
                       onChange={(e) => updateAppSettings({ webglAntialias: e.target.checked })}
                     />
-                    Activar suavizado (Antialiasing) en vectores y texto WebGL2
-                  </label>
+                    {tx("Activar suavizado (Antialiasing) en vectores y texto WebGL2")}{" "}</label>
                   <label className="flex items-center gap-2 text-[11.5px] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={appSettings.pixelSnapDefault}
                       onChange={(e) => updateAppSettings({ pixelSnapDefault: e.target.checked })}
                     />
-                    Ajuste a cuadrícula de píxeles (Pixel Snap) por defecto en nuevos proyectos
-                  </label>
+                    {tx("Ajuste a cuadrícula de píxeles (Pixel Snap) por defecto en nuevos proyectos")}{" "}</label>
                 </div>
               </>
             )}
@@ -381,87 +453,81 @@ export const AppSettingsModal: React.FC = () => {
             {section === "export" && (
               <>
                 <div>
-                  <h3 className="text-[13.5px] font-bold mb-1">Parámetros de Exportación MP4 (FFmpeg)</h3>
+                  <h3 className="text-[13.5px] font-bold mb-1">{tx("Parámetros de Exportación MP4 (FFmpeg)")}</h3>
                   <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                    Configuración predeterminada al crear nuevos proyectos y al exportar videos con render paralelo multi-worker.
-                  </p>
+                    {tx("Configuración predeterminada al crear nuevos proyectos y al exportar videos con render paralelo multi-worker.")}{" "}</p>
                 </div>
 
                 <div className="grid grid-cols-3 gap-3">
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Formato por defecto
-                    <select
+                    {tx("Formato por defecto")}{" "}<select
                       className="studio-input font-mono-code"
                       value={appSettings.defaultAspectRatio}
                       onChange={(e) => updateAppSettings({ defaultAspectRatio: e.target.value as typeof appSettings.defaultAspectRatio })}
                     >
-                      <option value="9:16" style={{ background: "#14161c", color: "#f3f4f6" }}>9:16 Vertical</option>
-                      <option value="16:9" style={{ background: "#14161c", color: "#f3f4f6" }}>16:9 Horizontal</option>
-                      <option value="1:1" style={{ background: "#14161c", color: "#f3f4f6" }}>1:1 Cuadrado</option>
+                      <option value="9:16" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("9:16 Vertical")}</option>
+                      <option value="16:9" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("16:9 Horizontal")}</option>
+                      <option value="1:1" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("1:1 Cuadrado")}</option>
                     </select>
                   </label>
 
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Resolución
-                    <select
+                    {tx("Resolución")}{" "}<select
                       className="studio-input font-mono-code"
                       value={appSettings.defaultResolution}
                       onChange={(e) => updateAppSettings({ defaultResolution: e.target.value as typeof appSettings.defaultResolution })}
                     >
-                      <option value="720p" style={{ background: "#14161c", color: "#f3f4f6" }}>720p HD</option>
-                      <option value="1080p" style={{ background: "#14161c", color: "#f3f4f6" }}>1080p Full HD</option>
-                      <option value="2k" style={{ background: "#14161c", color: "#f3f4f6" }}>2K QHD</option>
-                      <option value="4k" style={{ background: "#14161c", color: "#f3f4f6" }}>4K UHD</option>
+                      <option value="720p" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("720p HD")}</option>
+                      <option value="1080p" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("1080p Full HD")}</option>
+                      <option value="2k" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("2K QHD")}</option>
+                      <option value="4k" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("4K UHD")}</option>
                     </select>
                   </label>
 
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Fotogramas (FPS)
-                    <select
+                    {tx("Fotogramas (FPS)")}{" "}<select
                       className="studio-input font-mono-code"
                       value={appSettings.defaultFps}
                       onChange={(e) => updateAppSettings({ defaultFps: Number(e.target.value) as 24 | 30 | 60 })}
                     >
-                      <option value={24} style={{ background: "#14161c", color: "#f3f4f6" }}>24 FPS (Cine)</option>
-                      <option value={30} style={{ background: "#14161c", color: "#f3f4f6" }}>30 FPS (Estándar)</option>
-                      <option value={60} style={{ background: "#14161c", color: "#f3f4f6" }}>60 FPS (Ultra fluido)</option>
+                      <option value={24} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("24 FPS (Cine)")}</option>
+                      <option value={30} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("30 FPS (Estándar)")}</option>
+                      <option value={60} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("60 FPS (Ultra fluido)")}</option>
                     </select>
                   </label>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Codificador de video preferido
-                    <select
+                    {tx("Codificador de video preferido")}{" "}<select
                       className="studio-input"
                       value={appSettings.preferredEncoder}
                       onChange={(e) => updateAppSettings({ preferredEncoder: e.target.value as typeof appSettings.preferredEncoder })}
                     >
-                      <option value="auto" style={{ background: "#14161c", color: "#f3f4f6" }}>Automático (GPU NVENC → CPU)</option>
-                      <option value="gpu" style={{ background: "#14161c", color: "#f3f4f6" }}>Priorizar GPU NVIDIA NVENC</option>
-                      <option value="cpu" style={{ background: "#14161c", color: "#f3f4f6" }}>Solo CPU (libx264 máxima compatibilidad)</option>
+                      <option value="auto" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Automático (GPU NVENC → CPU)")}</option>
+                      <option value="gpu" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Priorizar GPU NVIDIA NVENC")}</option>
+                      <option value="cpu" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Solo CPU (libx264 máxima compatibilidad)")}</option>
                     </select>
                   </label>
 
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Concurrencia paralela ({appSettings.defaultExportConcurrency === 0 ? "Auto" : `${appSettings.defaultExportConcurrency}× workers`})
+                    {tx("Concurrencia paralela (")}{appSettings.defaultExportConcurrency === 0 ? tx("Auto") : tx("{{v0}}× workers", { v0: appSettings.defaultExportConcurrency })})
                     <select
                       className="studio-input font-mono-code"
                       value={appSettings.defaultExportConcurrency}
                       onChange={(e) => updateAppSettings({ defaultExportConcurrency: Number(e.target.value) })}
                     >
-                      <option value={0} style={{ background: "#14161c", color: "#f3f4f6" }}>Automático (CPU/2)</option>
-                      <option value={1} style={{ background: "#14161c", color: "#f3f4f6" }}>1× Secuencial (Bajo consumo RAM)</option>
-                      <option value={2} style={{ background: "#14161c", color: "#f3f4f6" }}>2× Workers paralelos</option>
-                      <option value={4} style={{ background: "#14161c", color: "#f3f4f6" }}>4× Workers paralelos</option>
-                      <option value={6} style={{ background: "#14161c", color: "#f3f4f6" }}>6× Workers paralelos</option>
-                      <option value={8} style={{ background: "#14161c", color: "#f3f4f6" }}>8× Workers (Máxima velocidad)</option>
+                      <option value={0} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Automático (CPU/2)")}</option>
+                      <option value={1} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("1× Secuencial (Bajo consumo RAM)")}</option>
+                      <option value={2} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("2× Workers paralelos")}</option>
+                      <option value={4} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("4× Workers paralelos")}</option>
+                      <option value={6} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("6× Workers paralelos")}</option>
+                      <option value={8} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("8× Workers (Máxima velocidad)")}</option>
                     </select>
                   </label>
 
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Calidad CRF / CQ ({appSettings.defaultCrf} · menor = mayor calidad)
-                    <input
+                    {tx("Calidad CRF / CQ (")}{appSettings.defaultCrf} {tx("· menor = mayor calidad)")}{" "}<input
                       type="range"
                       min={12}
                       max={28}
@@ -471,16 +537,15 @@ export const AppSettingsModal: React.FC = () => {
                   </label>
 
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Bitrate de audio AAC
-                    <select
+                    {tx("Bitrate de audio AAC")}{" "}<select
                       className="studio-input font-mono-code"
                       value={appSettings.defaultAudioBitrateKbps}
                       onChange={(e) => updateAppSettings({ defaultAudioBitrateKbps: Number(e.target.value) as 128 | 192 | 256 | 320 })}
                     >
-                      <option value={128} style={{ background: "#14161c", color: "#f3f4f6" }}>128 kbps (Compacto)</option>
-                      <option value={192} style={{ background: "#14161c", color: "#f3f4f6" }}>192 kbps (Recomendado)</option>
-                      <option value={256} style={{ background: "#14161c", color: "#f3f4f6" }}>256 kbps (Alta fidelidad)</option>
-                      <option value={320} style={{ background: "#14161c", color: "#f3f4f6" }}>320 kbps (Estudio)</option>
+                      <option value={128} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("128 kbps (Compacto)")}</option>
+                      <option value={192} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("192 kbps (Recomendado)")}</option>
+                      <option value={256} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("256 kbps (Alta fidelidad)")}</option>
+                      <option value={320} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("320 kbps (Estudio)")}</option>
                     </select>
                   </label>
                 </div>
@@ -492,16 +557,14 @@ export const AppSettingsModal: React.FC = () => {
                       checked={appSettings.autoBurnSubtitles}
                       onChange={(e) => updateAppSettings({ autoBurnSubtitles: e.target.checked })}
                     />
-                    Incrustar (quemar) subtítulos en el MP4 exportado por defecto
-                  </label>
+                    {tx("Incrustar (quemar) subtítulos en el MP4 exportado por defecto")}{" "}</label>
                   <label className="flex items-center gap-2 text-[11.5px] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={appSettings.exportSrtSidecar}
                       onChange={(e) => updateAppSettings({ exportSrtSidecar: e.target.checked })}
                     />
-                    Generar también archivo .SRT adjunto junto al video exportado
-                  </label>
+                    {tx("Generar también archivo .SRT adjunto junto al video exportado")}{" "}</label>
                 </div>
               </>
             )}
@@ -512,16 +575,14 @@ export const AppSettingsModal: React.FC = () => {
             {section === "editor" && (
               <>
                 <div>
-                  <h3 className="text-[13.5px] font-bold mb-1">Comportamiento del Editor y Timeline</h3>
+                  <h3 className="text-[13.5px] font-bold mb-1">{tx("Comportamiento del Editor y Timeline")}</h3>
                   <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                    Ajusta autoguardado, duraciones por defecto de escenas y transiciones, sensibilidad del ajuste magnético e historial.
-                  </p>
+                    {tx("Ajusta autoguardado, duraciones por defecto de escenas y transiciones, sensibilidad del ajuste magnético e historial.")}{" "}</p>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Autoguardado ({appSettings.autosaveDebounceMs} ms)
-                    <input
+                    {tx("Autoguardado (")}{appSettings.autosaveDebounceMs} {tx("ms)")}{" "}<input
                       type="range"
                       min={150}
                       max={2000}
@@ -532,7 +593,7 @@ export const AppSettingsModal: React.FC = () => {
                   </label>
 
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Duración por defecto de nueva escena ({appSettings.defaultSceneDuration.toFixed(1)}s)
+                    {tx("Duración por defecto de nueva escena (")}{appSettings.defaultSceneDuration.toFixed(1)}s)
                     <input
                       type="range"
                       min={1}
@@ -544,7 +605,7 @@ export const AppSettingsModal: React.FC = () => {
                   </label>
 
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Duración de transición por defecto ({appSettings.defaultTransitionDuration.toFixed(2)}s)
+                    {tx("Duración de transición por defecto (")}{appSettings.defaultTransitionDuration.toFixed(2)}s)
                     <input
                       type="range"
                       min={0.15}
@@ -556,8 +617,7 @@ export const AppSettingsModal: React.FC = () => {
                   </label>
 
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Sensibilidad de ajuste magnético / Snap ({appSettings.snapThresholdPx} px)
-                    <input
+                    {tx("Sensibilidad de ajuste magnético / Snap (")}{appSettings.snapThresholdPx} {tx("px)")}{" "}<input
                       type="range"
                       min={2}
                       max={20}
@@ -568,8 +628,7 @@ export const AppSettingsModal: React.FC = () => {
                   </label>
 
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Zoom inicial del timeline ({appSettings.defaultTimelineZoom} px/s)
-                    <input
+                    {tx("Zoom inicial del timeline (")}{appSettings.defaultTimelineZoom} {tx("px/s)")}{" "}<input
                       type="range"
                       min={24}
                       max={180}
@@ -580,7 +639,7 @@ export const AppSettingsModal: React.FC = () => {
                   </label>
 
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Niveles de historial Deshacer / Rehacer ({appSettings.undoHistoryLimit})
+                    {tx("Niveles de historial Deshacer / Rehacer (")}{appSettings.undoHistoryLimit})
                     <input
                       type="range"
                       min={20}
@@ -600,10 +659,30 @@ export const AppSettingsModal: React.FC = () => {
             {section === "interface" && (
               <>
                 <div>
-                  <h3 className="text-[13.5px] font-bold mb-1">Apariencia e Interfaz de Usuario</h3>
+                  <h3 className="text-[13.5px] font-bold mb-1">{t("settings.interfaceHeading")}</h3>
                   <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                    Personaliza el tema visual, densidad de paneles, ondas de audio, zonas seguras y pantalla de inicio.
+                    {t("settings.interfaceDesc")}
                   </p>
+                </div>
+
+                {/* Language Selector synced across Studio Web, API & Desktop Tray */}
+                <div
+                  className="rounded-xl p-3.5 flex flex-col gap-2.5"
+                  style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
+                >
+                  <div>
+                    <div className="text-[12px] font-semibold">{t("settings.languageLabel")}</div>
+                    <div className="text-[10.5px]" style={{ color: "var(--text-muted)" }}>
+                      {t("settings.languageHint")}
+                    </div>
+                  </div>
+                  <LanguageSwitcher
+                    compact={false}
+                    onChanged={(lang) => {
+                      setBusyNotice(t("settings.languageUpdatedNotice", { lang: lang.toUpperCase() }));
+                      window.setTimeout(() => setBusyNotice(null), 2400);
+                    }}
+                  />
                 </div>
 
                 <div
@@ -611,40 +690,37 @@ export const AppSettingsModal: React.FC = () => {
                   style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
                 >
                   <div>
-                    <div className="text-[12px] font-medium">Tema visual de la aplicación</div>
+                    <div className="text-[12px] font-medium">{tx("Tema visual de la aplicación")}</div>
                     <div className="text-[10.5px]" style={{ color: "var(--text-muted)" }}>
-                      Alterna entre tema oscuro editorial y tema claro
-                    </div>
+                      {tx("Alterna entre tema oscuro editorial y tema claro")}{" "}</div>
                   </div>
                   <button className="studio-btn !px-3 !py-1.5" onClick={toggleTheme}>
                     {theme === "dark" ? <Sun size={13} /> : <Moon size={13} />}
-                    {theme === "dark" ? "Cambiar a Claro" : "Cambiar a Oscuro"}
+                    {theme === "dark" ? tx("Cambiar a Claro") : tx("Cambiar a Oscuro")}
                   </button>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Densidad de interfaz
-                    <select
+                    {tx("Densidad de interfaz")}{" "}<select
                       className="studio-input"
                       value={appSettings.uiDensity}
                       onChange={(e) => updateAppSettings({ uiDensity: e.target.value as "comfortable" | "compact" })}
                     >
-                      <option value="comfortable" style={{ background: "#14161c", color: "#f3f4f6" }}>Cómoda (Recomendada)</option>
-                      <option value="compact" style={{ background: "#14161c", color: "#f3f4f6" }}>Compacta (Más espacio de lienzo)</option>
+                      <option value="comfortable" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Cómoda (Recomendada)")}</option>
+                      <option value="compact" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Compacta (Más espacio de lienzo)")}</option>
                     </select>
                   </label>
 
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Esquema de atajos
-                    <select
+                    {tx("Esquema de atajos")}{" "}<select
                       className="studio-input"
                       value={appSettings.keymapPreset}
                       onChange={(e) => updateAppSettings({ keymapPreset: e.target.value as typeof appSettings.keymapPreset })}
                     >
-                      <option value="storia" style={{ background: "#14161c", color: "#f3f4f6" }}>Storia Studio (Estándar)</option>
-                      <option value="capcut" style={{ background: "#14161c", color: "#f3f4f6" }}>Estilo CapCut</option>
-                      <option value="premiere" style={{ background: "#14161c", color: "#f3f4f6" }}>Estilo Premiere / NLE</option>
+                      <option value="storia" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Storia Studio (Estándar)")}</option>
+                      <option value="capcut" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Estilo CapCut")}</option>
+                      <option value="premiere" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Estilo Premiere / NLE")}</option>
                     </select>
                   </label>
                 </div>
@@ -656,86 +732,126 @@ export const AppSettingsModal: React.FC = () => {
                       checked={appSettings.startOnHomeHub}
                       onChange={(e) => updateAppSettings({ startOnHomeHub: e.target.checked })}
                     />
-                    Abrir en la interfaz principal de proyectos (Inicio) al arrancar
-                  </label>
+                    {tx("Abrir en la interfaz principal de proyectos (Inicio) al arrancar")}{" "}</label>
                   <label className="flex items-center gap-2 text-[11.5px] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={appSettings.showTimelineWaveforms}
                       onChange={(e) => updateAppSettings({ showTimelineWaveforms: e.target.checked })}
                     />
-                    Mostrar formas de onda de audio en tiempo real en el timeline
-                  </label>
+                    {tx("Mostrar formas de onda de audio en tiempo real en el timeline")}{" "}</label>
                   <label className="flex items-center gap-2 text-[11.5px] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={appSettings.showSafeZonesByDefault}
                       onChange={(e) => updateAppSettings({ showSafeZonesByDefault: e.target.checked })}
                     />
-                    Mostrar zonas seguras (Reels / TikTok / YouTube) al abrir proyectos
-                  </label>
+                    {tx("Mostrar zonas seguras (Reels / TikTok / YouTube) al abrir proyectos")}{" "}</label>
                   <label className="flex items-center gap-2 text-[11.5px] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={appSettings.showPerfStats}
                       onChange={(e) => updateAppSettings({ showPerfStats: e.target.checked })}
                     />
-                    Mostrar métricas de rendimiento y fotogramas en el editor
-                  </label>
+                    {tx("Mostrar métricas de rendimiento y fotogramas en el editor")}{" "}</label>
                 </div>
               </>
             )}
 
             {/* ============================================================= */}
-            {/* 5. ATAJOS DE TECLADO                                          */}
+            {/* 5. ATAJOS DE TECLADO PERSONALIZABLES                          */}
             {/* ============================================================= */}
             {section === "shortcuts" && (
               <>
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div>
-                    <h3 className="text-[13.5px] font-bold mb-1">Atajos de Teclado del Estudio</h3>
+                    <h3 className="text-[13.5px] font-bold mb-1">{tx("Atajos de Teclado Personalizables")}</h3>
                     <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                      Referencia rápida de controles de teclado y ratón activos en Storia Studio.
-                    </p>
+                      {tx("Haz clic en cualquier combinación y pulsa la nueva tecla o combo (Esc para cancelar). Se guardan automáticamente.")}{" "}</p>
                   </div>
-                  <span
-                    className="text-[10px] font-mono-code px-2 py-1 rounded-lg"
-                    style={{ background: "var(--glass-hover)", color: "var(--accent-primary)" }}
-                  >
-                    Perfil: {appSettings.keymapPreset.toUpperCase()}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className="text-[10px] font-mono-code px-2 py-1 rounded-lg"
+                      style={{ background: "var(--glass-hover)", color: "var(--accent-primary)" }}
+                    >
+                      {tx("Perfil:")}{" "}{appSettings.keymapPreset.toUpperCase()}
+                    </span>
+                    <button
+                      type="button"
+                      className="studio-btn !py-1 !px-2.5 !text-[10.5px]"
+                      onClick={() => {
+                        setRecordingShortcutId(null);
+                        updateAppSettings({ customShortcuts: { ...DEFAULT_CUSTOM_SHORTCUTS } });
+                        setBusyNotice(tx("Atajos restaurados a valores predeterminados."));
+                        window.setTimeout(() => setBusyNotice(null), 2000);
+                      }}
+                    >
+                      <RotateCcw size={11} /> {tx("Restaurar atajos")}{" "}</button>
+                  </div>
                 </div>
 
                 <div className="flex flex-col gap-3">
-                  {KEYBOARD_SHORTCUTS.map((group) => (
-                    <div
-                      key={group.category}
-                      className="rounded-xl p-3 flex flex-col gap-1.5"
-                      style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
-                    >
+                  {(["Reproducción y Navegación", "Edición y Proyecto", "Herramientas Rápidas"] as const).map(
+                    (cat) => (
                       <div
-                        className="text-[10.5px] font-bold uppercase tracking-wider pb-1 border-b"
-                        style={{ color: "var(--accent-teal)", borderColor: "var(--border-subtle)" }}
+                        key={cat}
+                        className="rounded-xl p-3 flex flex-col gap-1.5"
+                        style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
                       >
-                        {group.category}
-                      </div>
-                      {group.items.map((item) => (
-                        <div key={item.keys} className="flex items-center justify-between text-[11.5px] py-0.5">
-                          <span style={{ color: "var(--text-secondary)" }}>{item.desc}</span>
-                          <kbd
-                            className="font-mono-code text-[10px] px-2 py-0.5 rounded-md font-semibold"
-                            style={{
-                              background: "rgba(0,0,0,0.42)",
-                              border: "1px solid var(--border-strong)",
-                              color: "var(--text-primary)",
-                            }}
-                          >
-                            {item.keys}
-                          </kbd>
+                        <div
+                          className="text-[10.5px] font-bold uppercase tracking-wider pb-1 border-b"
+                          style={{ color: "var(--accent-teal)", borderColor: "var(--border-subtle)" }}
+                        >
+                          {tx(cat)}
                         </div>
-                      ))}
-                    </div>
-                  ))}
+                        {SHORTCUT_DEFINITIONS.filter((d) => d.category === cat).map((def) => {
+                          const currentCombo = appSettings.customShortcuts[def.id] || def.defaultCombo;
+                          const isRecording = recordingShortcutId === def.id;
+                          const isCustom = currentCombo !== def.defaultCombo;
+                          return (
+                            <div
+                              key={def.id}
+                              className="flex items-center justify-between gap-2 text-[11.5px] py-1"
+                            >
+                              <span style={{ color: "var(--text-secondary)" }}>{tx(def.desc)}</span>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => setRecordingShortcutId(isRecording ? null : def.id)}
+                                  className="font-mono-code text-[10.5px] px-2.5 py-0.5 rounded-md font-semibold cursor-pointer transition-colors"
+                                  style={{
+                                    background: isRecording ? "var(--accent-primary)" : "rgba(0,0,0,0.42)",
+                                    border: `1px solid ${isRecording ? "var(--accent-primary)" : isCustom ? "var(--accent-teal)" : "var(--border-strong)"}`,
+                                    color: isRecording ? "var(--accent-ink)" : "var(--text-primary)",
+                                  }}
+                                  title={tx("Clic para cambiar atajo")}
+                                >
+                                  {isRecording ? tx("Pulsa tecla…") : formatComboLabel(currentCombo)}
+                                </button>
+                                {isCustom && (
+                                  <button
+                                    type="button"
+                                    className="studio-btn !p-1"
+                                    title={tx("Restaurar ({{v0}})", { v0: formatComboLabel(def.defaultCombo) })}
+                                    onClick={() =>
+                                      updateAppSettings({
+                                        customShortcuts: {
+                                          ...appSettings.customShortcuts,
+                                          [def.id]: def.defaultCombo,
+                                        },
+                                      })
+                                    }
+                                  >
+                                    <RotateCcw size={10} />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ),
+                  )}
                 </div>
               </>
             )}
@@ -746,41 +862,37 @@ export const AppSettingsModal: React.FC = () => {
             {section === "audio" && (
               <>
                 <div>
-                  <h3 className="text-[13.5px] font-bold mb-1">Mezcla y Masterización de Audio (FFmpeg EBU R128)</h3>
+                  <h3 className="text-[13.5px] font-bold mb-1">{tx("Mezcla y Masterización de Audio (FFmpeg EBU R128)")}</h3>
                   <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                    Configura sonoridad objetivo, techo True Peak, frecuencia de muestreo, ducking automático y curvas de fundido.
-                  </p>
+                    {tx("Configura sonoridad objetivo, techo True Peak, frecuencia de muestreo, ducking automático y curvas de fundido.")}{" "}</p>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Sonoridad objetivo (Loudnorm 2 pasos)
-                    <select
+                    {tx("Sonoridad objetivo (Loudnorm 2 pasos)")}{" "}<select
                       className="studio-input"
                       value={appSettings.defaultAudioLufs}
                       onChange={(e) => updateAppSettings({ defaultAudioLufs: Number(e.target.value) as -16 | -14 | -23 })}
                     >
-                      <option value={-16} style={{ background: "#14161c", color: "#f3f4f6" }}>-16 LUFS (Reels / TikTok / Podcasts)</option>
-                      <option value={-14} style={{ background: "#14161c", color: "#f3f4f6" }}>-14 LUFS (YouTube / Spotify)</option>
-                      <option value={-23} style={{ background: "#14161c", color: "#f3f4f6" }}>-23 LUFS (Broadcast EBU R128)</option>
+                      <option value={-16} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("-16 LUFS (Reels / TikTok / Podcasts)")}</option>
+                      <option value={-14} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("-14 LUFS (YouTube / Spotify)")}</option>
+                      <option value={-23} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("-23 LUFS (Broadcast EBU R128)")}</option>
                     </select>
                   </label>
 
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Frecuencia de muestreo
-                    <select
+                    {tx("Frecuencia de muestreo")}{" "}<select
                       className="studio-input font-mono-code"
                       value={appSettings.audioSampleRate}
                       onChange={(e) => updateAppSettings({ audioSampleRate: Number(e.target.value) as 48000 | 44100 })}
                     >
-                      <option value={48000} style={{ background: "#14161c", color: "#f3f4f6" }}>48,000 Hz (Estándar Video)</option>
-                      <option value={44100} style={{ background: "#14161c", color: "#f3f4f6" }}>44,100 Hz (Música / CD)</option>
+                      <option value={48000} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("48,000 Hz (Estándar Video)")}</option>
+                      <option value={44100} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("44,100 Hz (Música / CD)")}</option>
                     </select>
                   </label>
 
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Techo True Peak ({appSettings.audioTruePeakDbtp.toFixed(1)} dBTP)
-                    <input
+                    {tx("Techo True Peak (")}{appSettings.audioTruePeakDbtp.toFixed(1)} {tx("dBTP)")}{" "}<input
                       type="range"
                       min={-3}
                       max={-0.5}
@@ -791,8 +903,7 @@ export const AppSettingsModal: React.FC = () => {
                   </label>
 
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Atenuación Sidechain Ducking música ({appSettings.defaultDuckingDb} dB)
-                    <input
+                    {tx("Atenuación Sidechain Ducking música (")}{appSettings.defaultDuckingDb} {tx("dB)")}{" "}<input
                       type="range"
                       min={-24}
                       max={-3}
@@ -803,16 +914,15 @@ export const AppSettingsModal: React.FC = () => {
                   </label>
 
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Curva de Fade In / Out por defecto
-                    <select
+                    {tx("Curva de Fade In / Out por defecto")}{" "}<select
                       className="studio-input"
                       value={appSettings.defaultFadeCurve}
                       onChange={(e) => updateAppSettings({ defaultFadeCurve: e.target.value as typeof appSettings.defaultFadeCurve })}
                     >
-                      <option value="smooth" style={{ background: "#14161c", color: "#f3f4f6" }}>Suave (S-Curve / qsin)</option>
-                      <option value="linear" style={{ background: "#14161c", color: "#f3f4f6" }}>Lineal</option>
-                      <option value="exp" style={{ background: "#14161c", color: "#f3f4f6" }}>Exponencial</option>
-                      <option value="log" style={{ background: "#14161c", color: "#f3f4f6" }}>Logarítmica</option>
+                      <option value="smooth" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Suave (S-Curve / qsin)")}</option>
+                      <option value="linear" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Lineal")}</option>
+                      <option value="exp" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Exponencial")}</option>
+                      <option value="log" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Logarítmica")}</option>
                     </select>
                   </label>
                 </div>
@@ -823,18 +933,16 @@ export const AppSettingsModal: React.FC = () => {
                     checked={appSettings.masterLimiterEnabled}
                     onChange={(e) => updateAppSettings({ masterLimiterEnabled: e.target.checked })}
                   />
-                  Activar limitador maestro anti-clipping en la exportación final
-                </label>
+                  {tx("Activar limitador maestro anti-clipping en la exportación final")}{" "}</label>
 
                 <div
                   className="rounded-xl p-3 text-[11px] flex flex-col gap-1"
                   style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)", color: "var(--text-secondary)" }}
                 >
                   <div className="font-semibold text-[11.5px]" style={{ color: "var(--text-primary)" }}>
-                    Librerías de Audio y SFX (Sin API Key)
-                  </div>
-                  <div>• <strong>Openverse-SFX:</strong> +5.2M de efectos y música CC0/CC-BY con atribución automática.</div>
-                  <div>• <strong>Wikimedia &amp; Internet Archive:</strong> millones de sonidos, foley y música de dominio público configurables en Ajustes › Librerías.</div>
+                    {tx("Librerías de Audio y SFX (Sin API Key)")}{" "}</div>
+                  <div>• <strong>{tx("Openverse-SFX:")}</strong> {tx("+5.2M de efectos y música CC0/CC-BY con atribución automática.")}</div>
+                  <div>• <strong>{tx("Wikimedia &amp; Internet Archive:")}</strong> {tx("millones de sonidos, foley y música de dominio público configurables en Ajustes › Librerías.")}</div>
                 </div>
               </>
             )}
@@ -847,58 +955,53 @@ export const AppSettingsModal: React.FC = () => {
                 <div>
                   <h3 className="text-[13.5px] font-bold mb-1 flex items-center gap-1.5">
                     <Mic size={14} style={{ color: "var(--accent-gold)" }} />
-                    Whisper IA &amp; Paginación Rítmica de Subtítulos
-                  </h3>
+                    {tx("Whisper IA &amp; Paginación Rítmica de Subtítulos")}{" "}</h3>
                   <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                    Ajustes del motor local de transcripción palabra por palabra y el algoritmo de ritmo TikTok / Reels.
-                  </p>
+                    {tx("Ajustes del motor local de transcripción palabra por palabra y el algoritmo de ritmo TikTok / Reels.")}{" "}</p>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Modelo Whisper IA local
-                    <select
+                    {tx("Modelo Whisper IA local")}{" "}<select
                       className="studio-input"
                       value={appSettings.whisperModel}
                       onChange={(e) => updateAppSettings({ whisperModel: e.target.value as typeof appSettings.whisperModel })}
                     >
-                      <option value="tiny" style={{ background: "#14161c", color: "#f3f4f6" }}>tiny (Ultra rápido · ~75 MB)</option>
-                      <option value="base" style={{ background: "#14161c", color: "#f3f4f6" }}>base (Equilibrado · ~145 MB)</option>
-                      <option value="small" style={{ background: "#14161c", color: "#f3f4f6" }}>small (Alta precisión ES/EN · ~480 MB)</option>
-                      <option value="medium" style={{ background: "#14161c", color: "#f3f4f6" }}>medium (Máxima precisión · ~1.5 GB)</option>
+                      <option value="tiny" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("tiny (Ultra rápido · ~75 MB)")}</option>
+                      <option value="base" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("base (Equilibrado · ~145 MB)")}</option>
+                      <option value="small" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("small (Alta precisión ES/EN · ~480 MB)")}</option>
+                      <option value="medium" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("medium (Máxima precisión · ~1.5 GB)")}</option>
                     </select>
                   </label>
 
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Idioma principal de transcripción
-                    <select
+                    {tx("Idioma principal de transcripción")}{" "}<select
                       className="studio-input"
                       value={appSettings.whisperLanguage}
                       onChange={(e) => updateAppSettings({ whisperLanguage: e.target.value })}
                     >
-                      <option value="es" style={{ background: "#14161c", color: "#f3f4f6" }}>Español (es)</option>
-                      <option value="en" style={{ background: "#14161c", color: "#f3f4f6" }}>Inglés (en)</option>
-                      <option value="pt" style={{ background: "#14161c", color: "#f3f4f6" }}>Portugués (pt)</option>
-                      <option value="fr" style={{ background: "#14161c", color: "#f3f4f6" }}>Francés (fr)</option>
-                      <option value="auto" style={{ background: "#14161c", color: "#f3f4f6" }}>Detección automática</option>
+                      <option value="es" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Español (es)")}</option>
+                      <option value="en" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Inglés (en)")}</option>
+                      <option value="pt" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Portugués (pt)")}</option>
+                      <option value="fr" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Francés (fr)")}</option>
+                      <option value="auto" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Detección automática")}</option>
                     </select>
                   </label>
 
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Dispositivo de inferencia Whisper
-                    <select
+                    {tx("Dispositivo de inferencia Whisper")}{" "}<select
                       className="studio-input"
                       value={appSettings.whisperDevice}
                       onChange={(e) => updateAppSettings({ whisperDevice: e.target.value as typeof appSettings.whisperDevice })}
                     >
-                      <option value="auto" style={{ background: "#14161c", color: "#f3f4f6" }}>Automático (GPU CUDA → CPU)</option>
-                      <option value="cuda" style={{ background: "#14161c", color: "#f3f4f6" }}>GPU NVIDIA (CUDA)</option>
-                      <option value="cpu" style={{ background: "#14161c", color: "#f3f4f6" }}>CPU (Compatible en cualquier equipo)</option>
+                      <option value="auto" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Automático (GPU CUDA → CPU)")}</option>
+                      <option value="cuda" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("GPU NVIDIA (CUDA)")}</option>
+                      <option value="cpu" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("CPU (Compatible en cualquier equipo)")}</option>
                     </select>
                   </label>
 
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Máx. palabras por bloque TikTok ({appSettings.tiktokMaxWordsPerPage})
+                    {tx("Máx. palabras por bloque TikTok (")}{appSettings.tiktokMaxWordsPerPage})
                     <input
                       type="range"
                       min={1}
@@ -910,8 +1013,7 @@ export const AppSettingsModal: React.FC = () => {
                   </label>
 
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Ventana de agrupación rítmica ({appSettings.tiktokCombineMs} ms)
-                    <input
+                    {tx("Ventana de agrupación rítmica (")}{appSettings.tiktokCombineMs} {tx("ms)")}{" "}<input
                       type="range"
                       min={500}
                       max={3000}
@@ -922,8 +1024,7 @@ export const AppSettingsModal: React.FC = () => {
                   </label>
 
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Corte automático por silencio ({appSettings.tiktokSilenceBreakMs} ms)
-                    <input
+                    {tx("Corte automático por silencio (")}{appSettings.tiktokSilenceBreakMs} {tx("ms)")}{" "}<input
                       type="range"
                       min={150}
                       max={1200}
@@ -940,8 +1041,7 @@ export const AppSettingsModal: React.FC = () => {
                     checked={appSettings.whisperAutoPunctuation}
                     onChange={(e) => updateAppSettings({ whisperAutoPunctuation: e.target.checked })}
                   />
-                  Puntuación inteligente y sincronización exacta por palabra (Karaoke)
-                </label>
+                  {tx("Puntuación inteligente y sincronización exacta por palabra (Karaoke)")}{" "}</label>
               </>
             )}
 
@@ -952,59 +1052,69 @@ export const AppSettingsModal: React.FC = () => {
               <>
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <h3 className="text-[13.5px] font-bold mb-1">Texto a Voz (TTS) &amp; Modelos Locales</h3>
+                    <h3 className="text-[13.5px] font-bold mb-1">{tx("Ajustes de Texto a Voz (TTS)")}</h3>
                     <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                      Define el proveedor por defecto, velocidad, parámetros de expresividad e instala voces offline (Piper / Kokoro).
-                    </p>
+                      {tx("Define el proveedor por defecto, idioma, velocidad y parámetros de expresividad para la narración.")}{" "}</p>
                   </div>
-                  <button
-                    className="studio-btn studio-btn-accent !px-3 !py-1.5 !text-[11px] shrink-0"
-                    onClick={() => {
-                      setOpen(false);
-                      setActiveView("editor");
-                      setActiveLeftTab("tts");
-                    }}
-                  >
-                    Abrir estudio TTS
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      className="studio-btn !px-2.5 !py-1.5 !text-[11px]"
+                      onClick={() => setSection("tts_hub")}
+                    >
+                      <Sparkles size={12} style={{ color: "var(--accent-primary)" }} />
+                      {tx("Hub de Modelos TTS")}
+                    </button>
+                    <button
+                      className="studio-btn studio-btn-accent !px-3 !py-1.5 !text-[11px]"
+                      onClick={() => {
+                        setOpen(false);
+                        setActiveView("editor");
+                        setActiveLeftTab("tts");
+                      }}
+                    >
+                      {tx("Abrir estudio TTS")}{" "}</button>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-3 gap-2.5">
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Proveedor TTS por defecto
-                    <select
+                    {tx("Proveedor TTS por defecto")}{" "}<select
                       className="studio-input"
                       value={appSettings.defaultTtsProvider}
                       onChange={(e) =>
                         updateAppSettings({ defaultTtsProvider: e.target.value as typeof appSettings.defaultTtsProvider })
                       }
                     >
-                      <option value="windows_sapi" style={{ background: "#14161c", color: "#f3f4f6" }}>Windows SAPI (Offline)</option>
+                      <option value="windows_sapi" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Windows SAPI (Offline)")}</option>
+                      <option value="macos_say" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("macOS Say (Offline)")}</option>
+                      <option value="edge_tts" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Edge-TTS (Microsoft Neural · $0)")}</option>
+                      <option value="huggingface" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Hugging Face TTS Hub (BETA · Local / Cloud)")}</option>
+                      <option value="gemini_tts" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Google Gemini TTS")}</option>
+                      <option value="google_cloud_tts" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Google Cloud TTS (Chirp 3 HD)")}</option>
+                      <option value="piper" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Piper ONNX (Offline)")}</option>
+                      <option value="kokoro" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Kokoro-82M (Offline)")}</option>
                       <option value="elevenlabs" style={{ background: "#14161c", color: "#f3f4f6" }}>ElevenLabs</option>
-                      <option value="voicestudio" style={{ background: "#14161c", color: "#f3f4f6" }}>VoiceStudio Local</option>
-                      <option value="piper" style={{ background: "#14161c", color: "#f3f4f6" }}>Piper ONNX (Offline)</option>
-                      <option value="kokoro" style={{ background: "#14161c", color: "#f3f4f6" }}>Kokoro-82M (Offline)</option>
-                      <option value="openai" style={{ background: "#14161c", color: "#f3f4f6" }}>OpenAI TTS</option>
-                      <option value="custom_api" style={{ background: "#14161c", color: "#f3f4f6" }}>API HTTP Personalizada</option>
+                      <option value="voicestudio" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("VoiceStudio Local")}</option>
+                      <option value="openai" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("OpenAI TTS")}</option>
+                      <option value="custom_api" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("API HTTP Personalizada")}</option>
                     </select>
                   </label>
 
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Idioma TTS por defecto
-                    <select
+                    {tx("Idioma TTS por defecto")}{" "}<select
                       className="studio-input"
                       value={appSettings.defaultTtsLanguage}
                       onChange={(e) => updateAppSettings({ defaultTtsLanguage: e.target.value })}
                     >
-                      <option value="es" style={{ background: "#14161c", color: "#f3f4f6" }}>Español (es)</option>
-                      <option value="en" style={{ background: "#14161c", color: "#f3f4f6" }}>Inglés (en)</option>
-                      <option value="pt" style={{ background: "#14161c", color: "#f3f4f6" }}>Portugués (pt)</option>
-                      <option value="fr" style={{ background: "#14161c", color: "#f3f4f6" }}>Francés (fr)</option>
+                      <option value="es" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Español (es)")}</option>
+                      <option value="en" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Inglés (en)")}</option>
+                      <option value="pt" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Portugués (pt)")}</option>
+                      <option value="fr" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Francés (fr)")}</option>
                     </select>
                   </label>
 
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Velocidad ({appSettings.defaultTtsSpeed.toFixed(2)}×)
+                    {tx("Velocidad (")}{appSettings.defaultTtsSpeed.toFixed(2)}×)
                     <input
                       type="range"
                       min={0.6}
@@ -1022,7 +1132,7 @@ export const AppSettingsModal: React.FC = () => {
                   style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
                 >
                   <label className="flex flex-col gap-0.5 text-[10.5px]" style={{ color: "var(--text-secondary)" }}>
-                    Estabilidad ({Math.round(appSettings.elevenlabsStability * 100)}%)
+                    {tx("Estabilidad (")}{Math.round(appSettings.elevenlabsStability * 100)}%)
                     <input
                       type="range"
                       min={0}
@@ -1033,7 +1143,7 @@ export const AppSettingsModal: React.FC = () => {
                     />
                   </label>
                   <label className="flex flex-col gap-0.5 text-[10.5px]" style={{ color: "var(--text-secondary)" }}>
-                    Similitud ({Math.round(appSettings.elevenlabsSimilarity * 100)}%)
+                    {tx("Similitud (")}{Math.round(appSettings.elevenlabsSimilarity * 100)}%)
                     <input
                       type="range"
                       min={0}
@@ -1044,7 +1154,7 @@ export const AppSettingsModal: React.FC = () => {
                     />
                   </label>
                   <label className="flex flex-col gap-0.5 text-[10.5px]" style={{ color: "var(--text-secondary)" }}>
-                    Expresividad ({Math.round(appSettings.elevenlabsStyle * 100)}%)
+                    {tx("Expresividad (")}{Math.round(appSettings.elevenlabsStyle * 100)}%)
                     <input
                       type="range"
                       min={0}
@@ -1062,14 +1172,44 @@ export const AppSettingsModal: React.FC = () => {
                     checked={appSettings.ttsAutoSubtitles}
                     onChange={(e) => updateAppSettings({ ttsAutoSubtitles: e.target.checked })}
                   />
-                  Generar subtítulos sincronizados con Whisper automáticamente al sintetizar voz
-                </label>
+                  {tx("Generar subtítulos sincronizados con Whisper automáticamente al sintetizar voz")}{" "}</label>
 
-                <div className="pt-2 border-t" style={{ borderColor: "var(--border-subtle)" }}>
-                  <ProvidersSettingsPanel mode="local_installs" />
+                <div
+                  className="rounded-xl p-3 flex flex-wrap items-center justify-between gap-3"
+                  style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
+                >
+                  <div className="min-w-0">
+                    <div className="text-[11.5px] font-semibold">
+                      {tx("¿Buscas instalar modelos locales o configurar claves API?")}
+                    </div>
+                    <div className="text-[10.5px]" style={{ color: "var(--text-muted)" }}>
+                      {tx("Administra modelos de Hugging Face, Piper, Kokoro y runtimes Python en el Hub de Modelos TTS, o tus claves en APIs y Credenciales.")}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      className="studio-btn studio-btn-accent !px-3 !py-1.5 !text-[11px]"
+                      onClick={() => setSection("tts_hub")}
+                    >
+                      <Sparkles size={12} /> {tx("Abrir Hub de Modelos")}
+                    </button>
+                    <button
+                      type="button"
+                      className="studio-btn !px-3 !py-1.5 !text-[11px]"
+                      onClick={() => setSection("apis")}
+                    >
+                      <KeyRound size={12} /> {tx("Claves API")}
+                    </button>
+                  </div>
                 </div>
               </>
             )}
+
+            {/* ============================================================= */}
+            {/* 8B. HUB DE MODELOS TTS (HUGGING FACE, ONNX Y RUNTIMES)         */}
+            {/* ============================================================= */}
+            {section === "tts_hub" && <TtsModelHubPanel />}
 
             {/* ============================================================= */}
             {/* 9. APIS Y CREDENCIALES (SEPARADO)                             */}
@@ -1077,6 +1217,8 @@ export const AppSettingsModal: React.FC = () => {
             {section === "apis" && <ProvidersSettingsPanel mode="apis" />}
 
             {section === "libraries" && <LibrariesSettingsPanel />}
+
+            {section === "community_packs" && <CommunityPacksSettingsPanel />}
 
             {/* ============================================================= */}
             {/* 10-12. RED LOCAL, REMOTO Y MCP                                */}
@@ -1092,12 +1234,11 @@ export const AppSettingsModal: React.FC = () => {
               <>
                 <div className="flex items-center justify-between">
                   <div>
-                    <h3 className="text-[13.5px] font-bold mb-1">Almacenamiento, Proyectos, Modelos y Caché</h3>
+                    <h3 className="text-[13.5px] font-bold mb-1">{tx("Almacenamiento, Proyectos, Modelos y Caché")}</h3>
                     <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                      Desglose real del espacio ocupado en disco por Storia Studio y políticas de caché de librerías externas.
-                    </p>
+                      {tx("Desglose real del espacio ocupado en disco por Storia Studio y políticas de caché de librerías externas.")}{" "}</p>
                   </div>
-                  <button className="studio-btn !p-1.5" onClick={() => void loadStorageStats()} title="Recalcular uso en disco">
+                  <button className="studio-btn !p-1.5" onClick={() => void loadStorageStats()} title={tx("Recalcular uso en disco")}>
                     <RefreshCw size={13} className={loadingStorage ? "animate-spin" : ""} />
                   </button>
                 </div>
@@ -1108,7 +1249,7 @@ export const AppSettingsModal: React.FC = () => {
                   style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-[11.5px] font-semibold">Espacio total usado por Storia Studio</span>
+                    <span className="text-[11.5px] font-semibold">{tx("Espacio total usado por Storia Studio")}</span>
                     <span className="text-[16px] font-extrabold font-mono-code" style={{ color: "var(--accent-primary)" }}>
                       {formatBytes(storageStats?.totalBytes ?? 0)}
                     </span>
@@ -1119,28 +1260,28 @@ export const AppSettingsModal: React.FC = () => {
                         width: `${Math.max(2, ((storageStats?.projects.bytes ?? 0) / totalStorage) * 100)}%`,
                         background: "#f7c8d6",
                       }}
-                      title="Proyectos y assets"
+                      title={tx("Proyectos y assets")}
                     />
                     <div
                       style={{
                         width: `${Math.max(1, ((storageStats?.exports.bytes ?? 0) / totalStorage) * 100)}%`,
                         background: "#ffd447",
                       }}
-                      title="Videos exportados MP4"
+                      title={tx("Videos exportados MP4")}
                     />
                     <div
                       style={{
                         width: `${Math.max(1, ((storageStats?.models.bytes ?? 0) / totalStorage) * 100)}%`,
                         background: "#a855f7",
                       }}
-                      title="Modelos IA locales"
+                      title={tx("Modelos IA locales")}
                     />
                     <div
                       style={{
                         width: `${Math.max(1, ((storageStats?.cache.totalBytes ?? 0) / totalStorage) * 100)}%`,
                         background: "#4ce6c8",
                       }}
-                      title="Caché de librerías"
+                      title={tx("Caché de librerías")}
                     />
                   </div>
                 </div>
@@ -1149,58 +1290,49 @@ export const AppSettingsModal: React.FC = () => {
                 <div className="grid grid-cols-2 gap-2.5">
                   <div className="rounded-xl p-3" style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}>
                     <div className="text-[10px] uppercase flex items-center gap-1.5" style={{ color: "var(--text-muted)" }}>
-                      <span className="w-2 h-2 rounded-full bg-[#f7c8d6]" /> Proyectos y Assets
-                    </div>
+                      <span className="w-2 h-2 rounded-full bg-[#f7c8d6]" /> {tx("Proyectos y Assets")}{" "}</div>
                     <div className="text-[16px] font-bold font-mono-code mt-0.5">
                       {formatBytes(storageStats?.projects.bytes ?? 0)}
                     </div>
                     <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>
-                      {storageStats?.projects.count ?? 0} proyectos · {storageStats?.projects.files ?? 0} archivos
-                    </div>
+                      {storageStats?.projects.count ?? 0} {tx("proyectos ·")}{" "}{storageStats?.projects.files ?? 0} {tx("archivos")}{" "}</div>
                   </div>
 
                   <div className="rounded-xl p-3" style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}>
                     <div className="text-[10px] uppercase flex items-center gap-1.5" style={{ color: "var(--text-muted)" }}>
-                      <span className="w-2 h-2 rounded-full bg-[#ffd447]" /> Exportaciones MP4 / SRT
-                    </div>
+                      <span className="w-2 h-2 rounded-full bg-[#ffd447]" /> {tx("Exportaciones MP4 / SRT")}{" "}</div>
                     <div className="text-[16px] font-bold font-mono-code mt-0.5">
                       {formatBytes(storageStats?.exports.bytes ?? 0)}
                     </div>
                     <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>
-                      {storageStats?.exports.files ?? 0} archivos renderizados
-                    </div>
+                      {storageStats?.exports.files ?? 0} {tx("archivos renderizados")}{" "}</div>
                   </div>
 
                   <div className="rounded-xl p-3" style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}>
                     <div className="text-[10px] uppercase flex items-center gap-1.5" style={{ color: "var(--text-muted)" }}>
-                      <span className="w-2 h-2 rounded-full bg-[#a855f7]" /> Modelos IA Locales (TTS)
-                    </div>
+                      <span className="w-2 h-2 rounded-full bg-[#a855f7]" /> {tx("Modelos IA Locales (TTS)")}{" "}</div>
                     <div className="text-[16px] font-bold font-mono-code mt-0.5">
                       {formatBytes(storageStats?.models.bytes ?? 0)}
                     </div>
                     <div className="text-[10px] truncate font-mono-code" style={{ color: "var(--text-muted)" }}>
-                      {storageStats?.models.files ?? 0} archivos · Piper / Kokoro
-                    </div>
+                      {storageStats?.models.files ?? 0} {tx("archivos · Piper / Kokoro")}{" "}</div>
                   </div>
 
                   <div className="rounded-xl p-3" style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}>
                     <div className="text-[10px] uppercase flex items-center gap-1.5" style={{ color: "var(--text-muted)" }}>
-                      <span className="w-2 h-2 rounded-full bg-[#4ce6c8]" /> Caché de Librerías
-                    </div>
+                      <span className="w-2 h-2 rounded-full bg-[#4ce6c8]" /> {tx("Caché de Librerías")}{" "}</div>
                     <div className="text-[16px] font-bold font-mono-code mt-0.5">
                       {formatBytes(storageStats?.cache.totalBytes ?? 0)}
                     </div>
                     <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>
-                      {storageStats?.cache.svgFiles ?? 0} SVGs · {storageStats?.cache.audioFiles ?? 0} audios · {storageStats?.cache.searchEntries ?? 0} búsquedas
-                    </div>
+                      {storageStats?.cache.svgFiles ?? 0} {tx("SVGs ·")}{" "}{storageStats?.cache.audioFiles ?? 0} {tx("audios ·")}{" "}{storageStats?.cache.searchEntries ?? 0} {tx("búsquedas")}{" "}</div>
                   </div>
                 </div>
 
                 {/* Cache Policies */}
                 <div className="grid grid-cols-2 gap-3">
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Límite máximo de caché ({appSettings.maxCacheSizeMb} MB)
-                    <input
+                    {tx("Límite máximo de caché (")}{appSettings.maxCacheSizeMb} {tx("MB)")}{" "}<input
                       type="range"
                       min={256}
                       max={8192}
@@ -1210,8 +1342,7 @@ export const AppSettingsModal: React.FC = () => {
                     />
                   </label>
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Retención de caché ({appSettings.cacheTtlDays} días)
-                    <input
+                    {tx("Retención de caché (")}{appSettings.cacheTtlDays} {tx("días)")}{" "}<input
                       type="range"
                       min={7}
                       max={90}
@@ -1228,15 +1359,14 @@ export const AppSettingsModal: React.FC = () => {
                     checked={appSettings.autoCacheLibraries}
                     onChange={(e) => updateAppSettings({ autoCacheLibraries: e.target.checked })}
                   />
-                  Guardar automáticamente búsquedas y archivos de Openverse, Wikimedia e Iconify en caché local
-                </label>
+                  {tx("Guardar automáticamente búsquedas y archivos de Openverse, Wikimedia e Iconify en caché local")}{" "}</label>
 
                 <div
                   className="rounded-xl p-3 flex items-center justify-between gap-3"
                   style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
                 >
                   <div className="min-w-0">
-                    <div className="text-[11.5px] font-medium">Limpiar caché temporal de librerías</div>
+                    <div className="text-[11.5px] font-medium">{tx("Limpiar caché temporal de librerías")}</div>
                     <div className="text-[10px] font-mono-code truncate" style={{ color: "var(--text-muted)" }}>
                       {storageStats?.cache.cacheDir ?? "models/cache/libraries"}
                     </div>
@@ -1248,8 +1378,7 @@ export const AppSettingsModal: React.FC = () => {
                     style={{ color: "var(--accent-danger)", borderColor: "rgba(255,100,112,0.35)" }}
                   >
                     {clearingCache ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
-                    Vaciar caché
-                  </button>
+                    {tx("Vaciar caché")}{" "}</button>
                 </div>
               </>
             )}
@@ -1260,10 +1389,9 @@ export const AppSettingsModal: React.FC = () => {
             {section === "hardware" && (
               <>
                 <div>
-                  <h3 className="text-[13.5px] font-bold mb-1">Hardware, GPU y Rendimiento</h3>
+                  <h3 className="text-[13.5px] font-bold mb-1">{tx("Hardware, GPU y Rendimiento")}</h3>
                   <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                    Diagnóstico de CPU, RAM y codificadores acelerados por GPU detectados en tu equipo.
-                  </p>
+                    {tx("Diagnóstico de CPU, RAM y codificadores acelerados por GPU detectados en tu equipo.")}{" "}</p>
                 </div>
 
                 <div
@@ -1271,39 +1399,47 @@ export const AppSettingsModal: React.FC = () => {
                   style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
                 >
                   <div className="flex justify-between gap-2">
-                    <span style={{ color: "var(--text-muted)" }}>Procesador:</span>
-                    <span className="truncate text-right">{storageStats?.runtime.cpuModel ?? "Detectando…"}</span>
+                    <span style={{ color: "var(--text-muted)" }}>{tx("Procesador:")}</span>
+                    <span className="truncate text-right">{storageStats?.runtime.cpuModel ?? tx("Detectando…")}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span style={{ color: "var(--text-muted)" }}>Núcleos / Hilos CPU:</span>
+                    <span style={{ color: "var(--text-muted)" }}>{tx("Núcleos / Hilos CPU:")}</span>
                     <span>{capabilities?.cpus ?? storageStats?.runtime.cpus ?? "—"}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span style={{ color: "var(--text-muted)" }}>Memoria RAM (Libre / Total):</span>
+                    <span style={{ color: "var(--text-muted)" }}>{tx("Memoria RAM (Libre / Total):")}</span>
                     <span>
                       {storageStats
-                        ? `${storageStats.runtime.freeMemGb} GB / ${storageStats.runtime.totalMemGb} GB`
+                        ? tx("{{v0}} GB / {{v1}} GB", { v0: storageStats.runtime.freeMemGb, v1: storageStats.runtime.totalMemGb })
                         : capabilities
                           ? `${capabilities.totalMemGb} GB`
                           : "—"}
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span style={{ color: "var(--text-muted)" }}>Codificador recomendado:</span>
-                    <span style={{ color: "var(--accent-teal)" }}>{capabilities?.recommendedEncoder ?? "libx264"}</span>
+                    <span style={{ color: "var(--text-muted)" }}>{tx("Codificador recomendado:")}</span>
+                    <span style={{ color: "var(--accent-teal)" }}>{capabilities?.recommendedEncoder ?? tx("libx264")}</span>
                   </div>
                   <div className="flex justify-between gap-2">
-                    <span style={{ color: "var(--text-muted)" }}>Codificadores GPU/CPU:</span>
+                    <span style={{ color: "var(--text-muted)" }}>{tx("Codificadores GPU/CPU:")}</span>
                     <span className="text-right">
                       {capabilities
                         ? [
                             capabilities.encoders.h264_nvenc ? "H.264 NVENC" : null,
                             capabilities.encoders.hevc_nvenc ? "HEVC NVENC" : null,
                             capabilities.encoders.av1_nvenc ? "AV1 NVENC" : null,
+                            capabilities.encoders.h264_amf ? "H.264 AMF (AMD)" : null,
+                            capabilities.encoders.hevc_amf ? "HEVC AMF (AMD)" : null,
+                            capabilities.encoders.av1_amf ? "AV1 AMF (AMD)" : null,
+                            capabilities.encoders.h264_videotoolbox ? "H.264 VideoToolbox" : null,
+                            capabilities.encoders.hevc_videotoolbox ? "HEVC VideoToolbox" : null,
+                            capabilities.encoders.h264_qsv ? "H.264 QuickSync (QSV)" : null,
+                            capabilities.encoders.h264_vaapi ? "H.264 VAAPI" : null,
                             capabilities.encoders.libx264 ? "libx264 (CPU)" : null,
+                            capabilities.encoders.libx265 ? "libx265 (CPU)" : null,
                           ]
                             .filter(Boolean)
-                            .join(", ") || "Ninguno"
+                            .join(", ") || tx("Ninguno")
                         : "—"}
                     </span>
                   </div>
@@ -1311,7 +1447,7 @@ export const AppSettingsModal: React.FC = () => {
 
                 <div className="grid grid-cols-2 gap-3">
                   <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                    Tope máximo de workers paralelos ({appSettings.maxParallelWorkers})
+                    {tx("Tope máximo de workers paralelos (")}{appSettings.maxParallelWorkers})
                     <input
                       type="range"
                       min={1}
@@ -1329,8 +1465,7 @@ export const AppSettingsModal: React.FC = () => {
                     checked={appSettings.hardwareAcceleration}
                     onChange={(e) => updateAppSettings({ hardwareAcceleration: e.target.checked })}
                   />
-                  Habilitar aceleración por hardware (WebGL2 GPU + NVIDIA NVENC cuando esté disponible)
-                </label>
+                  {tx("Habilitar aceleración por hardware (WebGL2 GPU + NVIDIA NVENC cuando esté disponible)")}{" "}</label>
               </>
             )}
 
@@ -1341,12 +1476,11 @@ export const AppSettingsModal: React.FC = () => {
               <>
                 <div className="flex items-center justify-between">
                   <div>
-                    <h3 className="text-[13.5px] font-bold mb-1">Entorno del Sistema y Servidor Local</h3>
+                    <h3 className="text-[13.5px] font-bold mb-1">{tx("Entorno del Sistema y Servidor Local")}</h3>
                     <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                      Información del sistema operativo, motor Node.js, FFmpeg, tiempo de ejecución y nivel de registro.
-                    </p>
+                      {tx("Información del sistema operativo, motor Node.js, FFmpeg, tiempo de ejecución y nivel de registro.")}{" "}</p>
                   </div>
-                  <button className="studio-btn !p-1.5" onClick={() => void loadStorageStats()} title="Refrescar estado">
+                  <button className="studio-btn !p-1.5" onClick={() => void loadStorageStats()} title={tx("Refrescar estado")}>
                     <RefreshCw size={13} className={loadingStorage ? "animate-spin" : ""} />
                   </button>
                 </div>
@@ -1356,7 +1490,7 @@ export const AppSettingsModal: React.FC = () => {
                   style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
                 >
                   <div className="flex justify-between">
-                    <span style={{ color: "var(--text-muted)" }}>Sistema operativo:</span>
+                    <span style={{ color: "var(--text-muted)" }}>{tx("Sistema operativo:")}</span>
                     <span>
                       {storageStats
                         ? `${storageStats.runtime.platform} (${storageStats.runtime.arch}) · ${storageStats.runtime.osRelease}`
@@ -1364,37 +1498,36 @@ export const AppSettingsModal: React.FC = () => {
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span style={{ color: "var(--text-muted)" }}>Runtime Node.js:</span>
+                    <span style={{ color: "var(--text-muted)" }}>{tx("Runtime Node.js:")}</span>
                     <span>{storageStats?.runtime.nodeVersion ?? "—"}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span style={{ color: "var(--text-muted)" }}>FFmpeg instalado:</span>
+                    <span style={{ color: "var(--text-muted)" }}>{tx("FFmpeg instalado:")}</span>
                     <span style={{ color: capabilities?.ffmpegVersion ? "var(--accent-teal)" : "var(--accent-danger)" }}>
-                      {capabilities?.ffmpegVersion ? `Sí (${capabilities.ffmpegVersion})` : "No detectado"}
+                      {capabilities?.ffmpegVersion ? tx("Sí ({{v0}})", { v0: capabilities.ffmpegVersion }) : tx("No detectado")}
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span style={{ color: "var(--text-muted)" }}>Servidor escuchando en:</span>
+                    <span style={{ color: "var(--text-muted)" }}>{tx("Servidor escuchando en:")}</span>
                     <span>
                       {storageStats ? `${storageStats.runtime.listeningHost}:${storageStats.runtime.listeningPort}` : "—"}
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span style={{ color: "var(--text-muted)" }}>Tiempo activo (Uptime):</span>
+                    <span style={{ color: "var(--text-muted)" }}>{tx("Tiempo activo (Uptime):")}</span>
                     <span>{storageStats ? formatUptime(storageStats.runtime.uptimeSec) : "—"}</span>
                   </div>
                 </div>
 
                 <label className="flex flex-col gap-1 text-[11px] max-w-xs" style={{ color: "var(--text-secondary)" }}>
-                  Nivel de detalle en registros (Logs)
-                  <select
+                  {tx("Nivel de detalle en registros (Logs)")}{" "}<select
                     className="studio-input"
                     value={appSettings.logVerbosity}
                     onChange={(e) => updateAppSettings({ logVerbosity: e.target.value as typeof appSettings.logVerbosity })}
                   >
-                    <option value="minimal" style={{ background: "#14161c", color: "#f3f4f6" }}>Mínimo (Solo errores)</option>
-                    <option value="normal" style={{ background: "#14161c", color: "#f3f4f6" }}>Normal (Recomendado)</option>
-                    <option value="verbose" style={{ background: "#14161c", color: "#f3f4f6" }}>Detallado (Diagnóstico)</option>
+                    <option value="minimal" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Mínimo (Solo errores)")}</option>
+                    <option value="normal" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Normal (Recomendado)")}</option>
+                    <option value="verbose" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Detallado (Diagnóstico)")}</option>
                   </select>
                 </label>
 
@@ -1403,10 +1536,38 @@ export const AppSettingsModal: React.FC = () => {
                   style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
                 >
                   <div className="min-w-0">
-                    <div className="text-[11.5px] font-medium">Asistente de configuración inicial (Onboarding)</div>
-                    <div className="text-[10.5px]" style={{ color: "var(--text-muted)" }}>
-                      Vuelve a abrir el asistente para revisar carpetas de proyectos, modelos IA, librerías o túneles.
+                    <div className="text-[11.5px] font-medium">
+                      {tx("Mantener en segundo plano al cerrar (Bandeja del sistema)")}
                     </div>
+                    <div className="text-[10.5px]" style={{ color: "var(--text-muted)" }}>
+                      {isDesktopShell
+                        ? closeToTray
+                          ? tx("Activo: cerrar la ventana oculta Storia en la bandeja (clic derecho para abrir proyectos, navegador o salir y detener todos los procesos).")
+                          : tx("Desactivado (recomendado): cerrar la ventana detiene de inmediato el servidor local, FFmpeg, Chromium, Python y túneles.")
+                        : tx("Disponible en la aplicación de escritorio (Windows, macOS y Linux) con icono persistente en la bandeja del sistema.")}
+                    </div>
+                  </div>
+                  <label className="inline-flex items-center gap-2 shrink-0 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      disabled={!isDesktopShell || savingCloseToTray}
+                      checked={closeToTray}
+                      onChange={(e) => void handleToggleCloseToTray(e.target.checked)}
+                    />
+                    <span className="text-[11px] font-medium" style={{ color: "var(--text-secondary)" }}>
+                      {closeToTray ? tx("Segundo plano") : tx("Cerrar todo")}
+                    </span>
+                  </label>
+                </div>
+
+                <div
+                  className="rounded-xl p-3 flex items-center justify-between gap-3"
+                  style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
+                >
+                  <div className="min-w-0">
+                    <div className="text-[11.5px] font-medium">{tx("Asistente de configuración inicial (Onboarding)")}</div>
+                    <div className="text-[10.5px]" style={{ color: "var(--text-muted)" }}>
+                      {tx("Vuelve a abrir el asistente para revisar carpetas de proyectos, modelos IA, librerías o túneles.")}{" "}</div>
                   </div>
                   <button
                     type="button"
@@ -1418,13 +1579,12 @@ export const AppSettingsModal: React.FC = () => {
                         setOpen(false);
                         setOnboardingOpen(true);
                       } catch {
-                        setBusyNotice("El asistente de configuración solo está disponible en el equipo local.");
+                        setBusyNotice(tx("El asistente de configuración solo está disponible en el equipo local."));
                         window.setTimeout(() => setBusyNotice(null), 2600);
                       }
                     }}
                   >
-                    Abrir asistente
-                  </button>
+                    {tx("Abrir asistente")}{" "}</button>
                 </div>
               </>
             )}
@@ -1460,41 +1620,36 @@ export const AppSettingsModal: React.FC = () => {
                           className="text-[10px] font-mono-code px-2 py-0.5 rounded-full"
                           style={{ background: "var(--glass-active)", color: "var(--accent-primary)" }}
                         >
-                          v0.2.2
+                          v0.2.3
                         </span>
                       </h3>
                       <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                        Editor NLE 2D Profesional · Local-First · Potenciado por IA y MCP
-                      </div>
+                        {tx("Editor NLE 2D Profesional · Local-First · Potenciado por IA y MCP")}{" "}</div>
                     </div>
                   </div>
 
                   <p className="text-[12px] leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-                    <strong>Storia Studio</strong> es un estudio de creación y animación de video 2D diseñado para creadores de contenido narrativo, educativo y cinematográfico. Combina un motor determinista WebGL2 a 60 FPS, física de resortes y curvas tipo Remotion, subtítulos dinámicos nivel CapCut, personajes articulados, edición de código SVG en tiempo real y exportación MP4 paralela con Motion Blur.
-                  </p>
+                    <strong>Storia Studio</strong> {tx("es un estudio de creación y animación de video 2D diseñado para creadores de contenido narrativo, educativo y cinematográfico. Combina un motor determinista WebGL2 a 60 FPS, física de resortes y curvas tipo Remotion, subtítulos dinámicos nivel CapCut, personajes articulados, edición de código SVG en tiempo real y exportación MP4 paralela con Motion Blur.")}{" "}</p>
 
                   <p className="text-[12px] leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-                    Su arquitectura local-first mantiene tus proyectos, modelos de voz y credenciales cifradas (AES-256-GCM) bajo tu control total, al mismo tiempo que permite colaborar en vivo con agentes de IA mediante el protocolo <strong>Model Context Protocol (MCP)</strong>.
+                    {tx("Su arquitectura local-first mantiene tus proyectos, modelos de voz y credenciales cifradas (AES-256-GCM) bajo tu control total, al mismo tiempo que permite colaborar en vivo con agentes de IA mediante el protocolo")}{" "}<strong>{tx("Model Context Protocol (MCP)")}</strong>.
                   </p>
 
                   <div className="grid grid-cols-3 gap-2 pt-2 border-t text-[10.5px]" style={{ borderColor: "var(--border-subtle)" }}>
                     <div className="rounded-lg p-2 bg-black/20">
                       <div className="font-bold flex items-center gap-1" style={{ color: "var(--accent-primary)" }}>
-                        <Sparkles size={11} /> Motor Visual
-                      </div>
-                      <div style={{ color: "var(--text-muted)" }}>PixiJS v8 · WebGL2 · Remotion Math</div>
+                        <Sparkles size={11} /> {tx("Motor Visual")}{" "}</div>
+                      <div style={{ color: "var(--text-muted)" }}>{tx("PixiJS v8 · WebGL2 · Remotion Math")}</div>
                     </div>
                     <div className="rounded-lg p-2 bg-black/20">
                       <div className="font-bold flex items-center gap-1" style={{ color: "var(--accent-teal)" }}>
-                        <Film size={11} /> Exportación
-                      </div>
-                      <div style={{ color: "var(--text-muted)" }}>FFmpeg NVENC/CPU · -16 LUFS</div>
+                        <Film size={11} /> {tx("Exportación")}{" "}</div>
+                      <div style={{ color: "var(--text-muted)" }}>{tx("FFmpeg NVENC/CPU · -16 LUFS")}</div>
                     </div>
                     <div className="rounded-lg p-2 bg-black/20">
                       <div className="font-bold flex items-center gap-1" style={{ color: "var(--accent-gold)" }}>
-                        <Bot size={11} /> Automatización
-                      </div>
-                      <div style={{ color: "var(--text-muted)" }}>68+ Tools MCP · Bóveda aislada</div>
+                        <Bot size={11} /> {tx("Automatización")}{" "}</div>
+                      <div style={{ color: "var(--text-muted)" }}>{tx("68+ Tools MCP · Bóveda aislada")}</div>
                     </div>
                   </div>
                 </div>
@@ -1524,10 +1679,9 @@ export const AppSettingsModal: React.FC = () => {
                       </svg>
                     </div>
                     <div className="min-w-0">
-                      <div className="text-[12.5px] font-bold">Comunidad Oficial en Discord</div>
+                      <div className="text-[12.5px] font-bold">{tx("Comunidad Oficial en Discord")}</div>
                       <p className="text-[11px] mt-0.5 leading-snug" style={{ color: "var(--text-secondary)" }}>
-                        Únete para conocer novedades, actualizaciones Estable/Nightly, soporte y futuras integraciones dentro de Storia Studio.
-                      </p>
+                        {tx("Únete para conocer novedades, actualizaciones Estable/Nightly, soporte y futuras integraciones dentro de Storia Studio.")}{" "}</p>
                     </div>
                   </div>
                   <button
@@ -1554,8 +1708,7 @@ export const AppSettingsModal: React.FC = () => {
                       }
                     }}
                   >
-                    <ExternalLink size={12} /> Unirse a Discord
-                  </button>
+                    <ExternalLink size={12} /> {tx("Unirse a Discord")}{" "}</button>
                 </div>
               </>
             )}

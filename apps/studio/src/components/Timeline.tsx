@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import {
   type AnimatableProperty,
+  type EasingType,
   type SubtitleWord,
   evaluateKeyframes,
   getProjectDuration,
@@ -38,6 +39,7 @@ import {
 import { studioApi } from "../lib/api";
 import { audioEngine } from "../lib/audioEngine";
 import { useStudioStore } from "../store/useStudioStore";
+import { tx, useUiText } from "../i18n";
 
 const LABEL_COL_W = 148;
 
@@ -136,6 +138,7 @@ const WaveformBar: React.FC<{ assetId: string; width: number; height: number; co
   height,
   color,
 }) => {
+  useUiText();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const project = useStudioStore((s) => s.project);
   const [peaks, setPeaks] = useState<number[] | null>(() => audioEngine.getCachedPeaks(assetId));
@@ -182,6 +185,7 @@ export interface TimelineProps {
 }
 
 export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }) => {
+  useUiText();
   const labelColW = compact ? 76 : LABEL_COL_W;
   const project = useStudioStore((s) => s.project);
   const currentTime = useStudioStore((s) => s.currentTime);
@@ -220,12 +224,25 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
   const layerDragRef = useRef<LayerDragState | null>(null);
   const subtitleDragRef = useRef<SubtitleCueDragState | null>(null);
   const markerDragRef = useRef<MarkerDragState | null>(null);
+  const curveSvgRef = useRef<SVGSVGElement | null>(null);
+  const curveDragRef = useRef<{
+    sceneId: string;
+    layerId?: string;
+    property: AnimatableProperty;
+    origT: number;
+    currentT: number;
+    easing: EasingType;
+    minV: number;
+    spanV: number;
+    curveDuration: number;
+  } | null>(null);
   const suppressNextClickRef = useRef(false);
   const [snapGuideSec, setSnapGuideSec] = useState<number | null>(null);
   const [ctxMenu, setCtxMenu] = useState<AudioContextMenuState | null>(null);
   const [layerCtxMenu, setLayerCtxMenu] = useState<LayerContextMenuState | null>(null);
   const [showCurveGraph, setShowCurveGraph] = useState(false);
   const [curveProperty, setCurveProperty] = useState<AnimatableProperty>("x");
+  const [selectedKfTime, setSelectedKfTime] = useState<number | null>(null);
 
   const totalDur = Math.max(1, getProjectDuration(project));
   const trackWidth = Math.max(720, Math.ceil((totalDur + 2) * timelineZoom));
@@ -253,6 +270,9 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
       const targets: number[] = [0, totalDur];
       for (const sp of sceneSpans) targets.push(sp.start, sp.end);
       for (const mk of project.markers ?? []) targets.push(mk.t);
+      if (project.beatGrid?.snapEnabled && project.beatGrid.beats.length > 0) {
+        for (const bt of project.beatGrid.beats) targets.push(bt);
+      }
       let best = nextTime;
       let bestDist = snapThresholdSec;
       for (const tgt of targets) {
@@ -300,6 +320,9 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
     for (const mk of project.markers ?? []) {
       if (mk.id === exclude?.markerId) continue;
       targets.push(mk.t);
+    }
+    if (project.beatGrid?.snapEnabled && project.beatGrid.beats.length > 0) {
+      for (const bt of project.beatGrid.beats) targets.push(bt);
     }
     for (const tr of project.audioTracks) {
       for (const c of tr.clips) {
@@ -831,7 +854,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
   const runAudioAction = async (
     trackId: string,
     clipId: string,
-    action: "transcribe" | "denoise" | "voice_enhance" | "normalize" | "trim_silence",
+    action: "transcribe" | "denoise" | "voice_enhance" | "normalize" | "trim_silence" | "jump_cut" | "beats",
   ) => {
     setCtxMenu(null);
     const labels: Record<typeof action, string> = {
@@ -840,8 +863,10 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
       voice_enhance: "Mejorando voz (EQ + compresión + limpieza)…",
       normalize: "Normalizando volumen a -16 LUFS…",
       trim_silence: "Recortando silencios automáticamente…",
+      jump_cut: "Aplicando Auto Jump-Cut (eliminando pausas muertas)…",
+      beats: "Detectando BPM y Beat Grid musical…",
     };
-    setBusyNotice(labels[action]);
+    setBusyNotice(tx(labels[action]));
     try {
       if (action === "transcribe") {
         const res = await studioApi.transcribeAudioClip(project.id, {
@@ -853,12 +878,36 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
         });
         setProjectFromRemote(res.project, res.receipt);
         setActiveLeftTab("subtitles");
-        setBusyNotice(`Subtítulos generados: ${res.cuesCount} bloques (${res.language})`);
+        setBusyNotice(tx("Subtítulos generados: {{v0}} bloques ({{v1}})", { v0: res.cuesCount, v1: res.language }));
+      } else if (action === "jump_cut") {
+        const res = await studioApi.audioJumpCut(project.id, {
+          trackId,
+          clipId,
+          syncSubtitles: true,
+          syncScenes: false,
+        });
+        setProjectFromRemote(res.project, res.receipt);
+        setBusyNotice(
+          res.cutsCount > 0
+            ? `Auto Jump-Cut listo: ${res.cutsCount} pausas eliminadas (-${res.removedSec.toFixed(1)}s).`
+            : "No se detectaron silencios largos para recortar.",
+        );
+      } else if (action === "beats") {
+        const res = await studioApi.detectAudioBeats(project.id, {
+          trackId,
+          clipId,
+          alignScenes: false,
+          addMarkers: false,
+        });
+        setProjectFromRemote(res.project, res.receipt);
+        setBusyNotice(
+          tx("Beat Grid detectado: {{v0}} BPM ({{v1}} pulsos activos en Timeline).", { v0: res.beatGrid.bpm, v1: res.beatGrid.beats.length }),
+        );
       } else {
         const res = await studioApi.processAudioClip(project.id, { trackId, clipId, action });
         setProjectFromRemote(res.project, res.receipt);
         void audioEngine.loadAssetAudio(res.asset);
-        setBusyNotice(`Audio actualizado: ${res.asset.name} (${res.durationSec.toFixed(1)}s)`);
+        setBusyNotice(tx("Audio actualizado: {{v0}} ({{v1}}s)", { v0: res.asset.name, v1: res.durationSec.toFixed(1) }));
       }
       window.setTimeout(() => setBusyNotice(null), 3200);
     } catch (err) {
@@ -918,7 +967,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
   const markers = project.markers ?? [];
 
   const flashTimelineNotice = (msg: string) => {
-    setBusyNotice(msg);
+    setBusyNotice(tx(msg));
     window.setTimeout(() => setBusyNotice(null), 2200);
   };
 
@@ -1003,9 +1052,9 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
         { op: "scene.add", scene: clonedScene, index: sceneIdx + 1 },
       ]);
       selectScene(cloneId, false);
-      flashTimelineNotice(`Escena «${sc.name}» dividida en ${currentTime.toFixed(2)}s.`);
+      flashTimelineNotice(tx("Escena «{{v0}}» dividida en {{v1}}s.", { v0: sc.name, v1: currentTime.toFixed(2) }));
     } else {
-      flashTimelineNotice("Coloca el cabezal dentro de una escena o clip para dividir.");
+      flashTimelineNotice(tx("Coloca el cabezal dentro de una escena o clip para dividir."));
     }
   };
 
@@ -1061,7 +1110,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
       const newDur = Number((activeSpan.end - currentTime).toFixed(2));
       dispatchOps([{ op: "scene.update", sceneId: activeSpan.scene.id, patch: { duration: newDur } }]);
       setCurrentTime(activeSpan.start);
-      flashTimelineNotice(`Inicio de escena «${activeSpan.scene.name}» recortado (${newDur.toFixed(2)}s).`);
+      flashTimelineNotice(tx("Inicio de escena «{{v0}}» recortado ({{v1}}s).", { v0: activeSpan.scene.name, v1: newDur.toFixed(2) }));
     }
   };
 
@@ -1096,7 +1145,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
     if (activeSpan && currentTime > activeSpan.start + 0.25 && currentTime < activeSpan.end) {
       const newDur = Number((currentTime - activeSpan.start).toFixed(2));
       dispatchOps([{ op: "scene.update", sceneId: activeSpan.scene.id, patch: { duration: newDur } }]);
-      flashTimelineNotice(`Fin de escena «${activeSpan.scene.name}» recortado a ${newDur.toFixed(2)}s.`);
+      flashTimelineNotice(tx("Fin de escena «{{v0}}» recortado a {{v1}}s.", { v0: activeSpan.scene.name, v1: newDur.toFixed(2) }));
     }
   };
 
@@ -1177,7 +1226,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
           },
         ]);
         selectLayer(copyId);
-        flashTimelineNotice(`Capa «${layer.name}» duplicada.`);
+        flashTimelineNotice(tx("Capa «{{v0}}» duplicada.", { v0: layer.name }));
         return;
       }
     }
@@ -1188,12 +1237,12 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
       const copyScene = {
         ...structuredClone(sc),
         id: copyId,
-        name: `${sc.name} (Copia)`,
+        name: `${sc.name} (${tx("Copia")})`,
         layers: sc.layers.map((l, i) => ({ ...structuredClone(l), id: `${copyId}_l${i}` })),
       };
       dispatchOps([{ op: "scene.add", scene: copyScene, index: sceneIdx + 1 }]);
       selectScene(copyId, true);
-      flashTimelineNotice(`Escena «${sc.name}» duplicada.`);
+      flashTimelineNotice(tx("Escena «{{v0}}» duplicada.", { v0: sc.name }));
     }
   };
 
@@ -1268,9 +1317,9 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
     }
     if (activeSpan && project.scenes.length > 1) {
       dispatchOps([{ op: "scene.remove", sceneId: activeSpan.scene.id }]);
-      flashTimelineNotice(`Escena «${activeSpan.scene.name}» eliminada.`);
+      flashTimelineNotice(tx("Escena «{{v0}}» eliminada.", { v0: activeSpan.scene.name }));
     } else {
-      flashTimelineNotice("Selecciona un clip, capa o subtítulo para eliminar.");
+      flashTimelineNotice(tx("Selecciona un clip, capa o subtítulo para eliminar."));
     }
   };
 
@@ -1278,7 +1327,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
     const existing = markers.find((m) => Math.abs(m.t - currentTime) < 0.15);
     if (existing) {
       dispatchOps([{ op: "marker.remove", markerId: existing.id }]);
-      flashTimelineNotice(`Marcador en ${existing.t.toFixed(2)}s eliminado.`);
+      flashTimelineNotice(tx("Marcador en {{v0}}s eliminado.", { v0: existing.t.toFixed(2) }));
       return;
     }
     const mkId = `mk_${Date.now().toString(36).slice(-4)}`;
@@ -1293,7 +1342,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
         },
       },
     ]);
-    flashTimelineNotice(`Marcador añadido en ${currentTime.toFixed(2)}s.`);
+    flashTimelineNotice(tx("Marcador añadido en {{v0}}s.", { v0: currentTime.toFixed(2) }));
   };
 
   // Keyframe curve graph data for active layer or scene camera
@@ -1331,49 +1380,49 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
         <div className="flex-1 min-w-0 flex items-center gap-0.5 overflow-x-auto no-scrollbar">
           <button
             className={compact ? "mobile-icon-btn" : "studio-btn !p-1.5 shrink-0"}
-            title="Dividir en el cabezal (Split)"
+            title={tx("Dividir en el cabezal (Split)")}
             onClick={handleSplitAtPlayhead}
           >
             <Scissors size={13} />
           </button>
           <button
             className={compact ? "mobile-icon-btn" : "studio-btn !p-1.5 shrink-0"}
-            title="Recortar inicio hasta el cabezal (Trim Left)"
+            title={tx("Recortar inicio hasta el cabezal (Trim Left)")}
             onClick={handleTrimStartToPlayhead}
           >
             <AlignStartVertical size={13} />
           </button>
           <button
             className={compact ? "mobile-icon-btn" : "studio-btn !p-1.5 shrink-0"}
-            title="Recortar fin desde el cabezal (Trim Right)"
+            title={tx("Recortar fin desde el cabezal (Trim Right)")}
             onClick={handleTrimEndToPlayhead}
           >
             <AlignEndVertical size={13} />
           </button>
           <button
             className={`${compact ? "mobile-icon-btn" : "studio-btn !p-1.5 shrink-0"} ${snapEnabled ? "studio-btn-active" : ""}`}
-            title={snapEnabled ? "Ajuste magnético / Vinculación ACTIVO" : "Activar ajuste magnético en cortes y marcadores"}
+            title={snapEnabled ? tx("Ajuste magnético / Vinculación ACTIVO") : tx("Activar ajuste magnético en cortes y marcadores")}
             onClick={toggleSnap}
           >
             <Link2 size={13} />
           </button>
           <button
             className={compact ? "mobile-icon-btn" : "studio-btn !p-1.5 shrink-0"}
-            title="Duplicar elemento seleccionado"
+            title={tx("Duplicar elemento seleccionado")}
             onClick={handleDuplicateSelected}
           >
             <Copy size={13} />
           </button>
           <button
             className={compact ? "mobile-icon-btn" : "studio-btn !p-1.5 shrink-0"}
-            title="Congelar fotograma (Insertar pausa de 2.0s)"
+            title={tx("Congelar fotograma (Insertar pausa de 2.0s)")}
             onClick={handleFreezeFrame}
           >
             <Snowflake size={13} />
           </button>
           <button
             className={compact ? "mobile-icon-btn" : "studio-btn !p-1.5 shrink-0"}
-            title="Eliminar elemento seleccionado"
+            title={tx("Eliminar elemento seleccionado")}
             style={{ color: "var(--accent-danger)" }}
             onClick={handleDeleteSelected}
           >
@@ -1384,14 +1433,14 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
 
           <button
             className={`${compact ? "mobile-icon-btn" : "studio-btn !p-1.5 shrink-0"} ${markers.some((m) => Math.abs(m.t - currentTime) < 0.15) ? "studio-btn-active" : ""}`}
-            title="Añadir / quitar marcador en el cabezal"
+            title={tx("Añadir / quitar marcador en el cabezal")}
             onClick={handleToggleMarkerAtPlayhead}
           >
             <Bookmark size={13} />
           </button>
           <button
             className={`${compact ? "mobile-icon-btn" : "studio-btn !p-1.5 shrink-0"} ${showCurveGraph ? "studio-btn-accent" : ""}`}
-            title="Mostrar / ocultar gráfica de curvas y keyframes"
+            title={tx("Mostrar / ocultar gráfica de curvas y keyframes")}
             onClick={() => setShowCurveGraph((v) => !v)}
           >
             <TrendingUp size={13} />
@@ -1401,8 +1450,34 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
             className="font-mono-code text-[10px] px-1.5 py-0.5 rounded ml-2 hidden lg:inline shrink-0"
             style={{ background: "var(--glass-hover)", color: "var(--text-secondary)" }}
           >
-            {project.scenes.length} esc · {effectClips.length} fx · {markers.length} mk · {totalDur.toFixed(1)}s
+            {project.scenes.length} {tx("esc ·")}{" "}{effectClips.length} {tx("fx ·")}{" "}{markers.length} {tx("mk ·")}{" "}{totalDur.toFixed(1)}s
           </span>
+
+          {project.beatGrid && project.beatGrid.beats.length > 0 && (
+            <button
+              type="button"
+              className="font-mono-code text-[10px] px-2 py-0.5 rounded ml-1 shrink-0 cursor-pointer flex items-center gap-1"
+              style={{
+                background: project.beatGrid.snapEnabled ? "rgba(255,212,71,0.18)" : "var(--glass-hover)",
+                color: project.beatGrid.snapEnabled ? "var(--accent-gold)" : "var(--text-muted)",
+                border: `1px solid ${project.beatGrid.snapEnabled ? "rgba(255,212,71,0.45)" : "var(--border-subtle)"}`,
+              }}
+              title={tx("Activar/desactivar imán a los pulsos musicales (Beat Grid)")}
+              onClick={() =>
+                dispatchOps([
+                  {
+                    op: "project.setBeatGrid",
+                    beatGrid: {
+                      ...project.beatGrid!,
+                      snapEnabled: !project.beatGrid!.snapEnabled,
+                    },
+                  },
+                ])
+              }
+            >
+              <Music size={10} />
+              {project.beatGrid.bpm} {tx("BPM")}{" "}</button>
+          )}
         </div>
 
         {/* Right: Timeline Zoom */}
@@ -1412,7 +1487,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
         >
           <button
             className={compact ? "mobile-icon-btn !w-7 !h-7" : "studio-btn !p-1"}
-            title="Alejar zoom timeline"
+            title={tx("Alejar zoom timeline")}
             onClick={() => setTimelineZoom(timelineZoom - 18)}
           >
             <Minus size={13} />
@@ -1429,7 +1504,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
           )}
           <button
             className={compact ? "mobile-icon-btn !w-7 !h-7" : "studio-btn !p-1"}
-            title="Acercar zoom timeline"
+            title={tx("Acercar zoom timeline")}
             onClick={() => setTimelineZoom(timelineZoom + 18)}
           >
             <Plus size={13} />
@@ -1437,121 +1512,265 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
         </div>
       </div>
 
-      {/* Optional Keyframe & Easing Curve Graph Drawer (Remotion Springs & Bezier Curves) */}
-      {showCurveGraph && activeSpan && (
-        <div
-          className="h-[78px] shrink-0 px-3 py-1.5 flex items-center gap-3 border-b"
-          style={{ background: "rgba(9,12,20,0.68)", borderColor: "var(--border-subtle)" }}
-        >
-          <div className="w-[136px] shrink-0 flex flex-col gap-1">
-            <div className="text-[9.5px] font-semibold uppercase tracking-wider truncate" style={{ color: "var(--accent-primary)" }}>
-              {selectedLayerObj ? `Curva: ${selectedLayerObj.name}` : `Cámara: ${activeSpan.scene.name}`}
-            </div>
-            <div className="flex items-center gap-1">
-              <select
-                className="studio-input !py-0.5 !px-1.5 !text-[10px] flex-1"
-                value={effectiveCurveProp}
-                onChange={(e) => setCurveProperty(e.target.value as AnimatableProperty)}
-              >
-                {availableCurveProps.map((prop) => (
-                  <option key={prop} value={prop} style={{ background: "#14161c", color: "#f3f4f6" }}>
-                    {prop}
-                  </option>
-                ))}
-              </select>
-              <button
-                className="studio-btn !py-0.5 !px-1.5 !text-[9.5px]"
-                title="Insertar keyframe en el cabezal"
-                onClick={() => {
-                  const localT = Number(Math.max(0, Math.min(curveDuration, currentTime - activeSpan.start)).toFixed(2));
-                  const fallbackVal = effectiveCurveProp === "cameraZoom" || effectiveCurveProp === "scaleX" || effectiveCurveProp === "scaleY" || effectiveCurveProp === "opacity" ? 1 : 0.5;
-                  const val = evaluateKeyframes(activeCurveKeyframes, localT, fallbackVal);
-                  dispatchOps([
-                    {
-                      op: "keyframe.upsert",
-                      sceneId: activeSpan.scene.id,
-                      ...(selectedLayerObj ? { layerId: selectedLayerObj.id } : {}),
-                      property: effectiveCurveProp,
-                      keyframe: { t: localT, value: Number(val.toFixed(3)), easing: "springSmooth" },
-                    },
-                  ]);
-                  flashTimelineNotice(`Keyframe (${effectiveCurveProp}) insertado en ${localT}s.`);
-                }}
-              >
-                +KF
-              </button>
-            </div>
-          </div>
-
-          {/* Interactive SVG Curve Preview */}
+      {/* Interactive Keyframe & Speed/Curve Graph Editor (Draggable Nodes + Easing Selector) */}
+      {showCurveGraph && activeSpan && (() => {
+        const selectedKfObj =
+          selectedKfTime !== null
+            ? activeCurveKeyframes.find((k) => Math.abs(k.t - selectedKfTime) < 0.02) ?? null
+            : activeCurveKeyframes[0] ?? null;
+        return (
           <div
-            className="flex-1 h-full rounded-lg relative overflow-hidden"
-            style={{ background: "rgba(0,0,0,0.35)", border: "1px solid var(--border-subtle)" }}
+            className="h-[96px] shrink-0 px-3 py-1.5 flex items-center gap-3 border-b"
+            style={{ background: "rgba(9,12,20,0.72)", borderColor: "var(--border-subtle)" }}
           >
-            {activeCurveKeyframes.length === 0 ? (
-              <div className="w-full h-full flex items-center justify-center text-[10.5px]" style={{ color: "var(--text-muted)" }}>
-                Sin keyframes en «{effectiveCurveProp}» — Pulsa <strong className="mx-1">+KF</strong> para crear una curva Spring / Easing
+            <div className="w-[152px] shrink-0 flex flex-col gap-1">
+              <div
+                className="text-[9.5px] font-semibold uppercase tracking-wider truncate"
+                style={{ color: "var(--accent-primary)" }}
+              >
+                {selectedLayerObj ? tx("Curva: {{v0}}", { v0: selectedLayerObj.name }) : tx("Cámara: {{v0}}", { v0: activeSpan.scene.name })}
               </div>
-            ) : (() => {
-              const vals = activeCurveKeyframes.map((k) => k.value);
-              const minV = Math.min(...vals);
-              const maxV = Math.max(...vals);
-              const spanV = Math.max(0.1, maxV - minV);
-              const samples = 48;
-              const pts: string[] = [];
-              for (let i = 0; i <= samples; i++) {
-                const t = (i / samples) * curveDuration;
-                const v = evaluateKeyframes(activeCurveKeyframes, t, vals[0]!);
-                const xPct = (t / curveDuration) * 100;
-                const yPct = 85 - ((v - minV) / spanV) * 70;
-                pts.push(`${xPct.toFixed(2)},${Math.max(6, Math.min(94, yPct)).toFixed(2)}`);
-              }
-              const playheadLocal = Math.max(0, Math.min(curveDuration, currentTime - activeSpan.start));
-              const playheadPct = (playheadLocal / curveDuration) * 100;
-              return (
-                <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="w-full h-full">
-                  <polyline
-                    fill="none"
-                    stroke="#38bdf8"
-                    strokeWidth="2"
-                    vectorEffect="non-scaling-stroke"
-                    points={pts.join(" ")}
-                  />
-                  <line
-                    x1={playheadPct}
-                    y1={0}
-                    x2={playheadPct}
-                    y2={100}
-                    stroke="#f472b6"
-                    strokeWidth="1.2"
-                    vectorEffect="non-scaling-stroke"
-                  />
-                  {activeCurveKeyframes.map((kf, idx) => {
-                    const cx = (kf.t / curveDuration) * 100;
-                    const cy = 85 - ((kf.value - minV) / spanV) * 70;
-                    return (
-                      <circle
-                        key={`${kf.t}-${idx}`}
-                        cx={cx}
-                        cy={Math.max(8, Math.min(92, cy))}
-                        r="3.2"
-                        fill="#ffd447"
-                        stroke="#090b10"
-                        strokeWidth="1"
-                        vectorEffect="non-scaling-stroke"
-                        className="cursor-pointer"
-                        onClick={() => setCurrentTime(activeSpan.start + kf.t)}
-                      >
-                        <title>{`${kf.t.toFixed(2)}s → ${kf.value} (${kf.easing})`}</title>
-                      </circle>
-                    );
-                  })}
-                </svg>
-              );
-            })()}
+              <div className="flex items-center gap-1">
+                <select
+                  className="studio-input !py-0.5 !px-1.5 !text-[10px] flex-1"
+                  value={effectiveCurveProp}
+                  onChange={(e) => {
+                    setCurveProperty(e.target.value as AnimatableProperty);
+                    setSelectedKfTime(null);
+                  }}
+                >
+                  {availableCurveProps.map((prop) => (
+                    <option key={prop} value={prop} style={{ background: "#14161c", color: "#f3f4f6" }}>
+                      {prop}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  className="studio-btn !py-0.5 !px-1.5 !text-[9.5px]"
+                  title={tx("Insertar keyframe en el cabezal")}
+                  onClick={() => {
+                    const localT = Number(Math.max(0, Math.min(curveDuration, currentTime - activeSpan.start)).toFixed(2));
+                    const fallbackVal =
+                      effectiveCurveProp === "cameraZoom" ||
+                      effectiveCurveProp === "scaleX" ||
+                      effectiveCurveProp === "scaleY" ||
+                      effectiveCurveProp === "opacity"
+                        ? 1
+                        : 0.5;
+                    const val = evaluateKeyframes(activeCurveKeyframes, localT, fallbackVal);
+                    dispatchOps([
+                      {
+                        op: "keyframe.upsert",
+                        sceneId: activeSpan.scene.id,
+                        ...(selectedLayerObj ? { layerId: selectedLayerObj.id } : {}),
+                        property: effectiveCurveProp,
+                        keyframe: { t: localT, value: Number(val.toFixed(3)), easing: "springSmooth" },
+                      },
+                    ]);
+                    setSelectedKfTime(localT);
+                    flashTimelineNotice(`Keyframe (${effectiveCurveProp}) insertado en ${localT}s.`);
+                  }}
+                >
+                  {tx("+KF")}{" "}</button>
+              </div>
+              {selectedKfObj && (
+                <select
+                  className="studio-input !py-0.5 !px-1.5 !text-[9.5px]"
+                  title={tx("Curva de velocidad del nodo seleccionado")}
+                  value={selectedKfObj.easing}
+                  onChange={(e) => {
+                    dispatchOps([
+                      {
+                        op: "keyframe.upsert",
+                        sceneId: activeSpan.scene.id,
+                        ...(selectedLayerObj ? { layerId: selectedLayerObj.id } : {}),
+                        property: effectiveCurveProp,
+                        keyframe: { ...selectedKfObj, easing: e.target.value as EasingType },
+                      },
+                    ]);
+                  }}
+                >
+                  {(
+                    [
+                      ["linear", "Linear"],
+                      ["easeInOut", "Ease In-Out"],
+                      ["easeOut", "Ease Out"],
+                      ["easeIn", "Ease In"],
+                      ["springSmooth", "Spring Suave"],
+                      ["springSnappy", "Spring Ágil"],
+                      ["springBouncy", "Spring Rebote"],
+                      ["backOut", "Overshoot"],
+                      ["hold", "Hold (Paso)"],
+                    ] as [EasingType, string][]
+                  ).map(([val, lbl]) => (
+                    <option key={val} value={val} style={{ background: "#14161c", color: "#f3f4f6" }}>
+                      {tx(lbl)} ({selectedKfObj.t.toFixed(2)}s)
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            {/* Interactive Draggable SVG Curve Graph */}
+            <div
+              className="flex-1 h-full rounded-lg relative overflow-hidden select-none"
+              style={{ background: "rgba(0,0,0,0.38)", border: "1px solid var(--border-subtle)" }}
+            >
+              {activeCurveKeyframes.length === 0 ? (
+                <div
+                  className="w-full h-full flex items-center justify-center text-[10.5px]"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  {tx("Sin keyframes en «")}{effectiveCurveProp}{tx("» — Pulsa")}{" "}<strong className="mx-1">{tx("+KF")}</strong> {tx("para crear una curva editable")}{" "}</div>
+              ) : (() => {
+                const vals = activeCurveKeyframes.map((k) => k.value);
+                const rawMin = Math.min(...vals);
+                const rawMax = Math.max(...vals);
+                const pad = Math.max(0.25, (rawMax - rawMin) * 0.25);
+                const minV = rawMin - pad;
+                const maxV = rawMax + pad;
+                const spanV = Math.max(0.2, maxV - minV);
+                const samples = 64;
+                const pts: string[] = [];
+                for (let i = 0; i <= samples; i++) {
+                  const t = (i / samples) * curveDuration;
+                  const v = evaluateKeyframes(activeCurveKeyframes, t, vals[0]!);
+                  const xPct = (t / curveDuration) * 100;
+                  const yPct = 88 - ((v - minV) / spanV) * 76;
+                  pts.push(`${xPct.toFixed(2)},${Math.max(5, Math.min(95, yPct)).toFixed(2)}`);
+                }
+                const playheadLocal = Math.max(0, Math.min(curveDuration, currentTime - activeSpan.start));
+                const playheadPct = (playheadLocal / curveDuration) * 100;
+
+                const onSvgPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+                  const drag = curveDragRef.current;
+                  const svg = curveSvgRef.current;
+                  if (!drag || !svg) return;
+                  const rect = svg.getBoundingClientRect();
+                  const xFrac = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+                  const yFrac = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
+                  const nextT = Number((xFrac * drag.curveDuration).toFixed(2));
+                  const nextVal = Number((drag.minV + ((0.88 - yFrac) / 0.76) * drag.spanV).toFixed(3));
+                  const ops: Parameters<typeof dispatchOps>[0] = [];
+                  if (Math.abs(nextT - drag.currentT) >= 0.005) {
+                    ops.push({
+                      op: "keyframe.remove",
+                      sceneId: drag.sceneId,
+                      ...(drag.layerId ? { layerId: drag.layerId } : {}),
+                      property: drag.property,
+                      t: drag.currentT,
+                    });
+                    drag.currentT = nextT;
+                  }
+                  ops.push({
+                    op: "keyframe.upsert",
+                    sceneId: drag.sceneId,
+                    ...(drag.layerId ? { layerId: drag.layerId } : {}),
+                    property: drag.property,
+                    keyframe: { t: nextT, value: nextVal, easing: drag.easing },
+                  });
+                  setSelectedKfTime(nextT);
+                  dispatchOps(ops);
+                };
+
+                const endCurveDrag = () => {
+                  if (curveDragRef.current) {
+                    curveDragRef.current = null;
+                    endHistoryBatch();
+                  }
+                };
+
+                return (
+                  <svg
+                    ref={curveSvgRef}
+                    viewBox="0 0 100 100"
+                    preserveAspectRatio="none"
+                    className="w-full h-full touch-none"
+                    onPointerMove={onSvgPointerMove}
+                    onPointerUp={endCurveDrag}
+                    onPointerCancel={endCurveDrag}
+                    onPointerLeave={endCurveDrag}
+                  >
+                    {/* Subtle horizontal grid */}
+                    <line x1="0" y1="25" x2="100" y2="25" stroke="rgba(255,255,255,0.06)" strokeWidth="0.6" vectorEffect="non-scaling-stroke" />
+                    <line x1="0" y1="50" x2="100" y2="50" stroke="rgba(255,255,255,0.08)" strokeWidth="0.6" vectorEffect="non-scaling-stroke" />
+                    <line x1="0" y1="75" x2="100" y2="75" stroke="rgba(255,255,255,0.06)" strokeWidth="0.6" vectorEffect="non-scaling-stroke" />
+                    <polyline
+                      fill="none"
+                      stroke="#38bdf8"
+                      strokeWidth="2"
+                      vectorEffect="non-scaling-stroke"
+                      points={pts.join(" ")}
+                    />
+                    <line
+                      x1={playheadPct}
+                      y1={0}
+                      x2={playheadPct}
+                      y2={100}
+                      stroke="#f472b6"
+                      strokeWidth="1.2"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                    {activeCurveKeyframes.map((kf, idx) => {
+                      const cx = (kf.t / curveDuration) * 100;
+                      const cy = Math.max(8, Math.min(92, 88 - ((kf.value - minV) / spanV) * 76));
+                      const isSelKf = selectedKfObj && Math.abs(kf.t - selectedKfObj.t) < 0.01;
+                      return (
+                        <circle
+                          key={`${kf.t}-${idx}`}
+                          cx={cx}
+                          cy={cy}
+                          r={isSelKf ? "4.4" : "3.4"}
+                          fill={isSelKf ? "#f7c8d6" : "#ffd447"}
+                          stroke="#090b10"
+                          strokeWidth="1.2"
+                          vectorEffect="non-scaling-stroke"
+                          className="cursor-grab active:cursor-grabbing"
+                          onPointerDown={(e) => {
+                            e.stopPropagation();
+                            if (e.button === 2) return;
+                            (e.currentTarget.ownerSVGElement)?.setPointerCapture?.(e.pointerId);
+                            beginHistoryBatch();
+                            setSelectedKfTime(kf.t);
+                            setCurrentTime(activeSpan.start + kf.t);
+                            curveDragRef.current = {
+                              sceneId: activeSpan.scene.id,
+                              layerId: selectedLayerObj?.id,
+                              property: effectiveCurveProp,
+                              origT: kf.t,
+                              currentT: kf.t,
+                              easing: kf.easing,
+                              minV,
+                              spanV,
+                              curveDuration,
+                            };
+                          }}
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            dispatchOps([
+                              {
+                                op: "keyframe.remove",
+                                sceneId: activeSpan.scene.id,
+                                ...(selectedLayerObj ? { layerId: selectedLayerObj.id } : {}),
+                                property: effectiveCurveProp,
+                                t: kf.t,
+                              },
+                            ]);
+                            flashTimelineNotice(tx("Keyframe en {{v0}}s eliminado.", { v0: kf.t.toFixed(2) }));
+                          }}
+                        >
+                          <title>{tx("{{v0}}s → {{v1}} ({{v2}}) · Arrastra para editar · Clic derecho para eliminar", { v0: kf.t.toFixed(2), v1: kf.value, v2: kf.easing })}</title>
+                        </circle>
+                      );
+                    })}
+                  </svg>
+                );
+              })()}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Scrollable Tracks Area */}
       <div ref={scrollRef} className="flex-1 overflow-auto relative">
@@ -1615,12 +1834,32 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
                 </div>
               ))}
 
+              {/* Musical Beat Grid Pulses (BPM) */}
+              {project.beatGrid && project.beatGrid.beats.length > 0 && (() => {
+                const strongSet = new Set(project.beatGrid.strongBeats.map((b) => b.toFixed(2)));
+                return project.beatGrid.beats.map((bt, idx) => {
+                  const isStrong = strongSet.has(bt.toFixed(2));
+                  return (
+                    <div
+                      key={`beat_${idx}`}
+                      className="absolute bottom-0 pointer-events-none"
+                      style={{
+                        left: bt * timelineZoom,
+                        width: isStrong ? 2 : 1,
+                        height: isStrong ? 12 : 7,
+                        background: isStrong ? "rgba(255,212,71,0.85)" : "rgba(76,230,200,0.48)",
+                      }}
+                    />
+                  );
+                });
+              })()}
+
               {/* Interactive Timeline Markers */}
               {markers.map((mk) => (
                 <button
                   key={mk.id}
                   type="button"
-                  title={`${mk.label} (${mk.t.toFixed(2)}s) — Arrastra para mover · Clic para ir · Clic derecho para eliminar`}
+                  title={tx("{{v0}} ({{v1}}s) — Arrastra para mover · Clic para ir · Clic derecho para eliminar", { v0: mk.label, v1: mk.t.toFixed(2) })}
                   onPointerDown={(e) => {
                     e.stopPropagation();
                     if (e.button === 2) return;
@@ -1641,7 +1880,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
                     e.preventDefault();
                     e.stopPropagation();
                     dispatchOps([{ op: "marker.remove", markerId: mk.id }]);
-                    flashTimelineNotice(`Marcador ${mk.label} eliminado.`);
+                    flashTimelineNotice(tx("Marcador {{v0}} eliminado.", { v0: mk.label }));
                   }}
                   className="absolute top-0.5 -translate-x-1/2 z-30 w-3.5 h-4 flex items-center justify-center cursor-grab active:cursor-grabbing touch-none transition-transform hover:scale-110"
                   style={{ left: mk.t * timelineZoom, color: mk.color || "#ffd447" }}
@@ -1661,7 +1900,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
               style={{ width: labelColW, background: "var(--glass-surface)", borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}
             >
               <Clapperboard size={11} className="shrink-0" />
-              <span className="truncate">{compact ? "Esc." : "Escenas"}</span>
+              <span className="truncate">{compact ? tx("Esc.") : tx("Escenas")}</span>
             </div>
             <div className="relative flex-1">
               {sceneSpans.map(({ scene, start }, idx) => {
@@ -1674,9 +1913,9 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
                 const hasTrans = curInType !== "cut" || prevOutType !== "cut";
                 const transTitle = prevScene
                   ? prevOutType === curInType
-                    ? `Transición entre «${prevScene.name}» y «${scene.name}» (${curInType}) — Clic para cambiar`
-                    : `Transición desincronizada (${prevOutType} → ${curInType}) — Clic para unificar`
-                  : `Transición de entrada (${curInType}) — Clic para cambiar`;
+                    ? tx("Transición entre «{{v0}}» y «{{v1}}» ({{v2}}) — Clic para cambiar", { v0: prevScene.name, v1: scene.name, v2: curInType })
+                    : tx("Transición desincronizada ({{v0}} → {{v1}}) — Clic para unificar", { v0: prevOutType, v1: curInType })
+                  : tx("Transición de entrada ({{v0}}) — Clic para cambiar", { v0: curInType });
                 return (
                   <React.Fragment key={scene.id}>
                     <div
@@ -1691,12 +1930,12 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
                         background: isSel ? "var(--glass-active)" : "var(--glass-hover)",
                         border: `1.5px solid ${isSel ? "var(--accent-primary)" : "var(--border-strong)"}`,
                       }}
-                      title={`${scene.name} (${scene.duration.toFixed(2)}s) — Arrastra los bordes para ajustar duración con ajuste magnético`}
+                      title={tx("{{v0}} ({{v1}}s) — Arrastra los bordes para ajustar duración con ajuste magnético", { v0: scene.name, v1: scene.duration.toFixed(2) })}
                     >
                       {/* Left Rolling-Cut Handle (moves cut between prevScene & this scene) */}
                       {prevScene && (
                         <div
-                          title={`Arrastra para desplazar el corte entre «${prevScene.name}» y «${scene.name}» (ajuste magnético)`}
+                          title={tx("Arrastra para desplazar el corte entre «{{v0}}» y «{{v1}}» (ajuste magnético)", { v0: prevScene.name, v1: scene.name })}
                           onPointerDown={(e) => {
                             e.stopPropagation();
                             if (e.button === 2) return;
@@ -1725,7 +1964,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
                         </div>
                       )}
 
-                      <span className="text-[11px] font-medium truncate pointer-events-none">{scene.name}</span>
+                      <span className="text-[11px] font-medium truncate pointer-events-none">{tx(scene.name)}</span>
                       <span className="text-[9px] font-mono-code shrink-0 ml-1 flex items-center gap-1 pointer-events-none" style={{ color: "var(--text-muted)" }}>
                         {camKfCount > 0 && <Diamond size={9} style={{ color: "var(--accent-gold)" }} />}
                         {scene.duration.toFixed(1)}s
@@ -1733,7 +1972,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
 
                       {/* Right Edge Trim Handle (resizes scene duration freely with magnetic snap) */}
                       <div
-                        title={`Arrastra para alargar o acortar «${scene.name}» (ajuste magnético)`}
+                        title={tx("Arrastra para alargar o acortar «{{v0}}» (ajuste magnético)", { v0: scene.name })}
                         onPointerDown={(e) => {
                           e.stopPropagation();
                           if (e.button === 2) return;
@@ -1799,7 +2038,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
             >
               <span className="flex items-center gap-1 min-w-0">
                 <Sparkles size={11} className="shrink-0" />
-                <span className="truncate">{compact ? "FX" : "Efectos"}</span>
+                <span className="truncate">{compact ? tx("FX") : tx("Efectos")}</span>
               </span>
               <div className="flex items-center gap-0.5 shrink-0">
                 {!compact && <span className="text-[9px] font-mono-code opacity-75">{effectClips.length}</span>}
@@ -1810,7 +2049,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
                       type="button"
                       className="p-0.5 rounded hover:bg-white/10 cursor-pointer"
                       style={{ color: anyEnabled ? "var(--text-secondary)" : "var(--accent-danger)" }}
-                      title={anyEnabled ? "Ocultar todos los efectos en video/preview" : "Mostrar todos los efectos en video/preview"}
+                      title={anyEnabled ? tx("Ocultar todos los efectos en video/preview") : tx("Mostrar todos los efectos en video/preview")}
                       onClick={(e) => {
                         e.stopPropagation();
                         dispatchOps(
@@ -1834,8 +2073,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
                   className="h-full px-3 flex items-center text-[10px] cursor-pointer opacity-60 hover:opacity-100"
                   style={{ color: "var(--text-muted)" }}
                 >
-                  + Añadir efectos de video, movimiento o atmósfera por segundos…
-                </div>
+                  {tx("+ Añadir efectos de video, movimiento o atmósfera por segundos…")}{" "}</div>
               ) : (
                 effectClips.map((ec) => {
                   const isSel = selectedEffectClipId === ec.id;
@@ -1865,11 +2103,11 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
                         background: isSel ? "rgba(247, 200, 214, 0.30)" : "rgba(247, 200, 214, 0.14)",
                         border: `1.5px solid ${isSel ? "var(--accent-primary)" : "rgba(247, 200, 214, 0.4)"}`,
                       }}
-                      title={`${ec.name} (${ec.start.toFixed(2)}s · ${ec.duration.toFixed(2)}s) — Arrastra para mover o bordes para recortar`}
+                      title={tx("{{v0}} ({{v1}}s · {{v2}}s) — Arrastra para mover o bordes para recortar", { v0: ec.name, v1: ec.start.toFixed(2), v2: ec.duration.toFixed(2) })}
                     >
                       {/* Left resize handle to trim effect start */}
                       <div
-                        title="Arrastra para recortar inicio del efecto (ajuste magnético)"
+                        title={tx("Arrastra para recortar inicio del efecto (ajuste magnético)")}
                         onPointerDown={(e) => {
                           e.stopPropagation();
                           if (e.button === 2) return;
@@ -1893,11 +2131,11 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
                         <div className="w-[2px] h-3 rounded-full bg-[#090c12]" />
                       </div>
                       <span className="text-[10px] font-medium truncate pointer-events-none">
-                        {ec.name} ({ec.duration.toFixed(1)}s)
+                        {tx(ec.name)} ({ec.duration.toFixed(1)}s)
                       </span>
                       {/* Right resize handle to drag effect duration */}
                       <div
-                        title="Arrastra para ajustar duración del efecto (ajuste magnético)"
+                        title={tx("Arrastra para ajustar duración del efecto (ajuste magnético)")}
                         onPointerDown={(e) => {
                           e.stopPropagation();
                           if (e.button === 2) return;
@@ -1959,13 +2197,13 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
                     >
                       <span className="flex items-center gap-1 min-w-0">
                         {!compact && <Layers size={11} className="shrink-0" />}
-                        <span className="truncate">{layer.name}</span>
+                        <span className="truncate">{tx(layer.name)}</span>
                       </span>
                       <button
                         type="button"
                         className="p-0.5 rounded hover:bg-white/10 cursor-pointer shrink-0"
                         style={{ color: layer.visible ? "var(--text-secondary)" : "var(--accent-danger)" }}
-                        title={layer.visible ? `Ocultar capa «${layer.name}» en video/preview` : `Mostrar capa «${layer.name}» en video/preview`}
+                        title={layer.visible ? tx("Ocultar capa «{{v0}}» en video/preview", { v0: layer.name }) : tx("Mostrar capa «{{v0}}» en video/preview", { v0: layer.name })}
                         onClick={(e) => {
                           e.stopPropagation();
                           dispatchOps([
@@ -2020,11 +2258,11 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
                               background: isSel ? "rgba(247, 200, 214, 0.22)" : "rgba(255, 255, 255, 0.06)",
                               border: `1.5px solid ${isSel ? "var(--accent-primary)" : "var(--border-subtle)"}`,
                             }}
-                            title={`${layer.name} (${layer.type} · ${layer.start.toFixed(2)}s · ${layerDur.toFixed(2)}s)${layer.visible ? "" : " · OCULTA"} — Arrastra para mover, bordes para recortar o clic derecho`}
+                            title={tx("{{v0}} ({{v1}} · {{v2}}s · {{v3}}s){{v4}} — Arrastra para mover, bordes para recortar o clic derecho", { v0: layer.name, v1: layer.type, v2: layer.start.toFixed(2), v3: layerDur.toFixed(2), v4: layer.visible ? "" : " · OCULTA" })}
                           >
                             {/* Left Edge Trim Handle */}
                             <div
-                              title="Arrastra para recortar el inicio de la capa (ajuste magnético)"
+                              title={tx("Arrastra para recortar el inicio de la capa (ajuste magnético)")}
                               onPointerDown={(e) => startLayerDrag(e, "resize-left")}
                               onClick={(e) => e.stopPropagation()}
                               className={`absolute left-0 top-0 bottom-0 z-20 cursor-ew-resize touch-none flex items-center justify-center transition-opacity ${
@@ -2044,7 +2282,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
                             {kfTimes.map((kt) => (
                               <div
                                 key={kt}
-                                title={`Keyframe en ${kt.toFixed(2)}s`}
+                                title={tx("Keyframe en {{v0}}s", { v0: kt.toFixed(2) })}
                                 onPointerDown={(e) => e.stopPropagation()}
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -2062,7 +2300,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
 
                             {/* Right Edge Trim Handle */}
                             <div
-                              title="Arrastra para recortar o alargar el final de la capa (ajuste magnético)"
+                              title={tx("Arrastra para recortar o alargar el final de la capa (ajuste magnético)")}
                               onPointerDown={(e) => startLayerDrag(e, "resize-right")}
                               onClick={(e) => e.stopPropagation()}
                               className={`absolute right-0 top-0 bottom-0 z-20 cursor-ew-resize touch-none flex items-center justify-center transition-opacity ${
@@ -2099,13 +2337,13 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
             >
               <span className="flex items-center gap-1 min-w-0">
                 <Captions size={11} className="shrink-0" />
-                <span className="truncate">{compact ? "Subs" : "Subtítulos"}</span>
+                <span className="truncate">{compact ? tx("Subs") : tx("Subtítulos")}</span>
               </span>
               <button
                 type="button"
                 className="p-0.5 rounded hover:bg-white/10 cursor-pointer shrink-0"
                 style={{ color: project.subtitles.enabled ? "var(--accent-gold)" : "var(--accent-danger)" }}
-                title={project.subtitles.enabled ? "Ocultar pista de subtítulos en video/preview" : "Mostrar pista de subtítulos en video/preview"}
+                title={project.subtitles.enabled ? tx("Ocultar pista de subtítulos en video/preview") : tx("Mostrar pista de subtítulos en video/preview")}
                 onClick={(e) => {
                   e.stopPropagation();
                   dispatchOps([{ op: "subtitle.updateStyle", enabled: !project.subtitles.enabled }]);
@@ -2153,11 +2391,11 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
                       background: isSel ? "rgba(255, 212, 71, 0.28)" : "rgba(255, 212, 71, 0.13)",
                       border: `1.5px solid ${isSel ? "var(--accent-gold)" : "rgba(255, 212, 71, 0.38)"}`,
                     }}
-                    title={`"${cue.text}" (${cue.start.toFixed(2)}s → ${cue.end.toFixed(2)}s) — Arrastra para mover o bordes para ajustar duración`}
+                    title={tx("\"{{v0}}\" ({{v1}}s → {{v2}}s) — Arrastra para mover o bordes para ajustar duración", { v0: cue.text, v1: cue.start.toFixed(2), v2: cue.end.toFixed(2) })}
                   >
                     {/* Left Edge Trim Handle */}
                     <div
-                      title="Arrastra para recortar inicio del subtítulo (ajuste magnético)"
+                      title={tx("Arrastra para recortar inicio del subtítulo (ajuste magnético)")}
                       onPointerDown={(e) => startCueDrag(e, "resize-left")}
                       onClick={(e) => e.stopPropagation()}
                       className={`absolute left-0 top-0 bottom-0 z-20 cursor-ew-resize touch-none flex items-center justify-center transition-opacity ${
@@ -2174,7 +2412,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
 
                     {/* Right Edge Trim Handle */}
                     <div
-                      title="Arrastra para recortar o alargar fin del subtítulo (ajuste magnético)"
+                      title={tx("Arrastra para recortar o alargar fin del subtítulo (ajuste magnético)")}
                       onPointerDown={(e) => startCueDrag(e, "resize-right")}
                       onClick={(e) => e.stopPropagation()}
                       className={`absolute right-0 top-0 bottom-0 z-20 cursor-ew-resize touch-none flex items-center justify-center transition-opacity ${
@@ -2203,11 +2441,11 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
               >
                 <span className="flex items-center gap-1 min-w-0">
                   {track.role === "voice" ? <Mic size={11} className="shrink-0" /> : <Music size={11} className="shrink-0" />}
-                  <span className="truncate">{track.name}</span>
+                  <span className="truncate">{tx(track.name)}</span>
                 </span>
                 <button
                   className="opacity-70 hover:opacity-100 cursor-pointer shrink-0 p-0.5"
-                  title={track.muted ? "Activar audio" : "Silenciar pista"}
+                  title={track.muted ? tx("Activar audio") : tx("Silenciar pista")}
                   onClick={() =>
                     dispatchOps([{ op: "audioTrack.upsert", track: { ...track, muted: !track.muted } }])
                   }
@@ -2264,7 +2502,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
                         background: isSel ? "rgba(76, 230, 200, 0.26)" : "rgba(76, 230, 200, 0.13)",
                         border: `1.5px solid ${isSel ? "var(--accent-teal)" : "rgba(76, 230, 200, 0.38)"}`,
                       }}
-                      title={`${clip.name} (${clip.start.toFixed(2)}s · ${clip.duration.toFixed(2)}s) — Arrastra para mover, bordes para recortar o clic derecho para opciones`}
+                      title={tx("{{v0}} ({{v1}}s · {{v2}}s) — Arrastra para mover, bordes para recortar o clic derecho para opciones", { v0: clip.name, v1: clip.start.toFixed(2), v2: clip.duration.toFixed(2) })}
                     >
                       <WaveformBar assetId={clip.assetId} width={cw} height={26} color="#4ce6c8" />
 
@@ -2291,7 +2529,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
 
                       {/* Left Edge Trim Handle (CapCut-style grip bar) */}
                       <div
-                        title="Arrastra para recortar el inicio del audio (ajuste magnético)"
+                        title={tx("Arrastra para recortar el inicio del audio (ajuste magnético)")}
                         onPointerDown={(e) => startAudioDrag(e, "resize-left")}
                         onClick={(e) => e.stopPropagation()}
                         className={`absolute left-0 top-0 bottom-0 z-20 cursor-ew-resize touch-none flex items-center justify-center transition-opacity ${
@@ -2306,7 +2544,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
 
                       {/* Right Edge Trim Handle (CapCut-style grip bar) */}
                       <div
-                        title="Arrastra para recortar o alargar el final del audio (ajuste magnético)"
+                        title={tx("Arrastra para recortar o alargar el final del audio (ajuste magnético)")}
                         onPointerDown={(e) => startAudioDrag(e, "resize-right")}
                         onClick={(e) => e.stopPropagation()}
                         className={`absolute right-0 top-0 bottom-0 z-20 cursor-ew-resize touch-none flex items-center justify-center transition-opacity ${
@@ -2321,7 +2559,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
 
                       {/* Draggable Fade-In Handle (offset inside trim handle) */}
                       <div
-                        title={`Fade In: ${clip.fadeIn.toFixed(2)}s (arrastra horizontalmente)`}
+                        title={tx("Fade In: {{v0}}s (arrastra horizontalmente)", { v0: clip.fadeIn.toFixed(2) })}
                         onPointerDown={(e) => {
                           e.stopPropagation();
                           selectAudioClip({ trackId: track.id, clipId: clip.id });
@@ -2346,7 +2584,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
 
                       {/* Draggable Fade-Out Handle (offset inside trim handle) */}
                       <div
-                        title={`Fade Out: ${clip.fadeOut.toFixed(2)}s (arrastra horizontalmente)`}
+                        title={tx("Fade Out: {{v0}}s (arrastra horizontalmente)", { v0: clip.fadeOut.toFixed(2) })}
                         onPointerDown={(e) => {
                           e.stopPropagation();
                           selectAudioClip({ trackId: track.id, clipId: clip.id });
@@ -2373,14 +2611,14 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
                         className="absolute left-3.5 text-[9.5px] font-medium truncate pointer-events-none max-w-[72%]"
                         style={{ color: "var(--text-primary)" }}
                       >
-                        {clip.name}
+                        {tx(clip.name)}
                       </span>
                       <button
                         onPointerDown={(e) => e.stopPropagation()}
                         onClick={(e) => openAudioMenu(e, track.id, clip.id, clip.name)}
                         className="absolute right-3.5 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 rounded p-0.5 cursor-pointer z-20"
                         style={{ background: "rgba(10,12,18,0.8)", color: "var(--text-primary)" }}
-                        title="Opciones de audio (Subtítulos, Denoise, Voz…)"
+                        title={tx("Opciones de audio (Subtítulos, Denoise, Voz…)")}
                       >
                         <MoreHorizontal size={11} />
                       </button>
@@ -2402,7 +2640,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
           style={{ left: ctxMenu.x, top: ctxMenu.y }}
         >
           <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider truncate border-b mb-0.5" style={{ color: "var(--accent-teal)", borderColor: "var(--border-subtle)" }}>
-            Audio: {ctxMenu.clipName}
+            {tx("Audio:")}{" "}{ctxMenu.clipName}
           </div>
 
           <button
@@ -2413,48 +2651,56 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
             }}
           >
             <RefreshCw size={13} />
-            Reemplazar audio (librería / importar)…
-          </button>
+            {tx("Reemplazar audio (librería / importar)…")}{" "}</button>
 
           <button
             className="studio-btn justify-start !py-1.5 !px-2 !text-[11px] w-full"
             onClick={() => void runAudioAction(ctxMenu.trackId, ctxMenu.clipId, "transcribe")}
           >
             <Captions size={13} style={{ color: "var(--accent-gold)" }} />
-            Generar subtítulos (Whisper IA)
-          </button>
+            {tx("Generar subtítulos (Whisper IA)")}{" "}</button>
 
           <button
             className="studio-btn justify-start !py-1.5 !px-2 !text-[11px] w-full"
             onClick={() => void runAudioAction(ctxMenu.trackId, ctxMenu.clipId, "voice_enhance")}
           >
             <Wand2 size={13} style={{ color: "var(--accent-primary)" }} />
-            Mejorar voz (EQ + Compresión)
-          </button>
+            {tx("Mejorar voz (EQ + Compresión)")}{" "}</button>
 
           <button
             className="studio-btn justify-start !py-1.5 !px-2 !text-[11px] w-full"
             onClick={() => void runAudioAction(ctxMenu.trackId, ctxMenu.clipId, "denoise")}
           >
             <Sparkles size={13} style={{ color: "var(--accent-teal)" }} />
-            Eliminar ruido de fondo (Denoise)
-          </button>
+            {tx("Eliminar ruido de fondo (Denoise)")}{" "}</button>
 
           <button
             className="studio-btn justify-start !py-1.5 !px-2 !text-[11px] w-full"
             onClick={() => void runAudioAction(ctxMenu.trackId, ctxMenu.clipId, "normalize")}
           >
             <Gauge size={13} />
-            Normalizar volumen (-16 LUFS)
-          </button>
+            {tx("Normalizar volumen (-16 LUFS)")}{" "}</button>
 
           <button
             className="studio-btn justify-start !py-1.5 !px-2 !text-[11px] w-full"
             onClick={() => void runAudioAction(ctxMenu.trackId, ctxMenu.clipId, "trim_silence")}
           >
             <Scissors size={13} />
-            Recortar silencios automáticamente
-          </button>
+            {tx("Recortar silencios en bordes")}{" "}</button>
+
+          <button
+            className="studio-btn justify-start !py-1.5 !px-2 !text-[11px] w-full"
+            onClick={() => void runAudioAction(ctxMenu.trackId, ctxMenu.clipId, "jump_cut")}
+          >
+            <Scissors size={13} style={{ color: "var(--accent-primary)" }} />
+            {tx("Auto Jump-Cut (eliminar pausas)")}{" "}</button>
+
+          <button
+            className="studio-btn justify-start !py-1.5 !px-2 !text-[11px] w-full"
+            onClick={() => void runAudioAction(ctxMenu.trackId, ctxMenu.clipId, "beats")}
+          >
+            <Music size={13} style={{ color: "var(--accent-gold)" }} />
+            {tx("Detectar Beat Grid (BPM)")}{" "}</button>
 
           <div className="my-0.5 border-t" style={{ borderColor: "var(--border-subtle)" }} />
 
@@ -2471,8 +2717,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
                 setCtxMenu(null);
               }}
             >
-              +Fade In
-            </button>
+              {tx("+Fade In")}{" "}</button>
             <button
               className="studio-btn flex-1 !py-1 !px-1.5 !text-[10px] border"
               style={{ borderColor: "var(--border-subtle)" }}
@@ -2485,8 +2730,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
                 setCtxMenu(null);
               }}
             >
-              +Fade Out
-            </button>
+              {tx("+Fade Out")}{" "}</button>
             <button
               className="studio-btn !py-1 !px-1.5 !text-[10px] border"
               style={{ borderColor: "var(--border-subtle)" }}
@@ -2507,14 +2751,13 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
             className="studio-btn justify-start !py-1.5 !px-2 !text-[11px] w-full"
             onClick={() => {
               applyAutoDucking(ctxMenu.trackId);
-              setBusyNotice("Auto-ducking (-8 dB) aplicado a música y ambiente bajo esta pista.");
+              setBusyNotice(tx("Auto-ducking (-8 dB) aplicado a música y ambiente bajo esta pista."));
               window.setTimeout(() => setBusyNotice(null), 2400);
               setCtxMenu(null);
             }}
           >
             <Volume2 size={13} />
-            Auto-ducking de música bajo voz
-          </button>
+            {tx("Auto-ducking de música bajo voz")}{" "}</button>
 
           <button
             className="studio-btn justify-start !py-1.5 !px-2 !text-[11px] w-full"
@@ -2524,7 +2767,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
             }}
           >
             <Scissors size={13} />
-            Dividir clip en {currentTime.toFixed(2)}s
+            {tx("Dividir clip en")}{" "}{currentTime.toFixed(2)}s
           </button>
 
           <button
@@ -2550,8 +2793,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
             }}
           >
             <Copy size={13} />
-            Duplicar clip
-          </button>
+            {tx("Duplicar clip")}{" "}</button>
 
           <button
             className="studio-btn justify-start !py-1.5 !px-2 !text-[11px] w-full"
@@ -2563,8 +2805,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
             }}
           >
             <Trash2 size={13} />
-            Eliminar clip
-          </button>
+            {tx("Eliminar clip")}{" "}</button>
         </div>
       )}
 
@@ -2599,8 +2840,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
               }}
             >
               <RefreshCw size={13} />
-              Reemplazar recurso…
-            </button>
+              {tx("Reemplazar recurso…")}{" "}</button>
           )}
 
           <button
@@ -2618,7 +2858,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
             }}
           >
             {layerCtxMenu.visible ? <EyeOff size={13} /> : <Eye size={13} />}
-            {layerCtxMenu.visible ? "Ocultar capa" : "Mostrar capa"}
+            {layerCtxMenu.visible ? tx("Ocultar capa") : tx("Mostrar capa")}
           </button>
 
           <button
@@ -2647,8 +2887,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
             }}
           >
             <Copy size={13} />
-            Duplicar capa
-          </button>
+            {tx("Duplicar capa")}{" "}</button>
 
           <button
             className="studio-btn justify-start !py-1.5 !px-2 !text-[11px] w-full"
@@ -2666,8 +2905,7 @@ export const Timeline: React.FC<TimelineProps> = ({ compact = false, className }
             }}
           >
             <Trash2 size={13} />
-            Eliminar capa
-          </button>
+            {tx("Eliminar capa")}{" "}</button>
         </div>
       )}
     </section>

@@ -5,12 +5,15 @@ import {
   AssetSchema,
   AudioClipSchema,
   AudioTrackSchema,
+  BeatGridSchema,
   EffectClipSchema,
   ExportSettingsSchema,
   LayerSchema,
   PostProcessingSchema,
   Project,
+  ProjectAutoPublishConfigSchema,
   ProjectSchema,
+  ProjectWorkflowStatusSchema,
   SceneSchema,
   TimelineMarkerSchema,
   TransitionConfigSchema,
@@ -30,6 +33,8 @@ export const ProjectOperationSchema = z.discriminatedUnion("op", [
     op: z.literal("project.updateMeta"),
     name: z.string().min(1).max(160).optional(),
     description: z.string().max(1000).optional(),
+    status: ProjectWorkflowStatusSchema.optional(),
+    autoPublish: ProjectAutoPublishConfigSchema.partial().optional(),
   }),
   z.object({
     op: z.literal("canvas.update"),
@@ -187,6 +192,10 @@ export const ProjectOperationSchema = z.discriminatedUnion("op", [
     updateSubtitles: z.boolean().default(true),
     updateTransitions: z.boolean().default(false),
   }),
+  z.object({
+    op: z.literal("project.setBeatGrid"),
+    beatGrid: BeatGridSchema.nullable(),
+  }),
 ]);
 export type ProjectOperation = z.infer<typeof ProjectOperationSchema>;
 
@@ -224,6 +233,13 @@ export function applyProjectOperation(project: Project, rawOp: ProjectOperation)
     case "project.updateMeta":
       if (op.name !== undefined) next.name = op.name;
       if (op.description !== undefined) next.description = op.description;
+      if (op.status !== undefined) next.status = op.status;
+      if (op.autoPublish !== undefined) {
+        next.autoPublish = ProjectAutoPublishConfigSchema.parse({
+          ...(next.autoPublish ?? {}),
+          ...op.autoPublish,
+        });
+      }
       break;
 
     case "canvas.update":
@@ -484,9 +500,14 @@ export function applyProjectOperation(project: Project, rawOp: ProjectOperation)
         preset.id === "b5_avatar_explainer" ||
         preset.id === "a7_rubber_hose" ||
         preset.id === "c5_paper_cutout";
-      const is3D = preset.id === "c1_stylized_3d";
+      const is3D = preset.id === "c1_stylized_3d" || preset.id === "c9_true_3d";
       const isKurzgesagt = preset.id === "c2_kurzgesagt";
       const isAnime = preset.id === "c3_anime_cel";
+      const isSciTech = preset.id === "c6_scitech_infographic";
+      const isEditorialCutaway = preset.id === "c7_editorial_cutaway";
+      const isDiorama25D = preset.id === "c8_diorama_25d";
+      const isTrue3D = preset.id === "c9_true_3d";
+      const isHybrid2D3D = preset.id === "c10_hybrid_2d3d";
 
       next.animationStyle = preset.id;
       next.canvas.backgroundColor = preset.palette.bg;
@@ -502,20 +523,38 @@ export function applyProjectOperation(project: Project, rawOp: ProjectOperation)
       next.postProcessing.pixelArt.enabled = isPixel || preset.postProcessingPreset === "pixel_art";
       next.postProcessing.filmGrain = {
         ...next.postProcessing.filmGrain,
-        enabled: isHanddrawnOrPaper || preset.id === "a6_amber_noir" || preset.id === "b4_survival_thriller",
+        enabled:
+          isHanddrawnOrPaper ||
+          isKurzgesagt ||
+          preset.id === "a6_amber_noir" ||
+          preset.id === "b4_survival_thriller",
         mode: isHanddrawnOrPaper ? "paper" : preset.id === "b3_retro_tv" ? "vhs" : "film",
-        strength: isHanddrawnOrPaper ? 0.08 : 0.12,
+        strength: isKurzgesagt ? 0.03 : isHanddrawnOrPaper ? 0.08 : 0.12,
       };
       next.postProcessing.halation = {
         ...next.postProcessing.halation,
         enabled:
           is3D ||
+          isDiorama25D ||
+          isHybrid2D3D ||
           isKurzgesagt ||
           isAnime ||
+          isEditorialCutaway ||
           preset.id === "a6_amber_noir" ||
           preset.id === "a8_ghibli" ||
           preset.id === "b3_retro_tv",
-        strength: isKurzgesagt || isAnime ? 0.34 : is3D ? 0.28 : 0.38,
+        strength:
+          isTrue3D || isDiorama25D
+            ? 0.42
+            : isHybrid2D3D
+              ? 0.36
+              : isKurzgesagt || isAnime
+                ? 0.34
+                : isEditorialCutaway
+                  ? 0.28
+                  : is3D
+                    ? 0.28
+                    : 0.38,
         tint: preset.palette.accent,
       };
       next.postProcessing.vignette = {
@@ -528,9 +567,15 @@ export function applyProjectOperation(project: Project, rawOp: ProjectOperation)
         strength:
           preset.id === "a6_amber_noir" || preset.id === "b4_survival_thriller"
             ? 0.48
-            : isKurzgesagt || is3D
-              ? 0.22
-              : 0.28,
+            : isSciTech
+              ? 0.16
+              : isDiorama25D || isTrue3D || isHybrid2D3D
+                ? 0.3
+                : isEditorialCutaway
+                  ? 0.32
+                  : isKurzgesagt || is3D
+                    ? 0.22
+                    : 0.28,
       };
 
       // Reset cast character renderStyle to "auto" so every character immediately adopts the chosen animation style
@@ -549,18 +594,44 @@ export function applyProjectOperation(project: Project, rawOp: ProjectOperation)
         next.subtitles.style.uppercase = preset.typography.uppercase;
         next.subtitles.style.extrudeDepth = is3D ? 6 : isPixel || isPsx ? 4 : preset.id === "b6_dynamic_meme" ? 6 : 0;
         next.subtitles.style.extrudeColor = preset.typography.strokeColor;
-        next.subtitles.style.glowIntensity = isKurzgesagt || preset.id === "b3_retro_tv" ? 0.65 : isAnime ? 0.35 : 0;
+        next.subtitles.style.glowIntensity =
+          preset.id === "b3_retro_tv" ? 0.65 : isAnime ? 0.35 : isKurzgesagt ? 0.22 : isSciTech ? 0.18 : 0;
         next.subtitles.style.glowColor = preset.typography.activeWordColor;
         next.subtitles.style.overlayStyle =
           isPsx || isPixel
             ? "retro_terminal"
             : preset.id === "c5_paper_cutout"
               ? "torn_paper"
-              : isKurzgesagt
-                ? "solid_pill"
-                : preset.id === "b1_minimal_handdrawn" || preset.id === "b2_colorful_handdrawn"
-                  ? "tape_highlight"
-                  : "none";
+              : preset.id === "b1_minimal_handdrawn" || preset.id === "b2_colorful_handdrawn"
+                ? "tape_highlight"
+                : "none";
+        if (isKurzgesagt) {
+          next.subtitles.style.presetId = "kurzgesagt_clean";
+          next.subtitles.style.position = { x: 0.5, y: 0.87 };
+          next.subtitles.style.fontSize = 44;
+          next.subtitles.style.fontWeight = 600;
+          next.subtitles.style.activeWordEffect = "color";
+          next.subtitles.style.keywordFx = "glow";
+          next.subtitles.style.alertWordColor = "#e94560";
+          next.subtitles.style.animationIn = "fade";
+          next.subtitles.style.maxWordsPerWindow = 6;
+        } else if (isSciTech) {
+          next.subtitles.style.presetId = "scitech_lime_kinetic";
+          next.subtitles.style.position = { x: 0.5, y: 0.16 };
+          next.subtitles.style.activeWordEffect = "color";
+          next.subtitles.style.keywordFx = "glow";
+          next.subtitles.style.alertWordColor = "#ff4824";
+          next.subtitles.style.animationIn = "rise_fade";
+          next.subtitles.style.maxWordsPerWindow = 4;
+        } else if (isEditorialCutaway) {
+          next.subtitles.style.presetId = "editorial_figma_box";
+          next.subtitles.style.position = { x: 0.5, y: 0.16 };
+          next.subtitles.style.activeWordEffect = "dim_focus";
+          next.subtitles.style.keywordFx = "selection_box";
+          next.subtitles.style.alertWordColor = "#f5c24b";
+          next.subtitles.style.animationIn = "fade";
+          next.subtitles.style.maxWordsPerWindow = 5;
+        }
         next.subtitles.style.backgroundBox = {
           ...next.subtitles.style.backgroundBox,
           enabled: preset.typography.pillBackground,
@@ -568,10 +639,13 @@ export function applyProjectOperation(project: Project, rawOp: ProjectOperation)
         };
       }
 
-      // Harmonize scene layers (backgrounds, sprites sampling, text layers & shapes)
+      // Harmonize scene layers (backgrounds, sprites sampling, text layers, shapes & 2.5D/3D camera parallax)
       for (const sc of next.scenes) {
         if (op.updateBackgrounds) {
           sc.mood = preset.background.mood;
+          if (isDiorama25D || isTrue3D || isHybrid2D3D) {
+            sc.camera.parallaxStrength = Math.max(sc.camera.parallaxStrength ?? 1, isDiorama25D ? 1.55 : 1.35);
+          }
         }
         for (const l of sc.layers) {
           if (l.type === "background") {
@@ -598,6 +672,14 @@ export function applyProjectOperation(project: Project, rawOp: ProjectOperation)
             l.strokeColor = preset.typography.strokeColor;
             l.strokeWidth = Math.min(12, preset.typography.strokeWidth);
             l.uppercase = preset.typography.uppercase;
+            if (isKurzgesagt) {
+              if (l.variant === "kurzgesagt_card") {
+                l.variant = "kinetic_title";
+              }
+              if (l.backgroundBox) {
+                l.backgroundBox.enabled = false;
+              }
+            }
           }
         }
       }
@@ -618,6 +700,10 @@ export function applyProjectOperation(project: Project, rawOp: ProjectOperation)
       }
       break;
     }
+
+    case "project.setBeatGrid":
+      next.beatGrid = op.beatGrid ?? undefined;
+      break;
   }
 
   return ProjectSchema.parse(next);

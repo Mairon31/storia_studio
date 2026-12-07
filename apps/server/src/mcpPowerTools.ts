@@ -1,9 +1,12 @@
 import { execFile } from "node:child_process";
+import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { getHeadlessBrowser } from "./chromium.js";
+import { buildEnrichedChildEnv } from "./dataPaths.js";
+import { getVenvPythonExecutable, isWslEnvironment, resolveManagedTtsVenvDir } from "./pythonEnv.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -56,7 +59,7 @@ export async function analyzeAudioFile(filePath: string): Promise<AudioAnalysisR
         "-of", "json",
         filePath,
       ],
-      { timeout: 20_000 },
+      { timeout: 20_000, windowsHide: true, env: buildEnrichedChildEnv() },
     );
     const parsed = JSON.parse(stdout) as {
       format?: { duration?: string; bit_rate?: string };
@@ -95,7 +98,7 @@ export async function analyzeAudioFile(filePath: string): Promise<AudioAnalysisR
         "-af", "silencedetect=noise=-42dB:d=0.22,volumedetect,loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json",
         "-f", "null", "-",
       ],
-      { timeout: 60_000, maxBuffer: 8 * 1024 * 1024 },
+      { timeout: 60_000, maxBuffer: 8 * 1024 * 1024, windowsHide: true, env: buildEnrichedChildEnv() },
     );
 
     const loudMatch = stderr.match(/\{[^{}]*"input_i"[^{}]*\}/s);
@@ -209,7 +212,7 @@ export async function probeImageDimensions(
     const { stdout } = await execFileAsync(
       "ffprobe",
       ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "json", filePath],
-      { timeout: 15_000 },
+      { timeout: 15_000, windowsHide: true, env: buildEnrichedChildEnv() },
     );
     const parsed = JSON.parse(stdout) as { streams?: { width?: number; height?: number }[] };
     const s = parsed.streams?.[0];
@@ -272,7 +275,7 @@ export async function enhanceImageWithFfmpeg(params: {
   await execFileAsync(
     "ffmpeg",
     ["-y", "-v", "error", "-i", inputPath, "-vf", vf, "-frames:v", "1", outPath],
-    { timeout: 30_000 },
+    { timeout: 30_000, windowsHide: true, env: buildEnrichedChildEnv() },
   );
 
   const dims = (await probeImageDimensions(outPath)) ?? { width: 0, height: 0 };
@@ -584,7 +587,7 @@ export async function inspectMp4Video(
   const { stdout } = await execFileAsync(
     "ffprobe",
     ["-v", "error", "-show_format", "-show_streams", "-of", "json", mp4Path],
-    { timeout: 20_000 },
+    { timeout: 20_000, windowsHide: true, env: buildEnrichedChildEnv() },
   );
   const probe = JSON.parse(stdout) as {
     format?: { duration?: string; bit_rate?: string };
@@ -641,7 +644,7 @@ export async function inspectMp4Video(
           "-vf", `scale='min(${maxWidth},iw)':-2`,
           outPng,
         ],
-        { timeout: 25_000 },
+        { timeout: 25_000, windowsHide: true, env: buildEnrichedChildEnv() },
       );
       const buf = await fs.readFile(outPng);
       const dims = (await probeImageDimensions(outPng)) ?? {
@@ -685,7 +688,25 @@ export interface PythonEnvDiagnostics {
 }
 
 export async function checkPythonEnvironment(): Promise<PythonEnvDiagnostics> {
-  const candidates = process.platform === "win32" ? ["python"] : ["python3", "python.exe"];
+  const env = buildEnrichedChildEnv({ PYTHONIOENCODING: "utf-8" });
+  const venvPy = getVenvPythonExecutable(resolveManagedTtsVenvDir());
+  const candidates: { bin: string; prefixArgs: string[] }[] = [];
+  if (fsSync.existsSync(venvPy)) {
+    candidates.push({ bin: venvPy, prefixArgs: [] });
+  }
+  if (process.platform === "win32") {
+    candidates.push({ bin: "python", prefixArgs: [] }, { bin: "py", prefixArgs: ["-3"] });
+  } else {
+    candidates.push(
+      { bin: "python3", prefixArgs: [] },
+      { bin: "/opt/homebrew/bin/python3", prefixArgs: [] },
+      { bin: "/usr/local/bin/python3", prefixArgs: [] },
+      { bin: "python", prefixArgs: [] },
+    );
+    if (isWslEnvironment()) {
+      candidates.push({ bin: "python.exe", prefixArgs: [] });
+    }
+  }
   const probeScript = `
 import json, sys
 out = {"version": sys.version.split()[0], "modules": {}}
@@ -701,9 +722,13 @@ print(json.dumps(out))
   let best: PythonEnvDiagnostics = { pythonBin: null, pythonVersion: null, modules: {} };
   let bestScore = -1;
 
-  for (const bin of candidates) {
+  for (const cand of candidates) {
     try {
-      const { stdout } = await execFileAsync(bin, ["-c", probeScript], { timeout: 10_000 });
+      const { stdout } = await execFileAsync(cand.bin, [...cand.prefixArgs, "-c", probeScript], {
+        timeout: 10_000,
+        windowsHide: true,
+        env,
+      });
       const parsed = JSON.parse(stdout.trim().split(/\r?\n/).pop() || "{}") as {
         version?: string;
         modules?: Record<string, { installed: boolean; version?: string; error?: string }>;
@@ -713,7 +738,7 @@ print(json.dumps(out))
       if (score > bestScore) {
         bestScore = score;
         best = {
-          pythonBin: bin,
+          pythonBin: cand.bin,
           pythonVersion: parsed.version ?? null,
           modules: mods,
         };

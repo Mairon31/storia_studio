@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { studioApi } from "../lib/api";
 import { useStudioStore } from "../store/useStudioStore";
+import { tx, useUiText } from "../i18n";
 
 function extractHexColors(svgCode: string): string[] {
   const matches = svgCode.match(/#[0-9a-fA-F]{6}\b/g) ?? [];
@@ -62,6 +63,7 @@ function sanitizePreviewSvg(raw: string): string {
  * saving by replacing the original asset, or saving as a new copy (optionally swapping the active layer).
  */
 export const SvgCodeEditorDrawer: React.FC = () => {
+  useUiText();
   const project = useStudioStore((s) => s.project);
   const target = useStudioStore((s) => s.svgEditorTarget);
   const liveUpdate = useStudioStore((s) => s.svgLiveUpdate);
@@ -127,7 +129,7 @@ export const SvgCodeEditorDrawer: React.FC = () => {
       setOriginalCode(liveUpdate.svgCode);
       lastSavedCodeRef.current = liveUpdate.svgCode;
       setMcpBadge(true);
-      setStatusMsg("Actualizado en tiempo real por IA (MCP)");
+      setStatusMsg(tx("Actualizado en tiempo real por IA (MCP)"));
       window.setTimeout(() => setMcpBadge(false), 3200);
     }
   }, [liveUpdate, target]);
@@ -175,11 +177,11 @@ export const SvgCodeEditorDrawer: React.FC = () => {
             sceneId: target.sceneId,
             layerId: target.layerId,
           });
-          setBusyNotice(`Copia SVG guardada: «${res.asset.name}»`);
+          setBusyNotice(tx("Copia SVG guardada: «{{v0}}»", { v0: res.asset.name }));
           window.setTimeout(() => setBusyNotice(null), 2600);
           setStatusMsg(`Guardado como copia: ${res.asset.name}`);
         } else if (!silent) {
-          setBusyNotice("SVG actualizado en tiempo real en la escena.");
+          setBusyNotice(tx("SVG actualizado en tiempo real en la escena."));
           window.setTimeout(() => setBusyNotice(null), 2200);
           setStatusMsg("Reemplazado y sincronizado en vivo");
         } else {
@@ -231,7 +233,7 @@ export const SvgCodeEditorDrawer: React.FC = () => {
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-[12.5px] font-semibold">
             <Code2 size={14} style={{ color: "var(--accent-primary)" }} />
-            <span className="truncate">Editor SVG en Vivo</span>
+            <span className="truncate">{tx("Editor SVG en Vivo")}</span>
             {mcpBadge && (
               <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 flex items-center gap-1">
                 <Bot size={10} /> MCP
@@ -245,12 +247,12 @@ export const SvgCodeEditorDrawer: React.FC = () => {
         <div className="flex items-center gap-1 shrink-0">
           <button
             className="studio-btn !p-1.5"
-            title="Recargar desde disco"
+            title={tx("Recargar desde disco")}
             onClick={() => void loadCode()}
           >
             <RefreshCw size={12} className={loading ? "animate-spin" : ""} />
           </button>
-          <button className="studio-btn !p-1.5" title="Cerrar panel SVG" onClick={closeSvgEditor}>
+          <button className="studio-btn !p-1.5" title={tx("Cerrar panel SVG")} onClick={closeSvgEditor}>
             <X size={14} />
           </button>
         </div>
@@ -263,8 +265,7 @@ export const SvgCodeEditorDrawer: React.FC = () => {
       >
         <div className="flex items-center justify-between text-[10px]">
           <span className="uppercase tracking-wider font-semibold" style={{ color: "var(--text-secondary)" }}>
-            Vista Previa Instantánea
-          </span>
+            {tx("Vista Previa Instantánea")}{" "}</span>
           <div className="flex items-center gap-1">
             {(["checker", "dark", "light"] as const).map((bg) => (
               <button
@@ -276,7 +277,7 @@ export const SvgCodeEditorDrawer: React.FC = () => {
                   color: previewBg === bg ? "#0b0d14" : "var(--text-secondary)",
                 }}
               >
-                {bg === "checker" ? "Cuadrícula" : bg === "dark" ? "Oscuro" : "Claro"}
+                {bg === "checker" ? tx("Cuadrícula") : bg === "dark" ? tx("Oscuro") : tx("Claro")}
               </button>
             ))}
           </div>
@@ -299,32 +300,29 @@ export const SvgCodeEditorDrawer: React.FC = () => {
           ) : previewDataUrl ? (
             <img
               src={previewDataUrl}
-              alt={asset?.name ?? "SVG Preview"}
+              alt={asset?.name ?? tx("SVG Preview")}
               className="max-w-full max-h-full object-contain drop-shadow"
             />
           ) : (
             <span className="text-[11px] text-amber-300">
-              Escribe un bloque &lt;svg&gt;…&lt;/svg&gt; válido para previsualizar
-            </span>
+              {tx("Escribe un bloque &lt;svg&gt;…&lt;/svg&gt; válido para previsualizar")}{" "}</span>
           )}
           <span
             className="absolute bottom-1.5 right-2 text-[9px] font-mono-code px-1.5 py-0.5 rounded"
             style={{ background: "rgba(0,0,0,0.65)", color: "var(--text-secondary)" }}
           >
-            {lineCount} líneas · {(svgCode.length / 1024).toFixed(1)} KB
-          </span>
+            {lineCount} {tx("líneas ·")}{" "}{(svgCode.length / 1024).toFixed(1)} {tx("KB")}{" "}</span>
         </div>
 
         {/* Detected SVG Hex Colors Quick Swapper */}
         {detectedColors.length > 0 && (
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="text-[9.5px] flex items-center gap-1" style={{ color: "var(--text-muted)" }}>
-              <Palette size={10} /> Colores:
-            </span>
+              <Palette size={10} /> {tx("Colores:")}{" "}</span>
             {detectedColors.map((hex) => (
               <label
                 key={hex}
-                title={`Cambiar todas las apariciones de ${hex}`}
+                title={tx("Cambiar todas las apariciones de {{v0}}", { v0: hex })}
                 className="w-5 h-5 rounded-md overflow-hidden cursor-pointer border border-white/25 inline-block"
                 style={{ background: hex }}
               >
@@ -356,30 +354,59 @@ export const SvgCodeEditorDrawer: React.FC = () => {
             checked={autoSync}
             onChange={(e) => setAutoSync(e.target.checked)}
           />
-          Sincronizar en vivo al editar
-        </label>
+          {tx("Sincronizar en vivo al editar")}{" "}</label>
         <div className="flex items-center gap-1">
           <button
             className="studio-btn !py-0.5 !px-1.5 !text-[9.5px]"
-            title="Formatear / indentar código SVG"
+            title={tx("Formatear / indentar código SVG")}
             onClick={() => setSvgCode((prev) => prettyFormatSvg(prev))}
           >
-            <Sparkles size={10} /> Formatear
-          </button>
+            <Sparkles size={10} /> {tx("Formatear")}{" "}</button>
           <button
             className="studio-btn !py-0.5 !px-1.5 !text-[9.5px]"
-            title="Copiar código SVG"
+            title={tx("Copiar código SVG")}
             onClick={() => {
-              void navigator.clipboard.writeText(svgCode);
-              setCopiedCode(true);
-              window.setTimeout(() => setCopiedCode(false), 1500);
+              const markCopied = () => {
+                setCopiedCode(true);
+                window.setTimeout(() => setCopiedCode(false), 1500);
+              };
+              if (navigator.clipboard?.writeText) {
+                void navigator.clipboard
+                  .writeText(svgCode)
+                  .then(markCopied)
+                  .catch(() => {
+                    const ta = document.createElement("textarea");
+                    ta.value = svgCode;
+                    ta.style.position = "fixed";
+                    ta.style.opacity = "0";
+                    document.body.appendChild(ta);
+                    ta.select();
+                    try {
+                      if (document.execCommand("copy")) markCopied();
+                    } finally {
+                      document.body.removeChild(ta);
+                    }
+                  });
+              } else {
+                const ta = document.createElement("textarea");
+                ta.value = svgCode;
+                ta.style.position = "fixed";
+                ta.style.opacity = "0";
+                document.body.appendChild(ta);
+                ta.select();
+                try {
+                  if (document.execCommand("copy")) markCopied();
+                } finally {
+                  document.body.removeChild(ta);
+                }
+              }
             }}
           >
             {copiedCode ? <Check size={10} /> : <Copy size={10} />}
           </button>
           <button
             className="studio-btn !py-0.5 !px-1.5 !text-[9.5px]"
-            title="Deshacer cambios no guardados"
+            title={tx("Deshacer cambios no guardados")}
             disabled={!isDirty}
             onClick={() => setSvgCode(originalCode)}
           >
@@ -400,7 +427,7 @@ export const SvgCodeEditorDrawer: React.FC = () => {
             border: `1px solid ${isValidSvg ? "var(--border-subtle)" : "rgba(255,100,112,0.6)"}`,
             color: "#e2e8f0",
           }}
-          placeholder="<svg viewBox='0 0 100 100' xmlns='http://www.w3.org/2000/svg'>...</svg>"
+          placeholder={tx("<svg viewBox='0 0 100 100' xmlns='http://www.w3.org/2000/svg'>...</svg>")}
         />
 
         {error && (
@@ -411,7 +438,7 @@ export const SvgCodeEditorDrawer: React.FC = () => {
         {statusMsg && !error && (
           <div className="text-[10px] px-2 py-1 rounded-lg bg-emerald-500/12 text-emerald-300 border border-emerald-500/25 flex items-center justify-between">
             <span>{statusMsg}</span>
-            <span className="font-mono-code opacity-75">ID: {target.assetId}</span>
+            <span className="font-mono-code opacity-75">{tx("ID:")}{" "}{target.assetId}</span>
           </div>
         )}
       </div>
@@ -423,11 +450,10 @@ export const SvgCodeEditorDrawer: React.FC = () => {
           style={{ background: "rgba(15,18,28,0.92)", borderColor: "var(--border-subtle)" }}
         >
           <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--accent-gold)" }}>
-            Guardar como nuevo recurso SVG (Copia)
-          </div>
+            {tx("Guardar como nuevo recurso SVG (Copia)")}{" "}</div>
           <input
             className="studio-input text-[11px]"
-            placeholder="Nombre de la copia SVG…"
+            placeholder={tx("Nombre de la copia SVG…")}
             value={copyName}
             onChange={(e) => setCopyName(e.target.value)}
           />
@@ -438,8 +464,7 @@ export const SvgCodeEditorDrawer: React.FC = () => {
                 checked={swapLayerOnCopy}
                 onChange={(e) => setSwapLayerOnCopy(e.target.checked)}
               />
-              Usar esta copia en la capa seleccionada
-            </label>
+              {tx("Usar esta copia en la capa seleccionada")}{" "}</label>
           )}
           <div className="flex items-center gap-1.5">
             <button
@@ -448,14 +473,12 @@ export const SvgCodeEditorDrawer: React.FC = () => {
               onClick={() => void saveSvg("copy", false)}
             >
               {saving ? <Loader2 size={12} className="animate-spin" /> : <CopyPlus size={12} />}
-              Confirmar copia
-            </button>
+              {tx("Confirmar copia")}{" "}</button>
             <button
               className="studio-btn !py-1.5 !px-2.5 !text-[11px]"
               onClick={() => setCopyModeOpen(false)}
             >
-              Cancelar
-            </button>
+              {tx("Cancelar")}{" "}</button>
           </div>
         </div>
       )}
@@ -469,20 +492,18 @@ export const SvgCodeEditorDrawer: React.FC = () => {
           className="studio-btn studio-btn-accent !py-1.5 !text-[11px] flex-1 justify-center"
           disabled={saving || !isValidSvg}
           onClick={() => void saveSvg("replace", false)}
-          title="Sobrescribe el archivo SVG original y actualiza la vista previa en tiempo real"
+          title={tx("Sobrescribe el archivo SVG original y actualiza la vista previa en tiempo real")}
         >
           {saving ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}
-          Reemplazar actual
-        </button>
+          {tx("Reemplazar actual")}{" "}</button>
         <button
           className="studio-btn !py-1.5 !text-[11px] flex-1 justify-center"
           disabled={saving || !isValidSvg}
           onClick={() => setCopyModeOpen((v) => !v)}
-          title="Crea un archivo SVG nuevo conservando el original intacto"
+          title={tx("Crea un archivo SVG nuevo conservando el original intacto")}
         >
           <CopyPlus size={12} />
-          Guardar como copia
-        </button>
+          {tx("Guardar como copia")}{" "}</button>
       </div>
     </aside>
   );

@@ -22,6 +22,173 @@ const ROOT_NODE_MODULES = path.join(ROOT_DIR, "node_modules");
 
 const skipBuild = process.argv.includes("--skip-build");
 
+function parseTargetFlag() {
+  const idx = process.argv.indexOf("--target");
+  const rawTriple =
+    (idx !== -1 && process.argv[idx + 1] ? process.argv[idx + 1] : null) ||
+    process.env.TAURI_ENV_TARGET_TRIPLE ||
+    process.env.CARGO_BUILD_TARGET ||
+    process.env.STORIA_TARGET_TRIPLE ||
+    "";
+  const triple = rawTriple.trim().toLowerCase();
+  if (!triple) {
+    return { targetPlatform: process.platform, targetArch: process.arch, triple: `${process.platform}-${process.arch}` };
+  }
+  const targetPlatform = triple.includes("windows")
+    ? "win32"
+    : triple.includes("darwin") || triple.includes("apple")
+      ? "darwin"
+      : triple.includes("linux")
+        ? "linux"
+        : process.platform;
+  const targetArch =
+    triple.startsWith("aarch64") || triple.includes("arm64")
+      ? "arm64"
+      : triple.startsWith("x86_64") || triple.includes("x64")
+        ? "x64"
+        : triple.startsWith("i686") || triple.includes("ia32")
+          ? "ia32"
+          : process.arch;
+  return { targetPlatform, targetArch, triple };
+}
+
+const { targetPlatform, targetArch, triple: targetTriple } = parseTargetFlag();
+
+async function listFilesRecursive(dir) {
+  const out = [];
+  if (!(await exists(dir))) return out;
+  const entries = await fs.readdir(dir, { withFileTypes: true });
+  for (const e of entries) {
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) {
+      out.push(...(await listFilesRecursive(full)));
+    } else if (e.isFile()) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+/**
+ * Inspects a compiled Node-API / N-API `.node` binary header and validates that its OS format
+ * and CPU architecture match the target desktop bundle (`win32`, `darwin`, `linux` x `x64`/`arm64`).
+ */
+async function inspectNativeAddonBinary(filePath) {
+  const fh = await fs.open(filePath, "r");
+  try {
+    const buf = Buffer.alloc(1024);
+    const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
+    if (bytesRead < 64) {
+      return { format: "unknown", arches: [], detail: `truncated binary (${bytesRead} bytes)` };
+    }
+
+    // Windows PE/COFF (`MZ` header -> `PE\0\0` -> Machine u16 LE)
+    if (buf[0] === 0x4d && buf[1] === 0x5a) {
+      const peOffset = buf.readUInt32LE(0x3c);
+      if (peOffset + 6 <= bytesRead && buf.toString("ascii", peOffset, peOffset + 4) === "PE\0\0") {
+        const machine = buf.readUInt16LE(peOffset + 4);
+        const archMap = { 0x8664: "x64", 0xaa64: "arm64", 0x014c: "ia32" };
+        const arch = archMap[machine] ?? `0x${machine.toString(16)}`;
+        return { format: "win32", arches: [arch], detail: `PE/${arch}` };
+      }
+      return { format: "win32", arches: [], detail: "PE (header offset > 1024)" };
+    }
+
+    // Linux ELF (`\x7fELF` -> e_machine u16 LE at offset 18)
+    if (buf[0] === 0x7f && buf.toString("ascii", 1, 4) === "ELF") {
+      const isLittleEndian = buf[5] === 1;
+      const machine = isLittleEndian ? buf.readUInt16LE(18) : buf.readUInt16BE(18);
+      const archMap = { 0x3e: "x64", 0xb7: "arm64", 0x03: "ia32", 0x28: "arm" };
+      const arch = archMap[machine] ?? `0x${machine.toString(16)}`;
+      return { format: "linux", arches: [arch], detail: `ELF/${arch}` };
+    }
+
+    // macOS Mach-O 64-bit (LE/BE) or Universal FAT binary
+    const magicBE = buf.readUInt32BE(0);
+    const decodeMachCpu = (cputype) => {
+      if (cputype === 0x0100000c) return "arm64";
+      if (cputype === 0x01000007) return "x64";
+      if (cputype === 0x00000007) return "ia32";
+      return `0x${(cputype >>> 0).toString(16)}`;
+    };
+    if (magicBE === 0xcffaedfe) {
+      const arch = decodeMachCpu(buf.readUInt32LE(4));
+      return { format: "darwin", arches: [arch], detail: `Mach-O/${arch}` };
+    }
+    if (magicBE === 0xfeedfacf) {
+      const arch = decodeMachCpu(buf.readUInt32BE(4));
+      return { format: "darwin", arches: [arch], detail: `Mach-O/${arch}` };
+    }
+    if (magicBE === 0xcafebabe || magicBE === 0xbebafeca) {
+      const nfat = magicBE === 0xcafebabe ? buf.readUInt32BE(4) : buf.readUInt32LE(4);
+      const arches = [];
+      for (let i = 0; i < Math.min(nfat, 8); i++) {
+        const off = 8 + i * 20;
+        if (off + 4 > bytesRead) break;
+        const cpu = magicBE === 0xcafebabe ? buf.readUInt32BE(off) : buf.readUInt32LE(off);
+        arches.push(decodeMachCpu(cpu));
+      }
+      return { format: "darwin", arches, detail: `Mach-O-Universal[${arches.join(",")}]` };
+    }
+
+    return { format: "unknown", arches: [], detail: `magic=0x${magicBE.toString(16)}` };
+  } finally {
+    await fh.close();
+  }
+}
+
+async function validateAndPruneNativeAddons(runtimeNmDir) {
+  const allFiles = await listFilesRecursive(runtimeNmDir);
+  const nodeAddons = allFiles.filter((f) => f.toLowerCase().endsWith(".node"));
+  let validatedCount = 0;
+  let prunedCount = 0;
+
+  for (const addonPath of nodeAddons) {
+    if (!(await exists(addonPath))) continue;
+    const relPosix = path.relative(runtimeNmDir, addonPath).replace(/\\/g, "/");
+
+    // Prune foreign prebuilds/<platform>-<arch[+arch2]> directories bundled by multi-OS packages
+    const prebuildMatch = relPosix.match(/(?:^|\/)prebuilds\/(win32|darwin|linux)-([a-z0-9+]+)\//i);
+    if (prebuildMatch) {
+      const pbPlat = prebuildMatch[1].toLowerCase();
+      const pbArches = prebuildMatch[2].toLowerCase().split("+").filter(Boolean);
+      if (pbPlat !== targetPlatform || !pbArches.includes(targetArch)) {
+        await fs.rm(addonPath, { force: true }).catch(() => {});
+        prunedCount++;
+        continue;
+      }
+    }
+
+    const info = await inspectNativeAddonBinary(addonPath);
+    if (info.format !== targetPlatform || (info.arches.length > 0 && !info.arches.includes(targetArch))) {
+      throw new Error(
+        `[desktop:bundle] Native addon platform/arch mismatch for target ${targetPlatform}-${targetArch}: ${relPosix} is ${info.detail}`,
+      );
+    }
+
+    if (process.platform !== "win32") {
+      await fs.chmod(addonPath, 0o755).catch(() => {});
+    }
+    validatedCount++;
+  }
+
+  return { validatedCount, prunedCount };
+}
+
+async function ensureLfShebangAndExecMode(filePath) {
+  const raw = await fs.readFile(filePath);
+  if (raw.subarray(0, 2).toString("ascii") === "#!") {
+    const nlIdx = raw.indexOf(0x0a);
+    if (nlIdx > 0 && raw[nlIdx - 1] === 0x0d) {
+      const normalized = Buffer.from(raw.toString("utf8").replace(/\r\n/g, "\n"), "utf8");
+      await fs.writeFile(filePath, normalized);
+    }
+  }
+  if (process.platform !== "win32") {
+    await fs.chmod(filePath, 0o755);
+  }
+}
+
 async function exists(p) {
   try {
     await fs.access(p);
@@ -81,7 +248,8 @@ async function resolvePackageDir(pkgName, fromDir, fallbackRoots) {
     const parent = path.dirname(cur);
     if (parent === cur) break;
     cur = parent;
-    if (cur.length < ROOT_DIR.length && !ROOT_DIR.startsWith(cur)) break;
+    const rel = path.relative(ROOT_DIR, cur);
+    if (rel.startsWith("..") || path.isAbsolute(rel)) break;
   }
 
   for (const fb of fallbackRoots) {
@@ -250,7 +418,7 @@ async function main() {
     path.join(RUNTIME_OUT, "build-info.json"),
     JSON.stringify(
       {
-        version: rootPkg.version || "0.2.2",
+        version: rootPkg.version || "0.2.3",
         channel: buildChannel,
         commitSha,
         commitShort,
@@ -264,13 +432,23 @@ async function main() {
     "utf8",
   );
 
-  // Copy Python helper scripts for local Whisper & offline TTS
-  await fs.mkdir(path.join(RUNTIME_OUT, "scripts"), { recursive: true });
-  for (const scriptName of ["transcribe_audio.py", "tts_local.py"]) {
-    const src = path.join(ROOT_DIR, "scripts", scriptName);
-    if (await exists(src)) {
-      await fs.copyFile(src, path.join(RUNTIME_OUT, "scripts", scriptName));
-    }
+  // Copy ALL Python helper scripts (`scripts/*.py`) for local Whisper, offline TTS, and runtime tooling
+  const srcScriptsDir = path.join(ROOT_DIR, "scripts");
+  const dstScriptsDir = path.join(RUNTIME_OUT, "scripts");
+  await fs.mkdir(dstScriptsDir, { recursive: true });
+  const srcScriptEntries = await fs.readdir(srcScriptsDir, { withFileTypes: true });
+  const pythonScriptNames = srcScriptEntries
+    .filter((e) => e.isFile() && e.name.endsWith(".py"))
+    .map((e) => e.name)
+    .sort();
+  if (pythonScriptNames.length === 0) {
+    throw new Error("[desktop:bundle] No Python scripts (scripts/*.py) found in workspace.");
+  }
+  for (const scriptName of pythonScriptNames) {
+    const src = path.join(srcScriptsDir, scriptName);
+    const dst = path.join(dstScriptsDir, scriptName);
+    await fs.copyFile(src, dst);
+    await ensureLfShebangAndExecMode(dst);
   }
 
   // 2. Copy production-only node_modules
@@ -341,9 +519,52 @@ async function main() {
     await copyDir(srcDir, dstDir, nmFilter);
   });
 
+  // Ensure executable permissions (0o755) and LF shebangs on macOS/Linux entrypoints and bundled binaries
+  for (const execRel of ["apps/mcp/dist/index.js", "apps/server/dist/index.js"]) {
+    const execPath = path.join(RUNTIME_OUT, execRel);
+    if (await exists(execPath)) {
+      await ensureLfShebangAndExecMode(execPath);
+    }
+  }
+  const runtimeBinDir = path.join(RUNTIME_OUT, "bin");
+  if (process.platform !== "win32" && (await exists(runtimeBinDir))) {
+    const binEntries = await fs.readdir(runtimeBinDir, { withFileTypes: true });
+    for (const e of binEntries) {
+      if (e.isFile()) {
+        await fs.chmod(path.join(runtimeBinDir, e.name), 0o755);
+      }
+    }
+  }
+
+  // Validate platform/architecture of all native `.node` addons inside runtime node_modules
+  const nativeCheck = await validateAndPruneNativeAddons(runtimeNm);
+
+  const requiredStagedFiles = [
+    "apps/server/dist/index.js",
+    "apps/mcp/dist/index.js",
+    "apps/mcp/dist/http.js",
+    "apps/studio/dist/index.html",
+    "apps/studio/dist/favicon.svg",
+    ...pythonScriptNames.map((name) => `scripts/${name}`),
+    "node_modules/@storia/schema/dist/index.js",
+  ];
+  for (const rel of requiredStagedFiles) {
+    const full = path.join(RUNTIME_OUT, rel);
+    if (!(await exists(full))) {
+      throw new Error(`[desktop:bundle] Missing required runtime file after staging: ${rel}`);
+    }
+    const st = await fs.stat(full);
+    if (st.size <= 0) {
+      throw new Error(`[desktop:bundle] Required runtime file is empty after staging: ${rel}`);
+    }
+  }
+
   const totalBytes = await measureBytes(RUNTIME_OUT);
   console.log(
-    `[desktop:bundle] Runtime staged cleanly: ${topLevel.size} prod packages (+${nested.length} nested), ${(totalBytes / (1024 * 1024)).toFixed(1)} MB total.`,
+    `[desktop:bundle] Runtime staged cleanly for ${targetTriple} (${targetPlatform}-${targetArch}): ` +
+      `${topLevel.size} prod packages (+${nested.length} nested), ${pythonScriptNames.length} python scripts, ` +
+      `${nativeCheck.validatedCount} native .node addons verified (${nativeCheck.prunedCount} foreign prebuilds pruned), ` +
+      `${(totalBytes / (1024 * 1024)).toFixed(1)} MB total.`,
   );
 }
 

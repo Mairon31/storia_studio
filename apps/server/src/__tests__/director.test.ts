@@ -24,11 +24,11 @@ describe("@storia/server — Stickman Video Director & Studio Pro Styles integra
     await fs.rm(tmpDir, { recursive: true, force: true });
   });
 
-  it("exposes all 23 animation styles, 5 bundled OFL fonts, 83 direction guides, and 890 curated audio assets", async () => {
+  it("exposes all 28 animation styles, 5 bundled OFL fonts, 83 direction guides, and 890 curated audio assets", async () => {
     const stylesRes = await app.inject({ method: "GET", url: "/api/director/styles" });
     expect(stylesRes.statusCode).toBe(200);
     const stylesBody = stylesRes.json();
-    expect(stylesBody.styles).toHaveLength(23);
+    expect(stylesBody.styles).toHaveLength(28);
     const styleIds = stylesBody.styles.map((s: { id: string }) => s.id);
     expect(styleIds).toEqual(
       expect.arrayContaining([
@@ -38,6 +38,11 @@ describe("@storia/server — Stickman Video Director & Studio Pro Styles integra
         "c3_anime_cel",
         "c4_retro_psx",
         "c5_paper_cutout",
+        "c6_scitech_infographic",
+        "c7_editorial_cutaway",
+        "c8_diorama_25d",
+        "c9_true_3d",
+        "c10_hybrid_2d3d",
         "b7_pixel_theater",
         "b8_greek_mythology",
       ]),

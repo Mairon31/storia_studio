@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -8,7 +9,7 @@ import WebSocket from "ws";
 import { buildServer } from "@storia/server/dist/app.js";
 import { createDemoProject } from "@storia/schema";
 import { auditProject } from "../audit.js";
-import { createStoriaMcpServer, resolveCrossPlatformPath } from "../server.js";
+import { createStoriaMcpServer, normalizePosixPath, resolveCrossPlatformPath } from "../server.js";
 
 function parseJsonToolResult<T>(res: unknown): T {
   const items = ((res as { content?: unknown })?.content ?? []) as { type: string; text?: string }[];
@@ -54,12 +55,24 @@ describe("@storia/mcp — End-to-End Bidirectional Live Sync, Audit & capture_fr
     await fs.rm(tmpDir, { recursive: true, force: true });
   });
 
-  it("normalizes Windows drive paths on Linux/WSL2 cleanly", () => {
-    const out = resolveCrossPlatformPath("M:\\Documentos\\storia\\assets\\hero.svg");
-    if (process.platform === "linux") {
-      expect(out).toBe("/mnt/m/Documentos/storia/assets/hero.svg");
-    } else {
-      expect(out).toContain("hero.svg");
+  it("normalizes Windows/POSIX/WSL paths cleanly across platforms and keeps stdio clean + LF shebang", async () => {
+    expect(normalizePosixPath("assets\\sprites\\hero.svg")).toBe("assets/sprites/hero.svg");
+    expect(resolveCrossPlatformPath("M:\\Documentos\\storia\\assets\\hero.svg", "linux")).toBe(
+      "/mnt/m/Documentos/storia/assets/hero.svg",
+    );
+    expect(resolveCrossPlatformPath("assets\\nested\\hero.svg", "darwin")).toBe("assets/nested/hero.svg");
+    expect(resolveCrossPlatformPath("/mnt/m/Documentos/storia/assets/hero.svg", "win32")).toBe(
+      "M:\\Documentos\\storia\\assets\\hero.svg",
+    );
+
+    const mcpSrcDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+    const indexRaw = await fs.readFile(path.join(mcpSrcDir, "index.ts"), "utf8");
+    expect(indexRaw.startsWith("#!/usr/bin/env node\n")).toBe(true);
+    expect(indexRaw.includes("\r\n")).toBe(false);
+
+    for (const file of ["audit.ts", "client.ts", "http.ts", "server.ts"]) {
+      const src = await fs.readFile(path.join(mcpSrcDir, file), "utf8");
+      expect(src).not.toMatch(/\bconsole\.(log|info)\s*\(/);
     }
   });
 
@@ -109,10 +122,14 @@ describe("@storia/mcp — End-to-End Bidirectional Live Sync, Audit & capture_fr
     expect(toolsList.tools.every((t) => t.annotations && typeof t.annotations.readOnlyHint === "boolean")).toBe(true);
     const byName = new Map(toolsList.tools.map((t) => [t.name, t]));
     expect(byName.get("list_projects")?.annotations?.readOnlyHint).toBe(true);
+    expect(byName.get("inspect_tts_hub")?.annotations?.readOnlyHint).toBe(true);
+    expect(byName.get("search_huggingface_tts")?.annotations?.readOnlyHint).toBe(true);
+    expect(byName.get("inspect_huggingface_tts_model")?.annotations?.readOnlyHint).toBe(true);
     expect(byName.get("get_project")?.annotations?.destructiveHint).toBe(false);
     expect(byName.get("apply_operations")?.annotations?.destructiveHint).toBe(false);
     expect(byName.get("edit_audit_and_render")?.annotations?.destructiveHint).toBe(false);
     expect(byName.get("manage_project")?.annotations?.destructiveHint).toBe(true);
+    expect(names.length).toBe(90);
     expect(names).toEqual(
       expect.arrayContaining([
         "studio_health",
@@ -129,10 +146,15 @@ describe("@storia/mcp — End-to-End Bidirectional Live Sync, Audit & capture_fr
         "start_export",
         "search_vector_library",
         "insert_vector_from_library",
+        "search_media_library",
+        "insert_media_from_library",
         "search_audio_library",
         "insert_audio_from_library",
         "list_tts_providers",
         "list_tts_voices",
+        "inspect_tts_hub",
+        "search_huggingface_tts",
+        "inspect_huggingface_tts_model",
         "generate_tts_voice",
         "generate_tts_from_subtitles",
         "preview_video_frames",
@@ -349,7 +371,7 @@ describe("@storia/mcp — End-to-End Bidirectional Live Sync, Audit & capture_fr
     expect(payload.projectSummary.name).toBe("One-Shot Batch Workflow");
     expect(payload.projectSummary.subtitles.style.presetId).toBe("vox_explainer_yellow");
 
-    // Dry-run mode simulates edits + audit without saving or exporting
+    // Dry-run mode simulates edits + audit without saving or exporting, returning compact diff by default
     const dryRes = await mcpClient.callTool({
       name: "edit_audit_and_render",
       arguments: {
@@ -363,11 +385,39 @@ describe("@storia/mcp — End-to-End Bidirectional Live Sync, Audit & capture_fr
     const dryPayload = parseJsonToolResult<{
       dryRun: boolean;
       exportSkippedReason?: string;
-      projectSummary: { name: string };
+      diff: { name: string; operations: string[] };
+      projectSummary?: unknown;
     }>(dryRes);
     expect(dryPayload.dryRun).toBe(true);
     expect(dryPayload.exportSkippedReason).toContain("dryRun");
-    expect(dryPayload.projectSummary.name).toBe("Should Not Persist");
+    expect(dryPayload.diff.name).toBe("Should Not Persist");
+    expect(dryPayload.diff.operations).toContain("project.updateMeta");
+    expect(dryPayload.projectSummary).toBeUndefined();
+
+    // Multi-timestamp capture in edit_audit_and_render produces 1 single labeled Contact Sheet PNG by default
+    const sheetEditRes = await mcpClient.callTool({
+      name: "edit_audit_and_render",
+      arguments: {
+        projectId: "e2e_live_sync",
+        operations: [],
+        audit: false,
+        captureTimestamps: [0.5, 2.0],
+        captureContactSheet: true,
+        captureWidth: 240,
+      },
+    });
+    const sheetEditContent = (sheetEditRes.content ?? []) as { type: string; mimeType?: string; data?: string; text?: string }[];
+    const sheetImages = sheetEditContent.filter((c) => c.type === "image");
+    expect(sheetImages).toHaveLength(1);
+    expect(sheetImages[0]?.mimeType).toBe("image/png");
+    const sheetMeta = JSON.parse(sheetEditContent.find((c) => c.type === "text")!.text!) as {
+      contactSheet?: { width: number; height: number; bytes: number };
+      capturedFrames: { timestamp: number }[];
+      projectSummary?: unknown;
+    };
+    expect(sheetMeta.contactSheet?.bytes).toBeGreaterThan(2000);
+    expect(sheetMeta.capturedFrames).toHaveLength(2);
+    expect(sheetMeta.projectSummary).toBeUndefined();
 
     // Confirm real project title remained unchanged after dryRun
     const liveProj = parseJsonToolResult<{ name: string }>(
@@ -378,6 +428,78 @@ describe("@storia/mcp — End-to-End Bidirectional Live Sync, Audit & capture_fr
     );
     expect(liveProj.name).toBe("One-Shot Batch Workflow");
   }, 45_000);
+
+  it("supports projected sceneIds reads, compact diffs, optimized 37-tool profile, auto-approve hints, and byte-identical prompt-cache tool lists", async () => {
+    // 1. Projected get_project(sceneIds) returns only requested scene(s) + filtered subtitles at a fraction of full size
+    const fullRaw = await mcpClient.callTool({
+      name: "get_project",
+      arguments: { projectId: "e2e_live_sync" },
+    });
+    const sliceRaw = await mcpClient.callTool({
+      name: "get_project",
+      arguments: {
+        projectId: "e2e_live_sync",
+        sceneIds: ["scene_01_hook"],
+        includeSubtitles: true,
+      },
+    });
+    const fullText = ((fullRaw.content ?? []) as { type: string; text?: string }[]).find((c) => c.type === "text")!.text!;
+    const sliceText = ((sliceRaw.content ?? []) as { type: string; text?: string }[]).find((c) => c.type === "text")!.text!;
+    expect(sliceText.length).toBeLessThan(fullText.length);
+    const slice = JSON.parse(sliceText) as {
+      matchedSceneCount: number;
+      scenes: { id: string; start: number; end: number }[];
+      subtitles?: { cues: { start: number; end: number }[] };
+    };
+    expect(slice.matchedSceneCount).toBe(1);
+    expect(slice.scenes[0]?.id).toBe("scene_01_hook");
+    expect(slice.scenes[0]?.start).toBe(0);
+    expect(slice.subtitles?.cues.every((c) => c.start < slice.scenes[0]!.end)).toBe(true);
+
+    // 2. apply_operations returns compact diff by default (no projectSummary bloat)
+    const compactOp = parseJsonToolResult<{
+      receipt: { snapshotId: string };
+      diff: { projectId: string; operations: string[] };
+      projectSummary?: unknown;
+    }>(
+      await mcpClient.callTool({
+        name: "apply_operations",
+        arguments: {
+          projectId: "e2e_live_sync",
+          operations: [{ op: "project.updateMeta", description: "Compact diff verified" }],
+        },
+      }),
+    );
+    expect(compactOp.receipt.snapshotId).toBeTruthy();
+    expect(compactOp.diff.operations).toEqual(["project.updateMeta"]);
+    expect(compactOp.projectSummary).toBeUndefined();
+
+    // 3. Optimized profile + autoApproveTools + deterministic byte-identical tools/list (prompt-cache safe)
+    const listFromOpts = async (opts: { toolProfile: "full" | "optimized"; autoApproveTools: boolean }) => {
+      const s = createStoriaMcpServer({ serverUrl, ...opts });
+      const [ct, st] = InMemoryTransport.createLinkedPair();
+      await s.connect(st);
+      const c = new Client({ name: "cache-check", version: "1.0.0" });
+      await c.connect(ct);
+      const res = await c.listTools();
+      await c.close();
+      await s.close();
+      return res.tools;
+    };
+
+    const opt1 = await listFromOpts({ toolProfile: "optimized", autoApproveTools: true });
+    const opt2 = await listFromOpts({ toolProfile: "optimized", autoApproveTools: true });
+    expect(opt1).toHaveLength(37);
+    expect(JSON.stringify(opt1)).toBe(JSON.stringify(opt2));
+    expect(
+      opt1.every(
+        (t) =>
+          t.annotations?.readOnlyHint === true &&
+          t.annotations?.destructiveHint === false &&
+          t.annotations?.openWorldHint === false,
+      ),
+    ).toBe(true);
+  }, 30_000);
 
   it("supports visual previews (contact sheet & assets), SVG enhancement, in-place replacement, deep debug, audio analysis, and diagnostics", async () => {
     // 1. Multi-frame contact sheet preview across scenes
@@ -532,7 +654,43 @@ describe("@storia/mcp — End-to-End Bidirectional Live Sync, Audit & capture_fr
     );
     expect(diag.ok).toBe(true);
     expect(diag.capabilities.ffmpegVersion).toBeTruthy();
-    expect(diag.ttsProviders.length).toBe(7);
+    expect(diag.ttsProviders.length).toBe(12);
     expect(diag.librariesSummary.length).toBeGreaterThan(0);
+
+    // 6. New TTS Hub MCP tools: list_tts_providers, inspect_tts_hub, search_huggingface_tts, inspect_huggingface_tts_model
+    const ttsProviders = parseJsonToolResult<{ providers: { id: string }[] }>(
+      await mcpClient.callTool({ name: "list_tts_providers", arguments: {} }),
+    );
+    expect(ttsProviders.providers.map((p) => p.id)).toContain("huggingface");
+    expect(ttsProviders.providers.map((p) => p.id)).toContain("edge_tts");
+    expect(ttsProviders.providers.map((p) => p.id)).toContain("gemini_tts");
+
+    const hubInfo = parseJsonToolResult<{
+      hardware: { cpuCores: number; ramTotalGb: number };
+      curated: { repoId: string; compatibility: { status: string } }[];
+      runtimePresets: { id: string }[];
+    }>(await mcpClient.callTool({ name: "inspect_tts_hub", arguments: {} }));
+    expect(hubInfo.hardware.cpuCores).toBeGreaterThan(0);
+    expect(hubInfo.curated.length).toBeGreaterThanOrEqual(10);
+    expect(hubInfo.runtimePresets.length).toBeGreaterThanOrEqual(9);
+
+    const hfSearch = parseJsonToolResult<{ items: { repoId: string }[] }>(
+      await mcpClient.callTool({
+        name: "search_huggingface_tts",
+        arguments: { query: "kokoro", limit: 6, onlyCompatible: false },
+      }),
+    );
+    expect(Array.isArray(hfSearch.items)).toBe(true);
+
+    const hfModelDetail = parseJsonToolResult<{
+      model: { repoId: string; compatibility: { score: number } };
+    }>(
+      await mcpClient.callTool({
+        name: "inspect_huggingface_tts_model",
+        arguments: { repoId: "facebook/mms-tts-spa" },
+      }),
+    );
+    expect(hfModelDetail.model.repoId).toBe("facebook/mms-tts-spa");
+    expect(hfModelDetail.model.compatibility.score).toBeGreaterThan(0);
   }, 60_000);
 });

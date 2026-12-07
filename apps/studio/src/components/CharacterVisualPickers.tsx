@@ -6,6 +6,7 @@ import type {
   CharacterPose,
   CharacterRenderStyle,
 } from "@storia/schema";
+import { tx, useUiText } from "../i18n";
 
 // ============================================================================
 // 1. CHARACTER POSE CATALOG (34 POSES WITH ARTICULATED SVG SILHOUETTE PREVIEWS)
@@ -265,6 +266,7 @@ const POSE_CATEGORIES: { id: PoseCategory; label: string }[] = [
 ];
 
 const PoseMiniSvg: React.FC<{ sk: PoseSkeleton; palette?: CharacterDefinition["palette"] }> = ({ sk, palette }) => {
+  useUiText();
   const skin = palette?.skin || "#f3cfa6";
   const shirt = palette?.shirt || "#f7c8d6";
   const pants = palette?.pants || "#64748b";
@@ -400,6 +402,7 @@ const ExpressionFaceSvg: React.FC<{ expr: CharacterExpression; skin?: string; ha
   skin = "#f2cba5",
   hair = "#1e1a1c",
 }) => {
+  useUiText();
   const ink = "#12151f";
   const renderEyes = () => {
     if (expr === "love") {
@@ -579,6 +582,7 @@ interface RenderStyleCardDef {
 
 const RENDER_STYLE_CARDS: RenderStyleCardDef[] = [
   { id: "auto", label: "Auto (Proyecto)", tag: "Hereda", bg: "linear-gradient(135deg,#1e293b,#312e81)", stroke: "#f7c8d6", headFill: "#f3cfa6", bodyFill: "#4ce6c8" },
+  { id: "cinematic_realistic", label: "Cine Semi-Realista", tag: "7 cabezas", bg: "linear-gradient(135deg,#0f172a,#334155)", stroke: "none", headFill: "#dfb291", bodyFill: "#3b5878", accent: "#c99c4a" },
   { id: "editorial", label: "Storia Editorial", tag: "Anatómico", bg: "linear-gradient(135deg,#181c2b,#2d2238)", stroke: "#11131a", headFill: "#e6be9a", bodyFill: "#f7c8d6" },
   { id: "stylized_3d", label: "3D Clay / Toon", tag: "Volumétrico 3D", bg: "linear-gradient(135deg,#1e3a8a,#38bdf8)", stroke: "#1e293b", headFill: "#f6d5b2", bodyFill: "#38bdf8", accent: "#fbbf24" },
   { id: "kurzgesagt", label: "Kurzgesagt Vector", tag: "Sin contornos", bg: "linear-gradient(135deg,#0b1230,#1d337a)", stroke: "none", headFill: "#f3cfa6", bodyFill: "#00e5ff", accent: "#ff5c8a" },
@@ -598,6 +602,7 @@ const RENDER_STYLE_CARDS: RenderStyleCardDef[] = [
 ];
 
 const RenderStyleMiniSvg: React.FC<{ card: RenderStyleCardDef }> = ({ card }) => {
+  useUiText();
   if (card.pixel) {
     return (
       <div className="w-full h-11 rounded-md flex items-center justify-center overflow-hidden" style={{ background: card.bg }}>
@@ -671,6 +676,7 @@ export const CharacterVisualStudioPanel: React.FC<{
   onChangeExpression,
   onChangeRenderStyle,
 }) => {
+  useUiText();
   const [tab, setTab] = useState<"pose" | "expression" | "style">("pose");
   const [poseCat, setPoseCat] = useState<PoseCategory>("all");
   const [exprCat, setExprCat] = useState<ExprCategory>("all");
@@ -702,9 +708,8 @@ export const CharacterVisualStudioPanel: React.FC<{
           }}
         >
           <span className="flex items-center gap-1">
-            <User size={11} /> Pose
-          </span>
-          <span className="text-[8.5px] opacity-80 truncate max-w-full">{activePoseLabel}</span>
+            <User size={11} /> {tx("Pose")}{" "}</span>
+          <span className="text-[8.5px] opacity-80 truncate max-w-full">{tx(activePoseLabel)}</span>
         </button>
 
         <button
@@ -717,9 +722,8 @@ export const CharacterVisualStudioPanel: React.FC<{
           }}
         >
           <span className="flex items-center gap-1">
-            <Smile size={11} /> Expresión
-          </span>
-          <span className="text-[8.5px] opacity-80 truncate max-w-full">{activeExprLabel}</span>
+            <Smile size={11} /> {tx("Expresión")}{" "}</span>
+          <span className="text-[8.5px] opacity-80 truncate max-w-full">{tx(activeExprLabel)}</span>
         </button>
 
         <button
@@ -733,9 +737,8 @@ export const CharacterVisualStudioPanel: React.FC<{
           }}
         >
           <span className="flex items-center gap-1">
-            <Palette size={11} /> Estilo
-          </span>
-          <span className="text-[8.5px] opacity-80 truncate max-w-full">{activeStyleLabel}</span>
+            <Palette size={11} /> {tx("Estilo")}{" "}</span>
+          <span className="text-[8.5px] opacity-80 truncate max-w-full">{tx(activeStyleLabel)}</span>
         </button>
       </div>
 
@@ -756,7 +759,7 @@ export const CharacterVisualStudioPanel: React.FC<{
                     color: active ? "var(--accent-ink)" : "var(--text-secondary)",
                   }}
                 >
-                  {c.label}
+                  {tx(c.label)}
                 </button>
               );
             })}
@@ -779,7 +782,7 @@ export const CharacterVisualStudioPanel: React.FC<{
                     <PoseMiniSvg sk={item.sk} palette={palette} />
                   </div>
                   <div className="flex items-center justify-between gap-0.5 px-0.5">
-                    <span className="text-[9.5px] font-medium truncate">{item.label}</span>
+                    <span className="text-[9.5px] font-medium truncate">{tx(item.label)}</span>
                     {isCurrent && <Check size={9} className="shrink-0" style={{ color: "var(--accent-primary)" }} />}
                   </div>
                 </button>
@@ -806,7 +809,7 @@ export const CharacterVisualStudioPanel: React.FC<{
                     color: active ? "var(--accent-ink)" : "var(--text-secondary)",
                   }}
                 >
-                  {c.label}
+                  {tx(c.label)}
                 </button>
               );
             })}
@@ -829,7 +832,7 @@ export const CharacterVisualStudioPanel: React.FC<{
                     <ExpressionFaceSvg expr={item.id} skin={palette?.skin} hair={palette?.hair} />
                   </div>
                   <div className="flex items-center justify-between gap-0.5 px-0.5">
-                    <span className="text-[9.5px] font-medium truncate">{item.label}</span>
+                    <span className="text-[9.5px] font-medium truncate">{tx(item.label)}</span>
                     {isCurrent && <Check size={9} className="shrink-0" style={{ color: "var(--accent-primary)" }} />}
                   </div>
                 </button>
@@ -858,11 +861,11 @@ export const CharacterVisualStudioPanel: React.FC<{
                 <RenderStyleMiniSvg card={card} />
                 <div className="px-0.5">
                   <div className="flex items-center justify-between gap-1">
-                    <span className="text-[10px] font-semibold truncate">{card.label}</span>
+                    <span className="text-[10px] font-semibold truncate">{tx(card.label)}</span>
                     {isCurrent && <Check size={10} className="shrink-0" style={{ color: "var(--accent-primary)" }} />}
                   </div>
                   <span className="text-[9px] truncate block" style={{ color: "var(--text-muted)" }}>
-                    {card.tag}
+                    {tx(card.tag)}
                   </span>
                 </div>
               </button>

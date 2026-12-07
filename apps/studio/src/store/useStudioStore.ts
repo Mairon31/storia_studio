@@ -11,6 +11,7 @@ import {
   ProjectOperation,
   resolveSceneAtTime,
 } from "@storia/schema";
+import { DEFAULT_CUSTOM_SHORTCUTS, ShortcutActionId } from "../lib/shortcuts";
 import {
   connectProjectSocket,
   ExportFileEntry,
@@ -22,8 +23,15 @@ import {
   studioApi,
   SystemCapabilities,
 } from "../lib/api";
+import { tx } from "../i18n";
 
 const DEFAULT_ENABLED_LIBRARIES: Record<LibraryId, boolean> = {
+  pexels: true,
+  pixabay: true,
+  wikipedia: true,
+  fandom: true,
+  safebooru: true,
+  wallhaven: true,
   openverse: true,
   iconify: true,
   wikimedia: true,
@@ -35,13 +43,21 @@ const DEFAULT_ENABLED_LIBRARIES: Record<LibraryId, boolean> = {
   local_workspace: false,
 };
 
-export type LeftTab = "scenes" | "assets" | "vectors" | "audio" | "tts" | "transitions" | "effects" | "cast" | "subtitles" | "fx" | "styles";
+export type LeftTab = "scenes" | "assets" | "media" | "vectors" | "audio" | "tts" | "transitions" | "effects" | "cast" | "subtitles" | "fx" | "styles";
 
 export type ReplaceTarget =
   | { kind: "layer"; sceneId: string; layerId: string }
   | { kind: "audio"; trackId: string; clipId: string };
 export type ThemeMode = "dark" | "light";
-export type StudioView = "home" | "editor";
+export type StudioView =
+  | "home"
+  | "editor"
+  | "assets"
+  | "ai"
+  | "publisher"
+  | "calendar"
+  | "analytics"
+  | "accounts";
 export type UiLayoutMode = "auto" | "desktop" | "mobile";
 
 const UI_LAYOUT_MODE_KEY = "storia_ui_layout_mode_v1";
@@ -105,7 +121,19 @@ export interface AppSettings {
   tiktokCombineMs: number;
   tiktokSilenceBreakMs: number;
   // Voz TTS
-  defaultTtsProvider: "windows_sapi" | "elevenlabs" | "voicestudio" | "piper" | "kokoro" | "openai" | "custom_api";
+  defaultTtsProvider:
+    | "windows_sapi"
+    | "macos_say"
+    | "edge_tts"
+    | "huggingface"
+    | "gemini_tts"
+    | "google_cloud_tts"
+    | "elevenlabs"
+    | "voicestudio"
+    | "piper"
+    | "kokoro"
+    | "openai"
+    | "custom_api";
   defaultTtsSpeed: number;
   defaultTtsLanguage: string;
   ttsAutoSubtitles: boolean;
@@ -122,6 +150,7 @@ export interface AppSettings {
   logVerbosity: "minimal" | "normal" | "verbose";
   updateChannel: "stable" | "nightly";
   autoCheckUpdates: boolean;
+  customShortcuts: Record<ShortcutActionId, string>;
 }
 
 const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -180,6 +209,7 @@ const DEFAULT_APP_SETTINGS: AppSettings = {
   logVerbosity: "normal",
   updateChannel: "stable",
   autoCheckUpdates: true,
+  customShortcuts: { ...DEFAULT_CUSTOM_SHORTCUTS },
 };
 
 function loadSavedAppSettings(): AppSettings {
@@ -191,7 +221,16 @@ function loadSavedAppSettings(): AppSettings {
     const rawChannel = typeof parsed.updateChannel === "string" ? parsed.updateChannel : "";
     const normalizedChannel: "stable" | "nightly" =
       rawChannel === "nightly" || rawChannel === "beta" ? "nightly" : "stable";
-    return { ...DEFAULT_APP_SETTINGS, ...(parsed as Partial<AppSettings>), updateChannel: normalizedChannel };
+    const savedShortcuts =
+      parsed.customShortcuts && typeof parsed.customShortcuts === "object"
+        ? (parsed.customShortcuts as Partial<Record<ShortcutActionId, string>>)
+        : {};
+    return {
+      ...DEFAULT_APP_SETTINGS,
+      ...(parsed as Partial<AppSettings>),
+      updateChannel: normalizedChannel,
+      customShortcuts: { ...DEFAULT_CUSTOM_SHORTCUTS, ...savedShortcuts },
+    };
   } catch {
     return DEFAULT_APP_SETTINGS;
   }
@@ -218,6 +257,15 @@ export interface SvgLiveUpdateEvent {
   svgCode: string;
   source?: string;
   rev: number;
+}
+
+export interface AiActivityEvent {
+  status: "running" | "done" | "error";
+  toolName?: string;
+  summary: string;
+  receiptId?: string;
+  snapshotId?: string;
+  timestamp: string;
 }
 
 interface StudioState {
@@ -265,6 +313,10 @@ interface StudioState {
   showSafeZones: boolean;
   snapEnabled: boolean;
   exportModalOpen: boolean;
+  commandPaletteOpen: boolean;
+  brandKitsModalOpen: boolean;
+  thumbnailModalOpen: boolean;
+  aiActivity: AiActivityEvent | null;
   remoteAuthRequired: boolean;
   remoteAuthMessage: string | null;
   onboardingStatus: OnboardingStatusPayload | null;
@@ -273,6 +325,7 @@ interface StudioState {
   // Actions
   bootstrap: () => Promise<void>;
   refreshProjectsList: () => Promise<void>;
+  updateProjectCover: (projectId: string, coverUrl: string) => void;
   loadProject: (projectId: string, openEditor?: boolean) => Promise<void>;
   createNewProject: (
     name: string,
@@ -288,6 +341,7 @@ interface StudioState {
   setSettingsSection: (section: string) => void;
   refreshLibrariesCatalog: () => Promise<void>;
   toggleLibraryEnabled: (id: LibraryId, enabled: boolean) => Promise<void>;
+  saveLibraryApiKey: (provider: "pexels" | "pixabay" | "wallhaven", apiKey: string | null) => Promise<void>;
   updateAppSettings: (patch: Partial<AppSettings>) => void;
   resetAppSettings: () => void;
   dispatchOps: (ops: ProjectOperation[], options?: { skipServer?: boolean }) => void;
@@ -314,7 +368,7 @@ interface StudioState {
   closeReplaceModal: () => void;
   openSvgEditor: (target: SvgEditorTarget) => void;
   closeSvgEditor: () => void;
-  splitAudioClipAtPlayhead: (trackId: string, clipId: string) => void;
+  splitAudioClipAtPlayhead: (trackId?: string, clipId?: string) => void;
   applyAutoDucking: (voiceTrackId: string) => void;
   setBusyNotice: (msg: string | null) => void;
   setActiveLeftTab: (tab: LeftTab) => void;
@@ -324,6 +378,11 @@ interface StudioState {
   toggleSafeZones: () => void;
   toggleSnap: () => void;
   setExportModalOpen: (open: boolean) => void;
+  setCommandPaletteOpen: (open: boolean) => void;
+  setBrandKitsModalOpen: (open: boolean) => void;
+  setThumbnailModalOpen: (open: boolean) => void;
+  setAiActivity: (evt: AiActivityEvent | null) => void;
+  revertLastAiTurn: () => Promise<void>;
   refreshExports: () => Promise<void>;
   startExport: (settings?: Partial<ExportSettings>, outputName?: string) => Promise<ExportJob | null>;
   cancelExport: (jobId: string) => Promise<void>;
@@ -338,6 +397,8 @@ let disconnectSocket: (() => void) | null = null;
 let syncTimer: number | null = null;
 let undoSaveTimer: number | null = null;
 let pendingOps: ProjectOperation[] = [];
+let pendingOpsProjectId: string | null = null;
+let loadProjectGen = 0;
 let lastSelfServerSyncAt = 0;
 let historyBatchDepth = 0;
 let historyBatchStartState: {
@@ -393,6 +454,10 @@ export const useStudioStore = create<StudioState>()(
       showSafeZones: true,
       snapEnabled: true,
       exportModalOpen: false,
+      commandPaletteOpen: false,
+      brandKitsModalOpen: false,
+      thumbnailModalOpen: false,
+      aiActivity: null,
       remoteAuthRequired: false,
       remoteAuthMessage: null,
       onboardingStatus: null,
@@ -437,7 +502,7 @@ export const useStudioStore = create<StudioState>()(
         } catch (err) {
           set({
             wsStatus: "offline",
-            lastError: `Modo sin conexión local (${err instanceof Error ? err.message : String(err)})`,
+            lastError: tx("Modo sin conexión local ({{v0}})", { v0: err instanceof Error ? err.message : String(err) }),
           });
         }
       },
@@ -451,11 +516,68 @@ export const useStudioStore = create<StudioState>()(
         }
       },
 
+      updateProjectCover: (projectId: string, coverUrl: string) => {
+        set((state) => ({
+          projectsList: state.projectsList.map((p) =>
+            p.id === projectId
+              ? {
+                  ...p,
+                  preview: p.preview
+                    ? { ...p.preview, coverUrl, coverKind: "captured" }
+                    : {
+                        coverUrl,
+                        coverKind: "captured",
+                        animationStyle: "storia_editorial",
+                        styleCode: "ST",
+                        bgTop: "#1a2036",
+                        bgBottom: "#0a0d16",
+                        accentColor: "#f7c8d6",
+                        inkColor: "#f3f4f6",
+                        headline: null,
+                        subtitleSnippet: null,
+                        mood: "dusk",
+                        layerCount: 0,
+                        characterCount: 0,
+                      },
+                }
+              : p,
+          ),
+        }));
+      },
+
       loadProject: async (projectId: string, openEditor = true) => {
+        const myGen = ++loadProjectGen;
         disconnectSocket?.();
         disconnectSocket = null;
+
+        // Flush or discard any pending debounced sync/undo writes scoped strictly to the outgoing project
+        if (syncTimer !== null) {
+          window.clearTimeout(syncTimer);
+          syncTimer = null;
+        }
+        if (pendingOps.length > 0 && pendingOpsProjectId) {
+          const flushId = pendingOpsProjectId;
+          const flushBatch = pendingOps;
+          pendingOps = [];
+          pendingOpsProjectId = null;
+          void studioApi.applyOperations(flushId, flushBatch, "ui").catch(() => {});
+        } else {
+          pendingOps = [];
+          pendingOpsProjectId = null;
+        }
+        if (undoSaveTimer !== null) {
+          window.clearTimeout(undoSaveTimer);
+          undoSaveTimer = null;
+          const outgoingProj = get().project;
+          if (outgoingProj?.id && outgoingProj.id !== projectId) {
+            void studioApi.saveProject(outgoingProj).catch(() => {});
+          }
+        }
+
         try {
           const proj = await studioApi.getProject(projectId);
+          // Drop stale load response if user switched projects again while this fetch was in flight
+          if (myGen !== loadProjectGen) return;
           set({
             project: proj,
             ...(openEditor ? { activeView: "editor" as StudioView } : {}),
@@ -472,9 +594,14 @@ export const useStudioStore = create<StudioState>()(
           // Reset undo history when switching projects
           useStudioStore.temporal.getState().clear();
 
+          const staleDisconnect = disconnectSocket as (() => void) | null;
+          staleDisconnect?.();
           disconnectSocket = connectProjectSocket(projectId, {
-            onStatus: (wsStatus) => set({ wsStatus }),
+            onStatus: (wsStatus) => {
+              if (myGen === loadProjectGen) set({ wsStatus });
+            },
             onMessage: (msg) => {
+              if (myGen !== loadProjectGen) return;
               if (msg.type === "export.progress" || msg.type === "export.completed" || msg.type === "export.failed") {
                 get().upsertExportJobFromSocket(msg.job, msg.type === "export.completed");
                 return;
@@ -486,6 +613,19 @@ export const useStudioStore = create<StudioState>()(
                     svgCode: msg.svgCode,
                     source: msg.source,
                     rev: Date.now(),
+                  },
+                });
+                return;
+              }
+              if (msg.type === "mcp.activity") {
+                set({
+                  aiActivity: {
+                    status: msg.status,
+                    toolName: msg.toolName,
+                    summary: msg.summary,
+                    receiptId: msg.receiptId,
+                    snapshotId: msg.snapshotId,
+                    timestamp: msg.timestamp,
                   },
                 });
                 return;
@@ -504,6 +644,18 @@ export const useStudioStore = create<StudioState>()(
               }
               if (msg.type === "project.updated") {
                 get().setProjectFromRemote(msg.project, msg.receipt);
+                if (msg.source === "mcp" || msg.receipt?.source === "mcp") {
+                  set({
+                    aiActivity: {
+                      status: "done",
+                      toolName: msg.receipt?.operationTypes?.[0] ?? "MCP",
+                      summary: msg.receipt?.summary ?? "Agente IA actualizó el proyecto",
+                      receiptId: msg.receipt?.receiptId,
+                      snapshotId: msg.receipt?.snapshotId,
+                      timestamp: new Date().toISOString(),
+                    },
+                  });
+                }
               }
             },
           });
@@ -543,13 +695,15 @@ export const useStudioStore = create<StudioState>()(
           set({ isSaving: true });
           if (pendingOps.length > 0) {
             const batch = pendingOps;
+            const batchProjectId = pendingOpsProjectId ?? get().project.id;
             pendingOps = [];
+            pendingOpsProjectId = null;
             if (syncTimer !== null) {
               window.clearTimeout(syncTimer);
               syncTimer = null;
             }
             lastSelfServerSyncAt = Date.now();
-            await studioApi.applyOperations(get().project.id, batch, "ui");
+            await studioApi.applyOperations(batchProjectId, batch, "ui");
           }
           lastSelfServerSyncAt = Date.now();
           const saved = await studioApi.saveProject(get().project);
@@ -558,7 +712,7 @@ export const useStudioStore = create<StudioState>()(
           const temporalStore = useStudioStore.temporal.getState();
           const wasTracking = temporalStore.isTracking;
           if (wasTracking) temporalStore.pause();
-          set({ project: saved, isSaving: false, busyNotice: `Proyecto "${saved.name}" guardado en disco.` });
+          set({ project: saved, isSaving: false, busyNotice: tx("Proyecto \"{{v0}}\" guardado en disco.", { v0: saved.name }) });
           if (wasTracking) temporalStore.resume();
           window.setTimeout(() => set({ busyNotice: null }), 2200);
           void get().refreshProjectsList();
@@ -571,7 +725,7 @@ export const useStudioStore = create<StudioState>()(
         try {
           await studioApi.deleteProject(projectId);
           const projectsList = await studioApi.listProjects();
-          set({ projectsList, busyNotice: "Proyecto eliminado." });
+          set({ projectsList, busyNotice: tx("Proyecto eliminado.") });
           window.setTimeout(() => set({ busyNotice: null }), 2200);
           if (get().project.id === projectId && projectsList.length > 0) {
             await get().loadProject(projectsList[0]!.id, get().activeView === "editor");
@@ -584,25 +738,14 @@ export const useStudioStore = create<StudioState>()(
       duplicateProjectById: async (projectId: string) => {
         try {
           const orig = await studioApi.getProject(projectId);
-          const copyId = `${orig.id.slice(0, 28)}_copia_${Date.now().toString(36).slice(-4)}`;
-          const now = new Date().toISOString();
-          const created = await studioApi.createProject({
-            id: copyId,
-            name: `${orig.name} (Copia)`,
-            template: "blank",
-            aspectRatio: orig.canvas.aspectRatio,
-            resolution: orig.canvas.resolution,
-            fps: orig.canvas.fps,
-          });
-          await studioApi.saveProject({
-            ...orig,
-            id: created.id,
-            name: `${orig.name} (Copia)`,
-            createdAt: now,
-            updatedAt: now,
+          const copyName = `${orig.name} (${tx("Copia")})`;
+          const copyId = `${orig.id.slice(0, 28)}_copy_${Date.now().toString(36).slice(-4)}`;
+          const duplicated = await studioApi.duplicateProject(projectId, {
+            newId: copyId,
+            name: copyName,
           });
           const projectsList = await studioApi.listProjects();
-          set({ projectsList, busyNotice: `Duplicado: "${orig.name} (Copia)"` });
+          set({ projectsList, busyNotice: tx("Duplicado: \"{{v0}}\"", { v0: duplicated.name }) });
           window.setTimeout(() => set({ busyNotice: null }), 2400);
         } catch (err) {
           set({ lastError: err instanceof Error ? err.message : String(err) });
@@ -613,7 +756,7 @@ export const useStudioStore = create<StudioState>()(
         try {
           const imported = await studioApi.importLegacyManifest({ id, manifest });
           const projectsList = await studioApi.listProjects();
-          set({ projectsList, busyNotice: `Proyecto importado: "${imported.name}"` });
+          set({ projectsList, busyNotice: tx("Proyecto importado: \"{{v0}}\"", { v0: imported.name }) });
           window.setTimeout(() => set({ busyNotice: null }), 2600);
           await get().loadProject(imported.id, true);
         } catch (err) {
@@ -622,11 +765,13 @@ export const useStudioStore = create<StudioState>()(
       },
 
       setActiveView: (activeView) => {
-        if (activeView === "home") {
-          set({ isPlaying: false, activeView: "home" });
-          void get().refreshProjectsList();
-        } else {
+        if (activeView === "editor") {
           set({ activeView: "editor" });
+        } else {
+          set({ isPlaying: false, activeView });
+          if (activeView === "home" || activeView === "publisher" || activeView === "calendar") {
+            void get().refreshProjectsList();
+          }
         }
       },
 
@@ -653,6 +798,16 @@ export const useStudioStore = create<StudioState>()(
           set({ librariesCatalog: res.libraries, enabledLibraries: res.enabled });
         } catch (err) {
           set({ lastError: err instanceof Error ? err.message : String(err) });
+        }
+      },
+
+      saveLibraryApiKey: async (provider, apiKey) => {
+        try {
+          const res = await studioApi.saveLibraryApiKey(provider, apiKey);
+          set({ librariesCatalog: res.libraries, enabledLibraries: res.enabled });
+        } catch (err) {
+          set({ lastError: err instanceof Error ? err.message : String(err) });
+          throw err;
         }
       },
 
@@ -694,19 +849,29 @@ export const useStudioStore = create<StudioState>()(
 
         if (options?.skipServer) return;
 
-        // Batch rapid drags/sliders cleanly into a single server operation request
+        // Batch rapid drags/sliders cleanly into a single server operation request bound to targetProjectId
+        const targetProjectId = get().project.id;
+        if (pendingOpsProjectId && pendingOpsProjectId !== targetProjectId && pendingOps.length > 0) {
+          const prevId = pendingOpsProjectId;
+          const prevBatch = pendingOps;
+          pendingOps = [];
+          void studioApi.applyOperations(prevId, prevBatch, "ui").catch(() => {});
+        }
+        pendingOpsProjectId = targetProjectId;
         pendingOps.push(...ops);
         if (syncTimer !== null) window.clearTimeout(syncTimer);
         syncTimer = window.setTimeout(async () => {
           const batch = pendingOps;
+          const batchProjectId = pendingOpsProjectId ?? targetProjectId;
           pendingOps = [];
+          pendingOpsProjectId = null;
           syncTimer = null;
           if (batch.length === 0) return;
 
           set({ isSaving: true });
           try {
             lastSelfServerSyncAt = Date.now();
-            const res = await studioApi.applyOperations(get().project.id, batch, "ui");
+            const res = await studioApi.applyOperations(batchProjectId, batch, "ui");
             lastSelfServerSyncAt = Date.now();
             set((state) => ({
               isSaving: false,
@@ -808,6 +973,7 @@ export const useStudioStore = create<StudioState>()(
 
         // Cancel any queued debounced ops so they cannot overwrite the undone state
         pendingOps = [];
+        pendingOpsProjectId = null;
         if (syncTimer !== null) {
           window.clearTimeout(syncTimer);
           syncTimer = null;
@@ -832,13 +998,15 @@ export const useStudioStore = create<StudioState>()(
 
         // Persist restored project back to server (debounced so rapid Ctrl+Z stays snappy)
         if (next.project !== prevProj) {
+          const snapshotToSave = next.project;
           lastSelfServerSyncAt = Date.now();
           if (undoSaveTimer !== null) window.clearTimeout(undoSaveTimer);
           undoSaveTimer = window.setTimeout(async () => {
             undoSaveTimer = null;
+            if (get().project.id !== snapshotToSave.id) return;
             try {
               lastSelfServerSyncAt = Date.now();
-              await studioApi.saveProject(get().project);
+              await studioApi.saveProject(snapshotToSave);
               lastSelfServerSyncAt = Date.now();
             } catch {
               // Ignore offline save errors
@@ -857,6 +1025,7 @@ export const useStudioStore = create<StudioState>()(
         if (temporalStore.futureStates.length === 0) return;
 
         pendingOps = [];
+        pendingOpsProjectId = null;
         if (syncTimer !== null) {
           window.clearTimeout(syncTimer);
           syncTimer = null;
@@ -879,13 +1048,15 @@ export const useStudioStore = create<StudioState>()(
         }
 
         if (next.project !== prevProj) {
+          const snapshotToSave = next.project;
           lastSelfServerSyncAt = Date.now();
           if (undoSaveTimer !== null) window.clearTimeout(undoSaveTimer);
           undoSaveTimer = window.setTimeout(async () => {
             undoSaveTimer = null;
+            if (get().project.id !== snapshotToSave.id) return;
             try {
               lastSelfServerSyncAt = Date.now();
-              await studioApi.saveProject(get().project);
+              await studioApi.saveProject(snapshotToSave);
               lastSelfServerSyncAt = Date.now();
             } catch {
               // Ignore offline save errors
@@ -970,12 +1141,28 @@ export const useStudioStore = create<StudioState>()(
       splitAudioClipAtPlayhead: (trackId, clipId) => {
         const proj = get().project;
         const t = get().currentTime;
-        const track = proj.audioTracks.find((tr) => tr.id === trackId);
-        const clip = track?.clips.find((c) => c.id === clipId);
+        const sel = get().selectedAudioClip;
+        let resolvedTrackId = trackId ?? sel?.trackId;
+        let resolvedClipId = clipId ?? sel?.clipId;
+
+        if (!resolvedTrackId || !resolvedClipId) {
+          for (const tr of proj.audioTracks) {
+            const hit = tr.clips.find((c) => t > c.start + 0.1 && t < c.start + c.duration - 0.1);
+            if (hit) {
+              resolvedTrackId = tr.id;
+              resolvedClipId = hit.id;
+              break;
+            }
+          }
+        }
+        if (!resolvedTrackId || !resolvedClipId) return;
+
+        const track = proj.audioTracks.find((tr) => tr.id === resolvedTrackId);
+        const clip = track?.clips.find((c) => c.id === resolvedClipId);
         if (!track || !clip) return;
         const splitOffset = t - clip.start;
         if (splitOffset <= 0.1 || splitOffset >= clip.duration - 0.1) {
-          set({ lastError: "Coloca el cabezal dentro del clip para dividirlo." });
+          set({ lastError: tx("Coloca el cabezal dentro del clip para dividirlo.") });
           return;
         }
         const firstPart = { ...clip, duration: Number(splitOffset.toFixed(3)) };
@@ -988,10 +1175,10 @@ export const useStudioStore = create<StudioState>()(
           trimStart: Number((clip.trimStart + splitOffset).toFixed(3)),
         };
         get().dispatchOps([
-          { op: "audioClip.upsert", trackId, clip: firstPart },
-          { op: "audioClip.upsert", trackId, clip: secondPart },
+          { op: "audioClip.upsert", trackId: resolvedTrackId, clip: firstPart },
+          { op: "audioClip.upsert", trackId: resolvedTrackId, clip: secondPart },
         ]);
-        set({ selectedAudioClip: { trackId, clipId: secondPart.id } });
+        set({ selectedAudioClip: { trackId: resolvedTrackId, clipId: secondPart.id } });
       },
 
       applyAutoDucking: (voiceTrackId) => {
@@ -1006,7 +1193,7 @@ export const useStudioStore = create<StudioState>()(
           }
         }
         if (ops.length === 0) {
-          set({ lastError: "No hay pistas de música/ambiente para aplicar auto-ducking." });
+          set({ lastError: tx("No hay pistas de música/ambiente para aplicar auto-ducking.") });
           return;
         }
         get().dispatchOps(ops);
@@ -1042,6 +1229,33 @@ export const useStudioStore = create<StudioState>()(
         if (exportModalOpen) {
           void get().refreshExports();
         }
+      },
+
+      setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
+      setBrandKitsModalOpen: (brandKitsModalOpen) => set({ brandKitsModalOpen }),
+      setThumbnailModalOpen: (thumbnailModalOpen) => set({ thumbnailModalOpen }),
+      setAiActivity: (aiActivity) => set({ aiActivity }),
+
+      revertLastAiTurn: async () => {
+        const state = get();
+        const snapId =
+          state.aiActivity?.snapshotId ??
+          state.receipts.find((r) => r.source === "mcp" && r.snapshotId)?.snapshotId;
+        if (!snapId) {
+          set({ lastError: tx("No hay un snapshot previo de turno IA disponible para revertir.") });
+          return;
+        }
+        await get().restoreSnapshot(snapId);
+        const revertedMsg = tx("Se revirtió el último cambio aplicado por el agente IA.");
+        set({
+          aiActivity: null,
+          busyNotice: revertedMsg,
+        });
+        window.setTimeout(() => {
+          if (get().busyNotice === revertedMsg) {
+            set({ busyNotice: null });
+          }
+        }, 2800);
       },
 
       refreshExports: async () => {

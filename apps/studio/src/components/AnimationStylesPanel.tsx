@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { Check, Palette, Search, Sparkles } from "lucide-react";
 import { ANIMATION_STYLE_LIST, AnimationStyleId, AnimationStylePreset } from "@storia/schema";
 import { useStudioStore } from "../store/useStudioStore";
+import { tx, useUiText } from "../i18n";
 
 const FAMILY_FILTERS: { id: "all" | AnimationStylePreset["family"]; label: string }[] = [
   { id: "all", label: `Todos (${ANIMATION_STYLE_LIST.length})` },
@@ -12,6 +13,7 @@ const FAMILY_FILTERS: { id: "all" | AnimationStylePreset["family"]; label: strin
 ];
 
 const StyleMiniPreview: React.FC<{ style: AnimationStylePreset }> = ({ style }) => {
+  useUiText();
   const rs = style.characterRenderStyle;
   return (
     <div
@@ -62,16 +64,94 @@ const StyleMiniPreview: React.FC<{ style: AnimationStylePreset }> = ({ style }) 
         />
       )}
       {style.id === "c2_kurzgesagt" && (
-        <div
-          className="absolute -right-2 -top-2 w-9 h-9 rounded-full opacity-85"
-          style={{ background: "radial-gradient(circle at 35% 35%, #ff85a8, #ff5c8a 58%, #8f1d45 100%)" }}
-        />
+        <>
+          <div
+            className="absolute -right-2 -top-2 w-9 h-9 rounded-full opacity-95"
+            style={{ background: "radial-gradient(circle at 32% 32%, #ff7a90, #e94560 58%, #7a1834 100%)", boxShadow: "0 0 12px rgba(233,69,96,0.45)" }}
+          />
+          <div
+            className="absolute -right-3 top-1.5 w-11 h-2.5 rounded-full pointer-events-none"
+            style={{ border: "1.5px solid #f9ed69", transform: "rotate(-18deg)", opacity: 0.9 }}
+          />
+          <div
+            className="absolute left-2.5 bottom-2.5 w-2 h-2 rounded-full"
+            style={{ background: "#00b8a9", boxShadow: "0 0 8px #00b8a9" }}
+          />
+        </>
       )}
       {style.id === "c1_stylized_3d" && (
         <div
           className="absolute inset-0 opacity-65"
           style={{ background: "radial-gradient(circle at 32% 28%, rgba(125,211,252,0.45), transparent 62%)" }}
         />
+      )}
+      {style.id === "c6_scitech_infographic" && (
+        <div
+          className="absolute inset-0 opacity-80"
+          style={{
+            backgroundImage: "radial-gradient(rgba(255,255,255,0.22) 1px, transparent 1px)",
+            backgroundSize: "8px 8px",
+          }}
+        />
+      )}
+      {style.id === "c7_editorial_cutaway" && (
+        <>
+          <div
+            className="absolute bottom-0 left-0 right-0 h-5"
+            style={{ background: "linear-gradient(180deg, #593c23, #1e120a)", borderTop: "1px solid rgba(255,255,255,0.22)" }}
+          />
+          <div
+            className="absolute left-2 top-2 px-1 py-0.5 text-[7px] font-bold text-white"
+            style={{ border: "1px solid #3b82f6", background: "rgba(59,130,246,0.2)" }}
+          >
+            DOC
+          </div>
+        </>
+      )}
+      {style.id === "c8_diorama_25d" && (
+        <>
+          <div
+            className="absolute bottom-0 left-1 right-1 h-4 rounded-t"
+            style={{
+              background: "linear-gradient(180deg, #4b5c78 0%, #1d2536 100%)",
+              borderTop: "1.5px solid rgba(251,191,36,0.55)",
+              boxShadow: "0 -4px 10px rgba(251,191,36,0.25)",
+            }}
+          />
+          <div className="absolute left-2.5 bottom-3.5 w-2 h-2 rounded-full bg-[#fbbf24]" style={{ boxShadow: "0 0 8px #fbbf24" }} />
+          <div className="absolute right-2.5 bottom-3.5 w-2 h-2 rounded-full bg-[#38bdf8]" style={{ boxShadow: "0 0 8px #38bdf8" }} />
+        </>
+      )}
+      {style.id === "c9_true_3d" && (
+        <>
+          <div
+            className="absolute bottom-0 left-0 right-0 h-5 opacity-70"
+            style={{
+              backgroundImage:
+                "linear-gradient(to right, rgba(56,189,248,0.45) 1px, transparent 1px), linear-gradient(to bottom, rgba(56,189,248,0.35) 1px, transparent 1px)",
+              backgroundSize: "10px 6px",
+              transform: "perspective(40px) rotateX(38deg)",
+              transformOrigin: "bottom",
+            }}
+          />
+          <div
+            className="absolute inset-x-0 top-1/2 h-[2px] opacity-75"
+            style={{ background: "linear-gradient(90deg, transparent, #38bdf8 50%, transparent)" }}
+          />
+        </>
+      )}
+      {style.id === "c10_hybrid_2d3d" && (
+        <>
+          <div
+            className="absolute inset-x-0 bottom-0 h-6 opacity-80"
+            style={{
+              background: "linear-gradient(180deg, rgba(255,92,138,0.28), #11182c)",
+              borderTop: "1px solid rgba(255,138,122,0.55)",
+            }}
+          />
+          <div className="absolute left-2 bottom-2 w-2.5 h-7 rounded-t-sm bg-[#1f2647] border-t border-[#38bdf8]/60" />
+          <div className="absolute right-2 bottom-2 w-3 h-8 rounded-t-sm bg-[#262044] border-t border-[#ff5c8a]/70" />
+        </>
       )}
       <div className="relative z-10 flex items-center gap-1.5">
         {rs === "pixel_theater" ? (
@@ -83,11 +163,14 @@ const StyleMiniPreview: React.FC<{ style: AnimationStylePreset }> = ({ style }) 
               boxShadow: `0 0 0 1px ${style.palette.accent}`,
             }}
           />
-        ) : rs === "stylized_3d" ? (
+        ) : rs === "stylized_3d" || rs === "cinematic_realistic" ? (
           <div
             className="w-5 h-5 rounded-full shadow-md"
             style={{
-              background: "radial-gradient(circle at 32% 28%, #ffffff 0%, #38bdf8 48%, #1e3a8a 100%)",
+              background:
+                rs === "cinematic_realistic"
+                  ? "radial-gradient(circle at 30% 26%, #f0c9a8 0%, #c89472 56%, #593b2e 100%)"
+                  : "radial-gradient(circle at 32% 28%, #ffffff 0%, #38bdf8 48%, #1e3a8a 100%)",
             }}
           />
         ) : rs === "kurzgesagt" ? (
@@ -134,6 +217,7 @@ const StyleMiniPreview: React.FC<{ style: AnimationStylePreset }> = ({ style }) 
 };
 
 export const AnimationStylesPanel: React.FC = () => {
+  useUiText();
   const project = useStudioStore((s) => s.project);
   const dispatchOps = useStudioStore((s) => s.dispatchOps);
   const setBusyNotice = useStudioStore((s) => s.setBusyNotice);
@@ -167,7 +251,7 @@ export const AnimationStylesPanel: React.FC = () => {
         updateTransitions,
       },
     ]);
-    setBusyNotice(`Estilo de animación aplicado: ${name}`);
+    setBusyNotice(tx("Estilo de animación aplicado: {{v0}}", { v0: name }));
     window.setTimeout(() => setBusyNotice(null), 2400);
   };
 
@@ -175,11 +259,9 @@ export const AnimationStylesPanel: React.FC = () => {
     <div className="flex flex-col gap-2.5">
       <div className="flex items-center justify-between">
         <span className="text-[11px] font-semibold uppercase tracking-wider flex items-center gap-1.5" style={{ color: "var(--text-secondary)" }}>
-          <Palette size={12} style={{ color: "var(--accent-primary)" }} /> Estilos de Animación
-        </span>
+          <Palette size={12} style={{ color: "var(--accent-primary)" }} /> {tx("Estilos de Animación")}{" "}</span>
         <span className="text-[9.5px] font-mono-code" style={{ color: "var(--text-muted)" }}>
-          {ANIMATION_STYLE_LIST.length} estilos
-        </span>
+          {ANIMATION_STYLE_LIST.length} {tx("estilos")}{" "}</span>
       </div>
 
       {/* Search */}
@@ -187,7 +269,7 @@ export const AnimationStylesPanel: React.FC = () => {
         <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: "var(--text-muted)" }} />
         <input
           className="studio-input w-full !pl-7"
-          placeholder="Buscar estilo (3D, Kurzgesagt, Anime, Pixel, PSX…)"
+          placeholder={tx("Buscar estilo (3D, Kurzgesagt, Anime, Pixel, PSX…)")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -195,7 +277,7 @@ export const AnimationStylesPanel: React.FC = () => {
 
       {/* Family filter pills */}
       <div className="flex flex-wrap gap-1">
-        {FAMILY_FILTERS.map((f) => (
+            {FAMILY_FILTERS.map((f) => (
           <button
             key={f.id}
             onClick={() => setFamily(f.id)}
@@ -205,7 +287,7 @@ export const AnimationStylesPanel: React.FC = () => {
               color: family === f.id ? "#0b0d14" : "var(--text-secondary)",
             }}
           >
-            {f.label}
+            {f.id === "all" ? tx("Todos ({{v0}})", { v0: ANIMATION_STYLE_LIST.length }) : tx(f.label)}
           </button>
         ))}
       </div>
@@ -217,16 +299,13 @@ export const AnimationStylesPanel: React.FC = () => {
       >
         <label className="flex items-center gap-1 cursor-pointer">
           <input type="checkbox" checked={updateBackgrounds} onChange={(e) => setUpdateBackgrounds(e.target.checked)} />
-          Fondos
-        </label>
+          {tx("Fondos")}{" "}</label>
         <label className="flex items-center gap-1 cursor-pointer">
           <input type="checkbox" checked={updateSubtitles} onChange={(e) => setUpdateSubtitles(e.target.checked)} />
-          Subtítulos
-        </label>
+          {tx("Subtítulos")}{" "}</label>
         <label className="flex items-center gap-1 cursor-pointer">
           <input type="checkbox" checked={updateTransitions} onChange={(e) => setUpdateTransitions(e.target.checked)} />
-          Transiciones
-        </label>
+          {tx("Transiciones")}{" "}</label>
       </div>
 
       {/* 2-Column Visual Grid */}
@@ -238,7 +317,7 @@ export const AnimationStylesPanel: React.FC = () => {
               key={st.id}
               type="button"
               onClick={() => applyStyle(st.id, st.name)}
-              title={`${st.code} · ${st.name}: ${st.tagline}`}
+              title={`${st.code} · ${tx(st.name)}: ${tx(st.tagline)}`}
               className="rounded-xl p-1.5 flex flex-col gap-1 text-left cursor-pointer transition-all"
               style={{
                 background: active ? "var(--glass-active)" : "var(--glass-hover)",
@@ -247,7 +326,7 @@ export const AnimationStylesPanel: React.FC = () => {
             >
               <StyleMiniPreview style={st} />
               <div className="flex items-center justify-between gap-1 px-0.5">
-                <span className="text-[10.5px] font-semibold truncate">{st.name}</span>
+                <span className="text-[10.5px] font-semibold truncate">{tx(st.name)}</span>
                 {active && <Check size={11} style={{ color: "var(--accent-primary)" }} className="shrink-0" />}
               </div>
               <div className="flex items-center gap-1 px-0.5">

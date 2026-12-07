@@ -1,10 +1,10 @@
 [package]
 name = "storia-studio-desktop"
-version = "0.2.2"
+version = "0.2.3"
 description = "Storia Studio — Native Cross-Platform 2D & Retro NLE Desktop App, Installer & Launcher"
 authors = ["Mairon Mayorga"]
 edition = "2021"
-rust-version = "1.77"
+rust-version = "1.90"
 default-run = "storia-studio"
 
 [lib]

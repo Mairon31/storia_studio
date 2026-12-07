@@ -19,6 +19,7 @@ import {
   VectorSearchResponse,
 } from "../lib/api";
 import { useStudioStore } from "../store/useStudioStore";
+import { tx, useUiText } from "../i18n";
 
 const SOURCE_OPTIONS: {
   id: "all" | VectorLibrarySource;
@@ -60,6 +61,7 @@ const ICONIFY_COLLECTIONS: { id: string; label: string }[] = [
 const TINT_SWATCHES = ["#ffffff", "#f7c8d6", "#ffd447", "#4ce6c8", "#ff6470", "#14161c"];
 
 export const VectorLibraryPanel: React.FC = () => {
+  useUiText();
   const project = useStudioStore((s) => s.project);
   const selectedSceneId = useStudioStore((s) => s.selectedSceneId);
   const enabledLibraries = useStudioStore((s) => s.enabledLibraries);
@@ -199,25 +201,23 @@ export const VectorLibraryPanel: React.FC = () => {
       <div className="flex items-center justify-between">
         <div>
           <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
-            Librería Vectorial (SVG)
-          </div>
+            {tx("Librería Vectorial (SVG)")}{" "}</div>
           {facets && availableSources.length > 0 && (
             <div className="text-[10px] font-mono-code" style={{ color: "var(--text-muted)" }}>
-              {availableSources.filter((s) => s.id !== "all").length} librerías activas · {total.toLocaleString()} resultados
-            </div>
+              {availableSources.filter((s) => s.id !== "all").length} {tx("librerías activas ·")}{" "}{total.toLocaleString()} {tx("resultados")}{" "}</div>
           )}
         </div>
         <div className="flex items-center gap-1">
           <button
             className="studio-btn !p-1"
-            title="Gestionar librerías habilitadas"
+            title={tx("Gestionar librerías habilitadas")}
             onClick={() => setSettingsModalOpen(true, "libraries")}
           >
             <Settings size={12} />
           </button>
           <button
             className="studio-btn !p-1"
-            title="Re-escanear librerías"
+            title={tx("Re-escanear librerías")}
             disabled={availableSources.length === 0}
             onClick={() => void fetchVectors(1, false, true)}
           >
@@ -231,16 +231,14 @@ export const VectorLibraryPanel: React.FC = () => {
           className="rounded-xl p-5 text-center flex flex-col items-center gap-2"
           style={{ background: "var(--glass-hover)", border: "1px dashed var(--border-subtle)" }}
         >
-          <div className="text-[11.5px] font-medium">Todas las librerías vectoriales están deshabilitadas</div>
+          <div className="text-[11.5px] font-medium">{tx("Todas las librerías vectoriales están deshabilitadas")}</div>
           <p className="text-[10.5px]" style={{ color: "var(--text-muted)" }}>
-            Habilita Openverse, Iconify, Wikimedia, Pixel Art, Props o Fondos SVG desde Ajustes.
-          </p>
+            {tx("Habilita Openverse, Iconify, Wikimedia, Pixel Art, Props o Fondos SVG desde Ajustes.")}{" "}</p>
           <button
             className="studio-btn studio-btn-accent !px-3 !py-1.5 !text-[11px]"
             onClick={() => setSettingsModalOpen(true, "libraries")}
           >
-            <Settings size={12} /> Abrir Ajustes › Librerías
-          </button>
+            <Settings size={12} /> {tx("Abrir Ajustes › Librerías")}{" "}</button>
         </div>
       ) : (
         <>
@@ -252,18 +250,18 @@ export const VectorLibraryPanel: React.FC = () => {
           className="studio-input w-full !pl-8"
           placeholder={
             source === "iconify"
-              ? "Buscar en Iconify (ej: clock, sword, brain)…"
+              ? tx("Buscar en Iconify (ej: clock, sword, brain)…")
               : source === "pixel_game_sprites"
-                ? "Buscar sprites pixel/RPG (ej: sword, shield, coin)…"
+                ? tx("Buscar sprites pixel/RPG (ej: sword, shield, coin)…")
                 : source === "openmoji_props"
-                  ? "Buscar props a color (ej: rocket, coffee, fire)…"
+                  ? tx("Buscar props a color (ej: rocket, coffee, fire)…")
                   : source === "svg_backgrounds"
-                    ? "Buscar fondos SVG editables (ej: synthwave, paper)…"
+                    ? tx("Buscar fondos SVG editables (ej: synthwave, paper)…")
                     : source === "wikimedia"
-                      ? "Buscar SVGs en Wikimedia Commons…"
+                      ? tx("Buscar SVGs en Wikimedia Commons…")
                       : source === "openverse"
-                        ? "Buscar SVGs CC0/BY en Openverse…"
-                        : "Buscar fondos, sprites, íconos…"
+                        ? tx("Buscar SVGs CC0/BY en Openverse…")
+                        : tx("Buscar fondos, sprites, íconos…")
           }
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -290,7 +288,7 @@ export const VectorLibraryPanel: React.FC = () => {
             >
               {opt.online && <Globe size={10} />}
               {opt.builtin && <Sparkles size={10} />}
-              {opt.label}
+              {tx(opt.label)}
             </button>
           );
         })}
@@ -317,7 +315,7 @@ export const VectorLibraryPanel: React.FC = () => {
                       border: `1px solid ${active ? "var(--border-strong)" : "var(--border-subtle)"}`,
                     }}
                   >
-                    {c.label}
+                    {tx(c.label)}
                   </button>
                 );
               })}
@@ -334,7 +332,7 @@ export const VectorLibraryPanel: React.FC = () => {
               }}
             >
               <option value="" style={{ background: "#14161c", color: "#f3f4f6" }}>
-                Todos los videos ({facets.videos.length})
+                {tx("Todos los videos (")}{facets.videos.length})
               </option>
               {facets.videos.map((v) => (
                 <option key={v} value={v} style={{ background: "#14161c", color: "#f3f4f6" }}>
@@ -359,14 +357,14 @@ export const VectorLibraryPanel: React.FC = () => {
             >
               {ICONIFY_COLLECTIONS.map((c) => (
                 <option key={c.id} value={c.id} style={{ background: "#14161c", color: "#f3f4f6" }}>
-                  Colección: {c.label}
+                  {tx("Colección:")}{" "}{tx(c.label)}
                 </option>
               ))}
             </select>
           )}
 
           <div className="flex items-center justify-between gap-1.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-            <span>Color trazo:</span>
+            <span>{tx("Color trazo:")}</span>
             <div className="flex items-center gap-1">
               {TINT_SWATCHES.map((sw) => (
                 <button
@@ -402,15 +400,14 @@ export const VectorLibraryPanel: React.FC = () => {
 
       {/* Results count */}
       <div className="flex items-center justify-between text-[10px] font-mono-code" style={{ color: "var(--text-muted)" }}>
-        <span>{loading && items.length === 0 ? "Buscando…" : `${total.toLocaleString()} resultados`}</span>
-        {activeScene && <span className="truncate max-w-[140px]">→ {activeScene.name}</span>}
+        <span>{loading && items.length === 0 ? tx("Buscando…") : tx("{{v0}} resultados", { v0: total.toLocaleString() })}</span>
+        {activeScene && <span className="truncate max-w-[140px]">→ {tx(activeScene.name)}</span>}
       </div>
 
       {/* 2-Column Visual SVG Card Grid */}
       {items.length === 0 && !loading ? (
         <div className="rounded-xl p-4 text-center text-[11px]" style={{ background: "var(--glass-hover)", color: "var(--text-muted)" }}>
-          No se encontraron vectoriales con ese filtro.
-        </div>
+          {tx("No se encontraron vectoriales con ese filtro.")}{" "}</div>
       ) : (
         <div className="grid grid-cols-2 gap-2">
           {items.map((item) => {
@@ -433,7 +430,7 @@ export const VectorLibraryPanel: React.FC = () => {
                 >
                   <img
                     src={item.previewUrl}
-                    alt={item.name}
+                    alt={tx(item.name)}
                     loading="lazy"
                     className="max-h-full max-w-full object-contain"
                     style={{
@@ -458,30 +455,28 @@ export const VectorLibraryPanel: React.FC = () => {
 
                 {/* Title + Insert buttons */}
                 <div className="p-1.5 flex flex-col gap-1">
-                  <div className="text-[10px] font-medium truncate" title={item.name}>
-                    {item.name}
+                  <div className="text-[10px] font-medium truncate" title={tx(item.name)}>
+                    {tx(item.name)}
                   </div>
                   <div className="flex gap-1">
                     <button
                       disabled={busySprite || busyBg}
                       onClick={() => void handleInsert(item, "sprite")}
                       className="studio-btn studio-btn-accent flex-1 !py-1 !px-1.5 !text-[10px]"
-                      title="Insertar como capa Sprite en escena actual"
+                      title={tx("Insertar como capa Sprite en escena actual")}
                     >
                       {busySprite ? <Loader2 size={10} className="animate-spin" /> : <Layers size={10} />}
-                      Sprite
-                    </button>
+                      {tx("Sprite")}{" "}</button>
                     {item.category !== "icons" && (
                       <button
                         disabled={busySprite || busyBg}
                         onClick={() => void handleInsert(item, "background")}
                         className="studio-btn !py-1 !px-1.5 !text-[10px]"
                         style={{ borderColor: "var(--border-strong)" }}
-                        title="Usar como Fondo de la escena actual"
+                        title={tx("Usar como Fondo de la escena actual")}
                       >
                         {busyBg ? <Loader2 size={10} className="animate-spin" /> : <ImageIcon size={10} />}
-                        Fondo
-                      </button>
+                        {tx("Fondo")}{" "}</button>
                     )}
                   </div>
                 </div>
@@ -504,8 +499,7 @@ export const VectorLibraryPanel: React.FC = () => {
           }}
         >
           {loading ? <Loader2 size={12} className="animate-spin" /> : null}
-          Cargar más resultados
-        </button>
+          {tx("Cargar más resultados")}{" "}</button>
       )}
         </>
       )}

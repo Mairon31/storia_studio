@@ -69,6 +69,8 @@ export const ActiveWordEffectSchema = z.enum([
   "rainbow_shift",
   "laser_underline",
   "comic_burst",
+  "selection_box",
+  "dim_focus",
 ]);
 export type ActiveWordEffect = z.infer<typeof ActiveWordEffectSchema>;
 
@@ -89,6 +91,7 @@ export const KeywordFxSchema = z.enum([
   "comic_star",
   "tilt_punch",
   "gold_badge",
+  "selection_box",
 ]);
 export type KeywordFx = z.infer<typeof KeywordFxSchema>;
 
@@ -113,6 +116,8 @@ export const SubtitleOverlayStyleSchema = z.enum([
   "polaroid_strip",
   "gradient_glass",
   "comic_burst_box",
+  "citation_bar",
+  "terminal_pill",
 ]);
 export type SubtitleOverlayStyle = z.infer<typeof SubtitleOverlayStyleSchema>;
 

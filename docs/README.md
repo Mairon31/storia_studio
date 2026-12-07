@@ -1,21 +1,34 @@
-# Documentación de Storia Studio
+# Storia Studio Documentation
 
-Bienvenido a la documentación técnica y de usuario de **Storia Studio**, el editor de video 2D y retro *local-first* con vista previa determinista WebGL2, 23 estilos de animación, exportación 1:1 con FFmpeg y control en vivo por IA mediante **Model Context Protocol (MCP)**.
+Welcome to the user and technical documentation for **Storia Studio**, the local-first 2D and retro video editor powered by a deterministic 60 FPS WebGL2 engine, 23 full-pipeline animation styles, 1:1 FFmpeg export, **Auto Publisher & Content Scheduler** (7 social networks via Publer / Buffer / Metricool or Native OAuth 2.0), and live AI control via **Model Context Protocol (MCP)**.
 
-## Guías disponibles
+![Storia Studio distraction-free 60 FPS WebGL2 editor workspace](./assets/screenshots/editor-workspace.png)
+*Storia Studio full-screen WebGL2 Editor with articulated characters, karaoke subtitles, live Inspector controls, and audio waveforms.*
 
-| Guía | Contenido |
+## Available Languages
+
+- **English** (default — this folder)
+- **[Español](./es/getting-started.md)**
+- **[Português](./pt/getting-started.md)**
+- **[Français](./fr/getting-started.md)**
+
+## Guides
+
+| Guide | Contents |
 |---|---|
-| **[Primeros pasos e instalación](./getting-started.md)** | Requisitos por SO, instalación Desktop (Windows, macOS y Linux), Asistente de Primer Inicio (*Onboarding*), primer video en 3 minutos y solución de problemas. |
-| **[Guía rápida del editor](./editor-guide.md)** | Paneles del estudio, importación de audios/SFX/música del usuario, atajos de teclado y exportación 1:1 a MP4 (`-16 LUFS`). |
-| **[Tutorial paso a paso con IA (MCP)](./mcp-tutorial.md)** | Cómo conectar Storia Studio (con túnel o sin túnel) a Gemini, ChatGPT, Claude Code, Claude, Codex, OpenCode o Antigravity, prompt maestro con guion y video de prueba real. |
-| **[Arquitectura y motor creativo](./architecture.md)** | Estructura del monorepo, motor WebGL2 PixiJS v8, los 23 estilos de animación, rigs articulados, subtítulos y exportación FFmpeg. |
-| **[Referencia técnica MCP y túneles](./mcp-and-remote.md)** | Endpoints RFC 9728 / OAuth 2.1 / CIMD, Cloudflare Tunnel vs ngrok, enlace móvil seguro y protecciones Zero-Trust. |
-| **[Releases, canales y actualizaciones](./releases-and-updates.md)** | Paquetes **Estable** vs **Nightly**, actualizador interno con verificación SHA-256 y compilación Desktop en Rust (Tauri v2). |
-| **[Política de seguridad](./security.md)** | Bóveda cifrada `AES-256-GCM`, aislamiento de administración local, protección anti-SSRF y reporte responsable. |
-| **[Guía para contribuir](../CONTRIBUTING.md)** | Cómo hacer fork para aportar fixes y mejoras bajo la excepción de contribución de `LICENSE.md`. |
+| **[Getting Started & Installation](./getting-started.md)** | Desktop installation (Windows, macOS, Linux), 6-step Onboarding wizard, running from source, prerequisites, and environment variables. |
+| **[Editor Quick Guide](./editor-guide.md)** | Unified workspace, distraction-free full-screen editor, automatic WebGL2 Project Cover Previews, importing audio/SFX/music, Brand Kits, shortcuts, and 1:1 MP4 export. |
+| **[TTS Suite & Model Hub (BETA)](./tts-and-model-hub.md)** | All 12 TTS providers (Edge-TTS, Hugging Face TTS Hub, Gemini TTS, Google Cloud Chirp 3 HD, Piper, Kokoro, ElevenLabs, OpenAI), hardware/VRAM compatibility scoring, and 1-click Python runtime management. |
+| **[Auto Publisher, Calendar, Campaigns & Analytics](./auto-publisher.md)** | End-to-end publishing suite for YouTube Shorts, TikTok, Instagram Reels, Facebook Reels, X, LinkedIn & Pinterest, FFmpeg templates, AI metadata, Content Calendar, Campaigns, Analytics, and 9 MCP tools. |
+| **[Social Accounts Connection Guide](./social-accounts-guide.md)** | Complete step-by-step tutorials for **Publer API** (direct MP4, no tunnel), **Buffer GraphQL API**, **Metricool API**, and **Native Direct OAuth 2.0** across all 7 developer portals. |
+| **[Help Center, FAQ & Troubleshooting](./troubleshooting.md)** | Exact fixes for Cloudflare `502 Bad Gateway` Service URL routes, ngrok URLs, OAuth `access_denied` / `redirect_uri_mismatch`, Instagram/TikTok limits, FFmpeg/GPU exports, covers, MCP, and `.vault.key` backups. |
+| **[Step-by-Step AI Tutorial (MCP)](./mcp-tutorial.md)** | Connect Gemini, ChatGPT, Claude Code, Codex, OpenCode, or Antigravity (local or via tunnel) with a master prompt and real video demo. |
+| **[Architecture & Creative Engine](./architecture.md)** | Monorepo structure, PixiJS v8 WebGL2 engine, 23 animation styles, articulated 2D rigs, subtitles, Auto Publisher SQLite WAL engine, and FFmpeg pipeline. |
+| **[MCP Technical Reference & Remote Access](./mcp-and-remote.md)** | `stdio` & Streamable HTTP `/mcp`, 9 Auto Publisher MCP tools, OAuth 2.1 + PKCE (`S256`), CIMD, Cloudflare Persistent Tunnel (`http://127.0.0.1:4310`), ngrok, mobile link, and Zero-Trust model. |
+| **[Releases, Channels & Updates](./releases-and-updates.md)** | **Stable** vs **Nightly** packages, internal SHA-256 auto-updater with automatic restart, and local Rust (Tauri v2) builds. |
+| **[Security Policy](./security.md)** | `AES-256-GCM` encrypted vault (including bridge & OAuth tokens), strict local-admin isolation, ephemeral media staging, anti-SSRF, SVG sanitization, and responsible disclosure. |
 
-## Comunidad y soporte
+## Community & Support
 
-- **Discord oficial:** [discord.gg/ahJM3hyFWr](https://discord.gg/ahJM3hyFWr)
-- **Volver a la presentación:** [README principal](../README.md)
+- **Official Discord:** [discord.gg/ahJM3hyFWr](https://discord.gg/ahJM3hyFWr)
+- **Back to overview:** [Main README](../README.md)

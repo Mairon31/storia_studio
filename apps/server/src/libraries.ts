@@ -6,12 +6,50 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { StickmanDirectorBridge } from "./stickmanDirector.js";
 import {
+  atomicRenameWithRetry,
+  buildEnrichedChildEnv,
   resolveDefaultLibrariesConfigPath,
   resolveDefaultLibraryCacheDir,
   resolveDefaultUserAudioDir,
 } from "./dataPaths.js";
-import { assertSafePublicRemoteUrl, safeFetchPublicUrl } from "./secretVault.js";
+import {
+  assertSafePublicRemoteUrl,
+  decryptSecret,
+  encryptSecret,
+  safeFetchPublicUrl,
+} from "./secretVault.js";
 import { BUILTIN_SVG_BACKGROUNDS, findBuiltinSvgBackground } from "./svgBackgroundCatalog.js";
+import {
+  fetchRemoteMediaBytes,
+  LibraryApiKeyProvider,
+  MediaLibraryItem,
+  MediaOrientation,
+  MediaSearchParams,
+  MediaSearchResponse,
+  MediaSource,
+  POPULAR_FANDOM_WIKIS,
+  readMediaSearchCache,
+  sanitizeFandomSlug,
+  searchFandomWikiMedia,
+  searchPexelsMedia,
+  searchPixabayMedia,
+  searchSafebooruMedia,
+  searchWallhavenMedia,
+  searchWikimediaRealPhotos,
+  searchWikipediaFigures,
+  writeMediaSearchCache,
+} from "./mediaLibraries.js";
+
+export {
+  POPULAR_FANDOM_WIKIS,
+  sanitizeFandomSlug,
+  type LibraryApiKeyProvider,
+  type MediaLibraryItem,
+  type MediaOrientation,
+  type MediaSearchParams,
+  type MediaSearchResponse,
+  type MediaSource,
+};
 
 const execFileAsync = promisify(execFile);
 
@@ -45,7 +83,15 @@ async function withUpstreamSlot<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 function sanitizeSvgText(raw: string): string {
-  let svg = raw.replace(/<script[\s\S]*?<\/script>/gi, "");
+  let svg = raw
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<script\b[^>]*\/?>/gi, "")
+    .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, "")
+    .replace(/<iframe[\s\S]*?<\/iframe>/gi, "")
+    .replace(/<object[\s\S]*?<\/object>/gi, "")
+    .replace(/<embed\b[^>]*\/?>/gi, "")
+    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/((?:xlink:)?href\s*=\s*["'])\s*(?:javascript|vbscript|data:text\/html):[^"']*(["'])/gi, "$1#$2");
   if (!/xmlns=/.test(svg) && /<svg\b/i.test(svg)) {
     svg = svg.replace(/<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
   }
@@ -181,10 +227,25 @@ export type LibraryId =
   | "pixel_game_sprites"
   | "openmoji_props"
   | "svg_backgrounds"
+  | "pexels"
+  | "pixabay"
+  | "wikipedia"
+  | "fandom"
+  | "safebooru"
+  | "wallhaven"
   | "local_videos"
   | "local_workspace";
 
-export type LibraryAssetType = "sfx" | "music" | "sprites" | "backgrounds" | "vectors" | "icons";
+export type LibraryAssetType =
+  | "sfx"
+  | "music"
+  | "sprites"
+  | "backgrounds"
+  | "vectors"
+  | "icons"
+  | "photos"
+  | "videos"
+  | "portraits";
 
 export interface LibraryCatalogItem {
   id: LibraryId;
@@ -196,14 +257,127 @@ export interface LibraryCatalogItem {
   license: string;
   estimatedCount: string;
   requiresApiKey: boolean;
+  apiKeyProvider?: LibraryApiKeyProvider;
+  hasApiKey?: boolean;
+  apiKeyPreview?: string | null;
+  apiKeyUrl?: string;
   supportsVector: boolean;
   supportsAudio: boolean;
+  supportsMedia?: boolean;
   defaultEnabled: boolean;
   enabled: boolean;
   websiteUrl?: string;
 }
 
-export const COMPATIBLE_LIBRARIES_DEFS: Omit<LibraryCatalogItem, "enabled">[] = [
+export const COMPATIBLE_LIBRARIES_DEFS: Omit<LibraryCatalogItem, "enabled" | "hasApiKey" | "apiKeyPreview">[] = [
+  {
+    id: "pexels",
+    name: "Pexels Stock Photos & Videos",
+    tagline: "Fotos reales HD y videos B-roll 4K/9:16 con API gratuita",
+    description:
+      "Biblioteca oficial de Pexels con millones de fotografías reales y clips de video MP4 verticales/horizontales libres de regalías. Requiere una API Key gratuita de Pexels (cifrada con AES-256-GCM).",
+    kind: "online",
+    assetTypes: ["photos", "videos", "backgrounds"],
+    license: "Pexels License (Gratis Comercial)",
+    estimatedCount: "3.5M+ fotos y videos",
+    requiresApiKey: true,
+    apiKeyProvider: "pexels",
+    apiKeyUrl: "https://www.pexels.com/api/",
+    supportsVector: false,
+    supportsAudio: false,
+    supportsMedia: true,
+    defaultEnabled: true,
+    websiteUrl: "https://www.pexels.com",
+  },
+  {
+    id: "pixabay",
+    name: "Pixabay Stock Photos & Videos",
+    tagline: "4.6M+ fotos reales, ilustraciones y videos HD MP4",
+    description:
+      "API oficial de Pixabay con millones de fotos reales y clips MP4 libres de derechos para B-roll y fondos. Requiere una API Key gratuita de Pixabay (cifrada con AES-256-GCM).",
+    kind: "online",
+    assetTypes: ["photos", "videos", "backgrounds"],
+    license: "Pixabay Content License (Gratis)",
+    estimatedCount: "4.6M+ fotos y videos",
+    requiresApiKey: true,
+    apiKeyProvider: "pixabay",
+    apiKeyUrl: "https://pixabay.com/api/docs/",
+    supportsVector: false,
+    supportsAudio: false,
+    supportsMedia: true,
+    defaultEnabled: true,
+    websiteUrl: "https://pixabay.com",
+  },
+  {
+    id: "wikipedia",
+    name: "Wikipedia Figuras Reales y Enciclopedia",
+    tagline: "Retratos reales de personas históricas, celebridades, lugares y ciencia",
+    description:
+      "Busca artículos de Wikipedia (ES, EN, PT, FR) y extrae retratos e imágenes reales en alta resolución de personajes históricos, figuras públicas, monumentos, empresas y eventos sin API Key.",
+    kind: "online",
+    assetTypes: ["portraits", "photos", "backgrounds"],
+    license: "CC-BY-SA / Dominio Público",
+    estimatedCount: "6M+ artículos con imagen",
+    requiresApiKey: false,
+    supportsVector: false,
+    supportsAudio: false,
+    supportsMedia: true,
+    defaultEnabled: true,
+    websiteUrl: "https://www.wikipedia.org",
+  },
+  {
+    id: "fandom",
+    name: "Fandom Wikis (Anime, Juegos y Cultura Pop)",
+    tagline: "Personajes, objetos y arte de cualquier wiki de Fandom",
+    description:
+      "Consulta la API de MediaWiki de cualquier subdominio *.fandom.com (Star Wars, Marvel, Minecraft, Pokémon, Naruto, One Piece, Elden Ring, GTA o el wiki que escribas) para insertar imágenes reales de personajes y lore.",
+    kind: "online",
+    assetTypes: ["portraits", "photos", "sprites"],
+    license: "CC-BY-SA (Fandom Wiki)",
+    estimatedCount: "250k+ wikis",
+    requiresApiKey: false,
+    supportsVector: false,
+    supportsAudio: false,
+    supportsMedia: true,
+    defaultEnabled: true,
+    websiteUrl: "https://www.fandom.com",
+  },
+  {
+    id: "safebooru",
+    name: "Safebooru Image Board (SFW)",
+    tagline: "Tablero de imágenes anime, videojuegos e ilustración 100% SFW",
+    description:
+      "Buscador por etiquetas en Safebooru (estrictamente seguro para todo público, sin API Key) para ilustrar escenas de anime, cultura geek, videojuegos y narrativa visual.",
+    kind: "online",
+    assetTypes: ["photos", "sprites", "backgrounds"],
+    license: "Referencia / Fan Art (Revisar fuente)",
+    estimatedCount: "4M+ ilustraciones SFW",
+    requiresApiKey: false,
+    supportsVector: false,
+    supportsAudio: false,
+    supportsMedia: true,
+    defaultEnabled: true,
+    websiteUrl: "https://safebooru.org",
+  },
+  {
+    id: "wallhaven",
+    name: "Wallhaven HD Image Board (SFW)",
+    tagline: "Fotografía HD, paisajes cinematográficos y arte anime 100% SFW",
+    description:
+      "Tablero HD con filtro estricto SFW (purity=100) para fondos verticales/horizontales de fotografía real, ciencia ficción, ciudades y anime. Sin API Key obligatoria (clave opcional para mayor límite).",
+    kind: "online",
+    assetTypes: ["photos", "backgrounds"],
+    license: "Wallhaven Referencia (Revisar fuente)",
+    estimatedCount: "1M+ imágenes HD SFW",
+    requiresApiKey: false,
+    apiKeyProvider: "wallhaven",
+    apiKeyUrl: "https://wallhaven.cc/settings/account",
+    supportsVector: false,
+    supportsAudio: false,
+    supportsMedia: true,
+    defaultEnabled: true,
+    websiteUrl: "https://wallhaven.cc",
+  },
   {
     id: "openverse",
     name: "Openverse",
@@ -239,16 +413,17 @@ export const COMPATIBLE_LIBRARIES_DEFS: Omit<LibraryCatalogItem, "enabled">[] = 
   {
     id: "wikimedia",
     name: "Wikimedia Commons",
-    tagline: "Ilustraciones SVG, fondos, SFX y música libre",
+    tagline: "Fotos históricas reales, ilustraciones SVG, fondos, SFX y música libre",
     description:
-      "Acceso directo al archivo multimedia de Wikimedia Commons para buscar ilustraciones vectoriales, mapas, fondos históricos, efectos de sonido y música libre.",
+      "Acceso directo al archivo multimedia de Wikimedia Commons para buscar fotografías reales e históricas, retratos, ilustraciones vectoriales, mapas, efectos de sonido y música libre.",
     kind: "online",
-    assetTypes: ["vectors", "sprites", "backgrounds", "sfx", "music"],
+    assetTypes: ["photos", "portraits", "vectors", "sprites", "backgrounds", "sfx", "music"],
     license: "CC0 / CC-BY / Dominio Público",
-    estimatedCount: "1M+ medios",
+    estimatedCount: "100M+ medios",
     requiresApiKey: false,
     supportsVector: true,
     supportsAudio: true,
+    supportsMedia: true,
     defaultEnabled: true,
     websiteUrl: "https://commons.wikimedia.org",
   },
@@ -566,7 +741,7 @@ export async function transcodeAudioFileToWav(inputPath: string, outWavPath: str
         "pcm_s16le",
         outWavPath,
       ],
-      { timeout: 30_000 },
+      { timeout: 30_000, windowsHide: true, env: buildEnrichedChildEnv() },
     );
     return true;
   } catch {
@@ -584,7 +759,7 @@ export async function probeAudioDurationSec(filePath: string): Promise<number | 
         "-of", "default=noprint_wrappers=1:nokey=1",
         filePath,
       ],
-      { timeout: 10_000 },
+      { timeout: 10_000, windowsHide: true, env: buildEnrichedChildEnv() },
     );
     const val = Number.parseFloat(stdout.trim());
     return Number.isFinite(val) && val > 0 ? Number(val.toFixed(3)) : undefined;
@@ -622,6 +797,7 @@ export class LibraryManager {
   private audioIndexedAt = 0;
 
   private enabledMap: Record<LibraryId, boolean> | null = null;
+  private apiKeysEnc: Partial<Record<LibraryApiKeyProvider, string>> | null = null;
   private readonly cacheTtlMs = 5 * 60 * 1000;
 
   constructor(config: LibraryPathsConfig) {
@@ -632,6 +808,107 @@ export class LibraryManager {
     this.librariesConfigPath = path.resolve(config.librariesConfigPath ?? DEFAULT_LIBRARIES_CONFIG_PATH);
     this.exposeLocalVideos = this.videosDir.length > 0;
     this.exposeLocalWorkspace = this.workspaceAssetsDir.length > 0;
+  }
+
+  private async ensureConfigLoaded(): Promise<void> {
+    if (this.enabledMap && this.apiKeysEnc) return;
+    const defaults = this.defaultEnabledMap();
+    const keys: Partial<Record<LibraryApiKeyProvider, string>> = {};
+    try {
+      const raw = await fs.readFile(this.librariesConfigPath, "utf8");
+      const parsed = JSON.parse(raw) as {
+        enabled?: Record<string, unknown>;
+        apiKeysEnc?: Record<string, unknown>;
+      };
+      const merged = { ...defaults };
+      if (parsed?.enabled && typeof parsed.enabled === "object") {
+        for (const def of COMPATIBLE_LIBRARIES_DEFS) {
+          if (typeof parsed.enabled[def.id] === "boolean") {
+            merged[def.id] = parsed.enabled[def.id] as boolean;
+          }
+        }
+      }
+      if (parsed?.apiKeysEnc && typeof parsed.apiKeysEnc === "object") {
+        for (const p of ["pexels", "pixabay", "wallhaven"] as const) {
+          const val = parsed.apiKeysEnc[p];
+          if (typeof val === "string" && val.trim()) {
+            keys[p] = val.trim();
+          }
+        }
+      }
+      if (!this.exposeLocalVideos) merged.local_videos = false;
+      if (!this.exposeLocalWorkspace) merged.local_workspace = false;
+      this.enabledMap = merged;
+      this.apiKeysEnc = keys;
+    } catch {
+      this.enabledMap = defaults;
+      this.apiKeysEnc = keys;
+    }
+  }
+
+  private async persistLibrariesConfig(): Promise<void> {
+    await this.ensureConfigLoaded();
+    await fs.mkdir(path.dirname(this.librariesConfigPath), { recursive: true });
+    const tmpPath = `${this.librariesConfigPath}.tmp-${process.pid}-${crypto.randomBytes(6).toString("hex")}`;
+    await fs.writeFile(
+      tmpPath,
+      JSON.stringify(
+        {
+          updatedAt: new Date().toISOString(),
+          enabled: this.enabledMap,
+          apiKeysEnc: this.apiKeysEnc,
+        },
+        null,
+        2,
+      ),
+      { encoding: "utf8", mode: 0o600 },
+    );
+    await atomicRenameWithRetry(tmpPath, this.librariesConfigPath);
+    if (process.platform !== "win32") {
+      await fs.chmod(this.librariesConfigPath, 0o600).catch(() => {});
+    }
+  }
+
+  async getDecryptedLibraryApiKey(provider: LibraryApiKeyProvider): Promise<string | undefined> {
+    await this.ensureConfigLoaded();
+    const stored = this.apiKeysEnc?.[provider];
+    const decrypted = decryptSecret(stored);
+    if (decrypted) return decrypted;
+    const envName =
+      provider === "pexels"
+        ? "STORIA_PEXELS_API_KEY"
+        : provider === "pixabay"
+          ? "STORIA_PIXABAY_API_KEY"
+          : "STORIA_WALLHAVEN_API_KEY";
+    const fromEnv = process.env[envName]?.trim();
+    return fromEnv || undefined;
+  }
+
+  private maskApiKeyPreview(raw: string | undefined): string | null {
+    if (!raw) return null;
+    const trimmed = raw.trim();
+    if (trimmed.length <= 4) return "••••";
+    return `••••${trimmed.slice(-4)}`;
+  }
+
+  async saveLibraryApiKey(
+    provider: LibraryApiKeyProvider,
+    apiKey: string | null | undefined,
+  ): Promise<{ libraries: LibraryCatalogItem[]; enabled: Record<LibraryId, boolean> }> {
+    await this.ensureConfigLoaded();
+    const clean = apiKey?.trim() ?? "";
+    if (!clean) {
+      delete this.apiKeysEnc![provider];
+    } else {
+      const enc = encryptSecret(clean);
+      if (enc) {
+        this.apiKeysEnc![provider] = enc;
+      }
+      // Auto-enable library when user saves a valid API key
+      this.enabledMap![provider] = true;
+    }
+    await this.persistLibrariesConfig();
+    return this.getLibrariesCatalog();
   }
 
   invalidateAudioIndex(): void {
@@ -664,27 +941,8 @@ export class LibraryManager {
   }
 
   async getEnabledLibrariesMap(): Promise<Record<LibraryId, boolean>> {
-    if (this.enabledMap) return { ...this.enabledMap };
-    const defaults = this.defaultEnabledMap();
-    try {
-      const raw = await fs.readFile(this.librariesConfigPath, "utf8");
-      const parsed = JSON.parse(raw) as { enabled?: Record<string, unknown> };
-      const merged = { ...defaults };
-      if (parsed?.enabled && typeof parsed.enabled === "object") {
-        for (const def of COMPATIBLE_LIBRARIES_DEFS) {
-          if (typeof parsed.enabled[def.id] === "boolean") {
-            merged[def.id] = parsed.enabled[def.id] as boolean;
-          }
-        }
-      }
-      if (!this.exposeLocalVideos) merged.local_videos = false;
-      if (!this.exposeLocalWorkspace) merged.local_workspace = false;
-      this.enabledMap = merged;
-      return { ...merged };
-    } catch {
-      this.enabledMap = defaults;
-      return { ...defaults };
-    }
+    await this.ensureConfigLoaded();
+    return { ...this.enabledMap! };
   }
 
   async isLibraryEnabled(id: LibraryId): Promise<boolean> {
@@ -694,16 +952,37 @@ export class LibraryManager {
 
   async getLibrariesCatalog(): Promise<{ libraries: LibraryCatalogItem[]; enabled: Record<LibraryId, boolean> }> {
     const enabled = await this.getEnabledLibrariesMap();
+    const [pexelsKey, pixabayKey, wallhavenKey] = await Promise.all([
+      this.getDecryptedLibraryApiKey("pexels"),
+      this.getDecryptedLibraryApiKey("pixabay"),
+      this.getDecryptedLibraryApiKey("wallhaven"),
+    ]);
+    const keyMap: Record<LibraryApiKeyProvider, string | undefined> = {
+      pexels: pexelsKey,
+      pixabay: pixabayKey,
+      wallhaven: wallhavenKey,
+    };
+
     const libraries: LibraryCatalogItem[] = COMPATIBLE_LIBRARIES_DEFS
       .filter((def) => {
         if (def.id === "local_videos" && !this.exposeLocalVideos) return false;
         if (def.id === "local_workspace" && !this.exposeLocalWorkspace) return false;
         return true;
       })
-      .map((def) => ({
-        ...def,
-        enabled: Boolean(enabled[def.id]),
-      }));
+      .map((def) => {
+        const prov = def.apiKeyProvider;
+        const resolvedKey = prov ? keyMap[prov] : undefined;
+        return {
+          ...def,
+          enabled: Boolean(enabled[def.id]),
+          ...(prov
+            ? {
+                hasApiKey: Boolean(resolvedKey),
+                apiKeyPreview: this.maskApiKeyPreview(resolvedKey),
+              }
+            : {}),
+        };
+      });
     return { libraries, enabled };
   }
 
@@ -718,12 +997,7 @@ export class LibraryManager {
       }
     }
     this.enabledMap = next;
-    await fs.mkdir(path.dirname(this.librariesConfigPath), { recursive: true });
-    await fs.writeFile(
-      this.librariesConfigPath,
-      JSON.stringify({ updatedAt: new Date().toISOString(), enabled: next }, null, 2),
-      "utf8",
-    );
+    await this.persistLibrariesConfig();
     return this.getLibrariesCatalog();
   }
 
@@ -771,9 +1045,13 @@ export class LibraryManager {
     }
 
     // 2. Workspace SVG Icons Library (assets/svgs-icons)
-    const wsSvgRoot = path.join(this.workspaceAssetsDir, "svgs-icons");
+    const wsSvgRoot = this.workspaceAssetsDir?.trim()
+      ? path.join(this.workspaceAssetsDir, "svgs-icons")
+      : "";
     const wsFiles: string[] = [];
-    await walkFiles(wsSvgRoot, svgExts, wsFiles, 6);
+    if (wsSvgRoot) {
+      await walkFiles(wsSvgRoot, svgExts, wsFiles, 6);
+    }
     const seenWorkspaceKey = new Set<string>();
 
     for (const absPath of wsFiles) {
@@ -2311,7 +2589,7 @@ export class LibraryManager {
       const cacheKey = `${parsed.toString()}::${params.fallbackThumb ? "preview" : "raw"}`;
       const cached = await readRemoteCache("svg", cacheKey);
       const rawName = path.basename(parsed.pathname) || `vector_${Date.now()}.svg`;
-      const safeSvgName = rawName.endsWith(".svg") ? rawName : `${rawName}.svg`;
+      const safeSvgName = /\.svg$/i.test(rawName) ? rawName : `${rawName}.svg`;
       if (cached) {
         return { buffer: cached.buffer, filename: safeSvgName, mimeType: cached.mimeType, sourceUrl: parsed.toString() };
       }
@@ -2475,6 +2753,219 @@ export class LibraryManager {
     }
 
     throw Object.assign(new Error("Provide id or url"), { statusCode: 400 });
+  }
+
+  /**
+   * Unified real-media search across Pexels, Pixabay, Wikipedia real figures,
+   * Wikimedia Commons real photography, Fandom Wikis, Safebooru (SFW), and Wallhaven (SFW).
+   */
+  async searchMedia(
+    params: MediaSearchParams,
+    fetchImpl?: typeof fetch,
+  ): Promise<MediaSearchResponse> {
+    const source = params.source ?? "wikipedia";
+    const mediaType = params.mediaType ?? "all";
+    const orientation: MediaOrientation = params.orientation ?? "all";
+    const page = Math.max(1, Math.min(25, params.page ?? 1));
+    const pageSize = Math.max(4, Math.min(40, params.pageSize ?? 20));
+    const q = (params.q ?? "").trim();
+    const enabled = await this.getEnabledLibrariesMap();
+
+    const cacheKey = JSON.stringify({
+      source,
+      mediaType,
+      orientation,
+      q: q.toLowerCase(),
+      lang: params.lang ?? "",
+      wiki: params.wiki ?? "",
+      boardCategory: params.boardCategory ?? "all",
+      page,
+      pageSize,
+    });
+
+    if (!params.refresh && !fetchImpl) {
+      const cached = await readMediaSearchCache(cacheKey);
+      if (cached && cached.items.length > 0) {
+        return cached;
+      }
+    }
+
+    const emptyDisabled = (): MediaSearchResponse => ({
+      items: [],
+      total: 0,
+      page,
+      pageSize,
+      hasMore: false,
+      disabledLibrary: true,
+    });
+
+    const runSingleSource = async (src: MediaSource): Promise<MediaSearchResponse> => {
+      if (!enabled[src]) return emptyDisabled();
+      try {
+        if (src === "pexels") {
+          const apiKey = await this.getDecryptedLibraryApiKey("pexels");
+          if (!apiKey) {
+            return {
+              items: [],
+              total: 0,
+              page,
+              pageSize,
+              hasMore: false,
+              requiresApiKeyMissing: true,
+              onlineWarning:
+                "Pexels API Key not configured. Get a free key at pexels.com/api and save it in Settings → Libraries.",
+            };
+          }
+          return await searchPexelsMedia({ q, mediaType, orientation, page, pageSize, apiKey, fetchImpl });
+        }
+        if (src === "pixabay") {
+          const apiKey = await this.getDecryptedLibraryApiKey("pixabay");
+          if (!apiKey) {
+            return {
+              items: [],
+              total: 0,
+              page,
+              pageSize,
+              hasMore: false,
+              requiresApiKeyMissing: true,
+              onlineWarning:
+                "Pixabay API Key not configured. Get a free key at pixabay.com/api/docs/ and save it in Settings → Libraries.",
+            };
+          }
+          return await searchPixabayMedia({ q, mediaType, orientation, page, pageSize, apiKey, fetchImpl });
+        }
+        if (src === "wikipedia") {
+          if (mediaType === "video") {
+            return { items: [], total: 0, page, pageSize, hasMore: false };
+          }
+          return await searchWikipediaFigures({ q, lang: params.lang, page, pageSize, fetchImpl });
+        }
+        if (src === "wikimedia") {
+          if (mediaType === "video") {
+            return { items: [], total: 0, page, pageSize, hasMore: false };
+          }
+          return await searchWikimediaRealPhotos({ q, page, pageSize, fetchImpl });
+        }
+        if (src === "fandom") {
+          if (mediaType === "video") {
+            return { items: [], total: 0, page, pageSize, hasMore: false };
+          }
+          return await searchFandomWikiMedia({ q, wiki: params.wiki, page, pageSize, fetchImpl });
+        }
+        if (src === "safebooru") {
+          if (mediaType === "video") {
+            return { items: [], total: 0, page, pageSize, hasMore: false };
+          }
+          return await searchSafebooruMedia({ q, page, pageSize, fetchImpl });
+        }
+        if (src === "wallhaven") {
+          if (mediaType === "video") {
+            return { items: [], total: 0, page, pageSize, hasMore: false };
+          }
+          const apiKey = await this.getDecryptedLibraryApiKey("wallhaven");
+          return await searchWallhavenMedia({
+            q,
+            boardCategory: params.boardCategory,
+            orientation,
+            page,
+            pageSize,
+            apiKey,
+            fetchImpl,
+          });
+        }
+        return { items: [], total: 0, page, pageSize, hasMore: false };
+      } catch (err) {
+        return {
+          items: [],
+          total: 0,
+          page,
+          pageSize,
+          hasMore: false,
+          onlineWarning: `${src}: ${describeFetchError(err)}`,
+        };
+      }
+    };
+
+    let result: MediaSearchResponse;
+    if (source !== "all") {
+      result = await runSingleSource(source);
+    } else {
+      const [pexelsKey, pixabayKey] = await Promise.all([
+        this.getDecryptedLibraryApiKey("pexels"),
+        this.getDecryptedLibraryApiKey("pixabay"),
+      ]);
+      const targets: MediaSource[] = [];
+      if (enabled.pexels && pexelsKey) targets.push("pexels");
+      if (enabled.pixabay && pixabayKey) targets.push("pixabay");
+      if (mediaType !== "video") {
+        if (enabled.wikipedia) targets.push("wikipedia");
+        if (enabled.wikimedia) targets.push("wikimedia");
+        if (enabled.fandom) targets.push("fandom");
+        if (enabled.wallhaven) targets.push("wallhaven");
+      }
+      if (targets.length === 0) {
+        result = {
+          items: [],
+          total: 0,
+          page,
+          pageSize,
+          hasMore: false,
+          requiresApiKeyMissing: mediaType === "video",
+          onlineWarning:
+            mediaType === "video"
+              ? "Configure a free Pexels or Pixabay API Key in Settings → Libraries to search real MP4 stock videos."
+              : "No real-media libraries are currently enabled.",
+        };
+      } else {
+        const perSrc = Math.max(4, Math.ceil(pageSize / targets.length));
+        const settled = await Promise.all(
+          targets.map((src) =>
+            this.searchMedia(
+              { ...params, source: src, pageSize: perSrc, refresh: params.refresh },
+              fetchImpl,
+            ),
+          ),
+        );
+        const merged: MediaLibraryItem[] = [];
+        const warnings: string[] = [];
+        let total = 0;
+        let hasMore = false;
+        const maxLen = Math.max(0, ...settled.map((s) => s.items.length));
+        for (let i = 0; i < maxLen && merged.length < pageSize; i++) {
+          for (const res of settled) {
+            if (res.items[i] && merged.length < pageSize) {
+              merged.push(res.items[i]!);
+            }
+          }
+        }
+        for (const res of settled) {
+          total += res.total;
+          if (res.hasMore) hasMore = true;
+          if (res.onlineWarning) warnings.push(res.onlineWarning);
+        }
+        result = {
+          items: merged,
+          total,
+          page,
+          pageSize,
+          hasMore,
+          onlineWarning: merged.length === 0 && warnings.length > 0 ? warnings.join(" · ") : undefined,
+        };
+      }
+    }
+
+    if (!fetchImpl && result.items.length > 0) {
+      await writeMediaSearchCache(cacheKey, result);
+    }
+    return result;
+  }
+
+  async fetchMediaBytes(params: {
+    url: string;
+    expectKind: "preview" | "photo" | "video";
+    useCache?: boolean;
+  }): Promise<{ buffer: Buffer; filename: string; mimeType: string; finalUrl: string }> {
+    return withUpstreamSlot(() => fetchRemoteMediaBytes(params));
   }
 }
 

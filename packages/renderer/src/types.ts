@@ -35,6 +35,19 @@ export interface EvaluatedCamera {
   shakeY: number;
   chromaticBurst: number;
   parallaxStrength: number;
+  /** Real 3D perspective camera yaw (degrees) for 2.5D / 3D / Hybrid worlds */
+  orbitYawDeg: number;
+  /** Real 3D perspective camera pitch / crane angle (degrees) */
+  cranePitchDeg: number;
+  /** Real 3D dolly push along world Z axis (positive = closer) */
+  dollyZ: number;
+  /** Optical Tilt-Shift / Rack-Focus Depth of Field blur amount (0..1.5) */
+  dofStrength: number;
+  /** Optical focus vertical plane (0 = top, 0.58 = subject plane, 1 = bottom) */
+  dofFocusY: number;
+  /** Directional camera motion blur vector in pixels */
+  motionBlurX: number;
+  motionBlurY: number;
 }
 
 export interface EvaluatedTransform {

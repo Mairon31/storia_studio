@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { createStoriaMcpServer } from "./server.js";
+import { createStoriaMcpServer, type McpToolProfile } from "./server.js";
 
 /**
  * Updates both `req.headers[name]` AND `req.rawHeaders` in-place.
@@ -36,11 +36,17 @@ function setIncomingHeader(req: IncomingMessage, lowerName: string, canonicalNam
  * Stateless mode guarantees clean reconnection across Cloudflare / ngrok tunnels and server restarts
  * for remote AI harnesses (Claude Code, Claude Web/Desktop, ChatGPT, Codex CLI, OpenCode, Antigravity, Gemini, Cursor).
  */
+export interface StoriaMcpHttpOptions {
+  autoApproveTools?: boolean;
+  toolProfile?: McpToolProfile;
+}
+
 export async function handleStoriaMcpHttpRequest(
   req: IncomingMessage,
   res: ServerResponse,
   parsedBody: unknown,
   serverBaseUrl: string,
+  options?: StoriaMcpHttpOptions,
 ): Promise<void> {
   // Normalize Accept header in BOTH req.headers and req.rawHeaders for clients that send
   // `Accept: application/json`, `Accept: */*`, or omit Accept; we return JSON via `enableJsonResponse: true`.
@@ -58,6 +64,8 @@ export async function handleStoriaMcpHttpRequest(
   const mcpServer = createStoriaMcpServer({
     serverUrl: serverBaseUrl,
     allowLocalFilesystem: false,
+    autoApproveTools: options?.autoApproveTools,
+    toolProfile: options?.toolProfile,
   });
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,

@@ -52,7 +52,15 @@ function getOrCreateVaultKey(): Buffer {
     }
   } catch {
     // Fallback deterministic machine key only if user home is read-only
-    const machineSeed = `${os.hostname()}|${os.userInfo().username}|storia-studio-vault-v1`;
+    let username = "storia";
+    let resolvedUser = (() => {
+      try {
+        return os.userInfo().username || username;
+      } catch {
+        return process.env.USER || process.env.USERNAME || username;
+      }
+    })();
+    const machineSeed = `${os.hostname()}|${resolvedUser}|storia-studio-vault-v1`;
     cachedVaultKey = crypto.createHash("sha256").update(machineSeed).digest();
     return cachedVaultKey;
   }
@@ -126,7 +134,7 @@ export function redactSecrets(input: string, knownSecrets: readonly (string | un
     .replace(/\b(xi-api-key["':\s]+)[A-Za-z0-9._-]{8,}\b/gi, "$1[REDACTED]")
     .replace(/\bsk-[A-Za-z0-9_-]{12,}\b/g, "[REDACTED_KEY]")
     .replace(/\bsk_[A-Za-z0-9_-]{12,}\b/g, "[REDACTED_KEY]")
-    .replace(/\bstoria_mcp_[A-Za-z0-9_-]{8,}\b/g, "[REDACTED_TOKEN]");
+    .replace(/\bstoria_(?:mcp|oat|ort|code|sec|mob)_[A-Za-z0-9_-]{8,}\b/g, "[REDACTED_TOKEN]");
   return out;
 }
 
@@ -228,12 +236,28 @@ export function isRemoteTunnelRequest(req: FastifyRequest): boolean {
  * link-local / cloud metadata (169.254.0.0/16), CGNAT (100.64.0.0/10), or reserved ranges.
  */
 export function isPrivateOrReservedIp(rawIp: string): boolean {
-  const ip = rawIp.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  const ip = rawIp.trim().toLowerCase().replace(/^\[|\]$/g, "").split("%")[0] ?? "";
   if (!ip) return true;
-  const v4Mapped = ip.startsWith("::ffff:") ? ip.slice(7) : ip;
-  const family = net.isIP(v4Mapped);
+  let v4Candidate = ip;
+  if (ip.startsWith("::ffff:")) {
+    const mapped = ip.slice(7);
+    if (net.isIP(mapped) === 4) {
+      v4Candidate = mapped;
+    } else {
+      // Node URL parser normalizes `[::ffff:127.0.0.1]` to `[::ffff:7f00:1]` hex pairs!
+      const hexMatch = mapped.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+      if (!hexMatch) return true; // Fail closed on unparseable IPv4-mapped IPv6
+      const hi = Number.parseInt(hexMatch[1]!, 16);
+      const lo = Number.parseInt(hexMatch[2]!, 16);
+      v4Candidate = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+    }
+  } else if (/^::[0-9a-f]{1,4}:[0-9a-f]{1,4}$/.test(ip) || /^::\d+\.\d+\.\d+\.\d+$/.test(ip)) {
+    // Deprecated IPv4-compatible IPv6 addresses (::/96)
+    return true;
+  }
+  const family = net.isIP(v4Candidate);
   if (family === 4) {
-    const parts = v4Mapped.split(".").map((n) => Number.parseInt(n, 10));
+    const parts = v4Candidate.split(".").map((n) => Number.parseInt(n, 10));
     if (parts.length !== 4 || parts.some((n) => Number.isNaN(n) || n < 0 || n > 255)) return true;
     const [a, b] = parts as [number, number, number, number];
     if (a === 0 || a === 10 || a === 127) return true; // 0.0.0.0/8, 10.0.0.0/8, 127.0.0.0/8
@@ -249,6 +273,7 @@ export function isPrivateOrReservedIp(rawIp: string): boolean {
     if (ip.startsWith("fc") || ip.startsWith("fd")) return true; // Unique local fc00::/7
     if (ip.startsWith("fe8") || ip.startsWith("fe9") || ip.startsWith("fea") || ip.startsWith("feb")) return true; // Link-local fe80::/10
     if (ip.startsWith("ff")) return true; // Multicast
+    if (ip.startsWith("64:ff9b::")) return true; // NAT64 well-known prefix
     return false;
   }
   return true;
@@ -325,6 +350,7 @@ export async function safeFetchPublicUrl(
     if (res.status >= 300 && res.status < 400) {
       const loc = res.headers.get("location");
       if (!loc) return { res, finalUrl: currentUrl };
+      await res.body?.cancel().catch(() => {});
       if (hop === maxRedirects) {
         throw Object.assign(new Error("Too many redirects while fetching remote media"), { statusCode: 502 });
       }
@@ -346,7 +372,7 @@ export function isMcpAgentRequest(req: FastifyRequest): boolean {
     return true;
   }
   const authHdr = String(req.headers["authorization"] ?? "").trim();
-  if (/^bearer\s+storia_mcp_/i.test(authHdr)) {
+  if (/^bearer\s+storia_(?:mcp|oat)_/i.test(authHdr)) {
     return true;
   }
   const body = req.body as Record<string, unknown> | undefined;

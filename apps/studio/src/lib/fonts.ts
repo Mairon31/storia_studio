@@ -124,11 +124,13 @@ export async function loadLocalFontAsset(family: string, srcUrl: string): Promis
   if (loadedFonts.has(key)) return;
   loadedFonts.add(key);
   try {
-    const face = new FontFace(family, `url(${srcUrl})`);
+    const safeUrl = srcUrl.replace(/["\\\r\n]/g, (ch) => encodeURIComponent(ch));
+    const face = new FontFace(family, `url("${safeUrl}")`);
     const loaded = await face.load();
     document.fonts.add(loaded);
   } catch {
-    // Fallback to system/Google font
+    // Allow future retries if server/network was temporarily unavailable
+    loadedFonts.delete(key);
   }
 }
 
@@ -148,14 +150,18 @@ export function ensureBundledFontsLoaded(origin = ""): Promise<void> {
         credentials: "same-origin",
         headers: { "ngrok-skip-browser-warning": "true" },
       });
-      if (!res.ok) return;
+      if (!res.ok) {
+        if (!origin) bundledLoadedPromise = null;
+        return;
+      }
       const data = (await res.json()) as {
         fonts?: { family: string; url: string }[];
       };
       const loads = (data.fonts ?? []).map((f) => loadLocalFontAsset(f.family, `${origin}${f.url}`));
       await Promise.all(loads);
     } catch {
-      // Offline / server not yet ready
+      // Allow retry once the local server comes online
+      if (!origin) bundledLoadedPromise = null;
     }
   })();
 

@@ -37,6 +37,7 @@ import {
 } from "../lib/mediaPicker";
 import { useStudioStore } from "../store/useStudioStore";
 import { TtsStudioPanel } from "./TtsStudioPanel";
+import { tx, useUiText } from "../i18n";
 
 type LayerTab = "upload" | "project" | "vectors" | "cast";
 type AudioTab = "upload" | "project" | "library" | "tts";
@@ -78,6 +79,7 @@ const MODAL_AUD_SOURCES: {
 ];
 
 export const ReplaceResourceModal: React.FC = () => {
+  useUiText();
   const project = useStudioStore((s) => s.project);
   const replaceTarget = useStudioStore((s) => s.replaceTarget);
   const enabledLibraries = useStudioStore((s) => s.enabledLibraries);
@@ -271,7 +273,7 @@ export const ReplaceResourceModal: React.FC = () => {
         },
       ]);
     }
-    notifyAndClose(`Capa "${targetLayer.name}" reemplazada por "${assetName}"`);
+    notifyAndClose(tx('Capa "{{v0}}" reemplazada por "{{v1}}"', { v0: targetLayer.name, v1: assetName }));
   };
 
   const replaceLayerWithVector = async (item: VectorLibraryItem) => {
@@ -339,7 +341,7 @@ export const ReplaceResourceModal: React.FC = () => {
       },
     ]);
     if (asset) void audioEngine.loadAssetAudio(asset);
-    notifyAndClose(`Audio "${targetClip.name}" reemplazado por "${assetName}"`);
+    notifyAndClose(tx('Audio "{{v0}}" reemplazado por "{{v1}}"', { v0: targetClip.name, v1: assetName }));
   };
 
   const replaceAudioWithLibrary = async (item: AudioLibraryItem) => {
@@ -367,7 +369,7 @@ export const ReplaceResourceModal: React.FC = () => {
       });
       setProjectFromRemote(res.project, res.receipt);
       void audioEngine.loadAssetAudio(res.asset);
-      notifyAndClose(`Audio "${targetClip.name}" reemplazado con "${item.name}"`);
+      notifyAndClose(tx('Audio "{{v0}}" reemplazado con "{{v1}}"', { v0: targetClip.name, v1: item.name }));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -418,7 +420,7 @@ export const ReplaceResourceModal: React.FC = () => {
             },
           },
         ]);
-        notifyAndClose(`Audio reemplazado por archivo local "${uploaded.asset.name}"`);
+        notifyAndClose(tx('Audio reemplazado por archivo local "{{v0}}"', { v0: uploaded.asset.name }));
       } else if (replaceTarget.kind === "layer" && targetScene && targetLayer) {
         replaceLayerWithProjectAsset(
           uploaded.asset.id,
@@ -438,8 +440,8 @@ export const ReplaceResourceModal: React.FC = () => {
     try {
       const isAudio = replaceTarget.kind === "audio";
       const files = await pickLocalFiles({
-        title: isAudio ? "Elegir archivo de audio" : "Elegir imagen o SVG",
-        filterName: isAudio ? "Archivos de audio" : "Imágenes y vectores SVG",
+        title: isAudio ? tx("Elegir archivo de audio") : tx("Elegir imagen o SVG"),
+        filterName: isAudio ? tx("Archivos de audio") : tx("Imágenes y vectores SVG"),
         extensions: isAudio ? AUDIO_EXTENSIONS : IMAGE_EXTENSIONS,
         acceptAttr: isAudio
           ? "audio/*,.mp3,.wav,.m4a,.aac,.aiff,.aif,.caf,.ogg,.oga,.opus,.flac,.webm,.weba"
@@ -467,7 +469,7 @@ export const ReplaceResourceModal: React.FC = () => {
     audio.onended = () => setPlayingId((curr) => (curr === item.id ? null : curr));
     audio.onerror = () => {
       setPlayingId(null);
-      setError(`No se pudo pre-escuchar "${item.name}" desde ${item.provider}. Prueba otra fuente o "Local".`);
+      setError(tx("No se pudo pre-escuchar \"{{v0}}\" desde {{v1}}. Prueba otra fuente o \"Local\".", { v0: item.name, v1: item.provider }));
     };
     void audio.play().catch(() => setPlayingId(null));
   };
@@ -491,16 +493,16 @@ export const ReplaceResourceModal: React.FC = () => {
             <div className="text-[13px] font-semibold flex items-center gap-2">
               <RefreshCw size={14} style={{ color: "var(--accent-primary)" }} />
               {replaceTarget.kind === "layer"
-                ? `Reemplazar capa: ${targetLayer?.name ?? ""}`
-                : `Reemplazar audio: ${targetClip?.name ?? ""}`}
+                ? tx("Reemplazar capa: {{v0}}", { v0: targetLayer?.name ?? "" })
+                : tx("Reemplazar audio: {{v0}}", { v0: targetClip?.name ?? "" })}
             </div>
             <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
               {replaceTarget.kind === "layer"
-                ? "Conserva posición, escala, rotación, keyframes, animaciones y efectos actuales."
-                : "Conserva la posición en el Timeline, volumen, paneo y fades del clip."}
+                ? tx("Conserva posición, escala, rotación, keyframes, animaciones y efectos actuales.")
+                : tx("Conserva la posición en el Timeline, volumen, paneo y fades del clip.")}
             </div>
           </div>
-          <button className="studio-btn !p-1.5" onClick={closeReplaceModal} title="Cerrar">
+          <button className="studio-btn !p-1.5" onClick={closeReplaceModal} title={tx("Cerrar")}>
             <X size={15} />
           </button>
         </div>
@@ -514,27 +516,25 @@ export const ReplaceResourceModal: React.FC = () => {
                   onClick={() => setLayerTab("cast")}
                   className={`studio-btn !py-1.5 !text-[11px] ${layerTab === "cast" ? "studio-btn-accent" : ""}`}
                 >
-                  <User size={12} /> Elenco ({project.cast.length})
+                  <User size={12} /> {tx("Elenco (")}{project.cast.length})
                 </button>
               )}
               <button
                 onClick={() => setLayerTab("vectors")}
                 className={`studio-btn !py-1.5 !text-[11px] ${layerTab === "vectors" ? "studio-btn-accent" : ""}`}
               >
-                <Shapes size={12} /> Librería Vectorial
-              </button>
+                <Shapes size={12} /> {tx("Librería Vectorial")}{" "}</button>
               <button
                 onClick={() => setLayerTab("project")}
                 className={`studio-btn !py-1.5 !text-[11px] ${layerTab === "project" ? "studio-btn-accent" : ""}`}
               >
-                <FolderOpen size={12} /> Assets del proyecto ({visualAssets.length})
+                <FolderOpen size={12} /> {tx("Assets del proyecto (")}{visualAssets.length})
               </button>
               <button
                 onClick={() => setLayerTab("upload")}
                 className={`studio-btn !py-1.5 !text-[11px] ${layerTab === "upload" ? "studio-btn-accent" : ""}`}
               >
-                <Upload size={12} /> Importar archivo
-              </button>
+                <Upload size={12} /> {tx("Importar archivo")}{" "}</button>
             </>
           ) : (
             <>
@@ -542,33 +542,30 @@ export const ReplaceResourceModal: React.FC = () => {
                 onClick={() => setAudioTab("library")}
                 className={`studio-btn !py-1.5 !text-[11px] ${audioTab === "library" ? "studio-btn-accent" : ""}`}
               >
-                <Volume2 size={12} /> Openverse &amp; Audio local
-              </button>
+                <Volume2 size={12} /> {tx("Openverse &amp; Audio local")}{" "}</button>
               <button
                 onClick={() => setAudioTab("project")}
                 className={`studio-btn !py-1.5 !text-[11px] ${audioTab === "project" ? "studio-btn-accent" : ""}`}
               >
-                <FolderOpen size={12} /> Audios del proyecto ({audioAssets.length})
+                <FolderOpen size={12} /> {tx("Audios del proyecto (")}{audioAssets.length})
               </button>
               <button
                 onClick={() => setAudioTab("upload")}
                 className={`studio-btn !py-1.5 !text-[11px] ${audioTab === "upload" ? "studio-btn-accent" : ""}`}
               >
-                <Upload size={12} /> Importar audio
-              </button>
+                <Upload size={12} /> {tx("Importar audio")}{" "}</button>
               <button
                 onClick={() => setAudioTab("tts")}
                 className={`studio-btn !py-1.5 !text-[11px] ${audioTab === "tts" ? "studio-btn-accent" : ""}`}
               >
-                <AudioLines size={12} /> Generar con Voz IA (TTS)
-              </button>
+                <AudioLines size={12} /> {tx("Generar con Voz IA (TTS)")}{" "}</button>
               <label className="ml-auto flex items-center gap-1.5 text-[10.5px] cursor-pointer" style={{ color: "var(--text-secondary)" }}>
                 <input
                   type="checkbox"
                   checked={preserveClipDuration}
                   onChange={(e) => setPreserveClipDuration(e.target.checked)}
                 />
-                Conservar duración actual ({targetClip?.duration.toFixed(1)}s)
+                {tx("Conservar duración actual (")}{targetClip?.duration.toFixed(1)}s)
               </label>
             </>
           )}
@@ -611,7 +608,7 @@ export const ReplaceResourceModal: React.FC = () => {
                       {ch.name.slice(0, 1).toUpperCase()}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="text-[12px] font-semibold truncate">{ch.name}</div>
+                      <div className="text-[12px] font-semibold truncate">{tx(ch.name)}</div>
                       <div className="text-[10px] font-mono-code" style={{ color: "var(--text-muted)" }}>
                         {ch.age} · {ch.hairStyle} · {ch.role}
                       </div>
@@ -646,12 +643,10 @@ export const ReplaceResourceModal: React.FC = () => {
             >
               <Upload size={28} style={{ color: "var(--accent-primary)" }} />
               <div className="text-[12px] font-medium">
-                Sube o arrastra una imagen PNG, WebP, JPG o vector SVG desde tu equipo
-              </div>
+                {tx("Sube o arrastra una imagen PNG, WebP, JPG o vector SVG desde tu equipo")}{" "}</div>
               <label className="flex items-center gap-2 text-[11px] cursor-pointer" style={{ color: "var(--text-secondary)" }}>
                 <input type="checkbox" checked={uploadAsPixelArt} onChange={(e) => setUploadAsPixelArt(e.target.checked)} />
-                Tratar como Pixel Art (escalado nítido `nearest`)
-              </label>
+                {tx("Tratar como Pixel Art (escalado nítido `nearest`)")}{" "}</label>
               <button
                 type="button"
                 disabled={busy}
@@ -659,8 +654,7 @@ export const ReplaceResourceModal: React.FC = () => {
                 onClick={() => void handlePickReplacementFile()}
               >
                 {busy ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
-                Elegir archivo y reemplazar
-              </button>
+                {tx("Elegir archivo y reemplazar")}{" "}</button>
             </div>
           )}
 
@@ -668,8 +662,7 @@ export const ReplaceResourceModal: React.FC = () => {
           {replaceTarget.kind === "layer" && layerTab === "project" && (
             visualAssets.length === 0 ? (
               <div className="text-center text-[12px] py-8" style={{ color: "var(--text-muted)" }}>
-                Aún no hay imágenes o SVGs en este proyecto.
-              </div>
+                {tx("Aún no hay imágenes o SVGs en este proyecto.")}{" "}</div>
             ) : (
               <div className="grid grid-cols-3 gap-2.5">
                 {visualAssets.map((a) => (
@@ -682,12 +675,12 @@ export const ReplaceResourceModal: React.FC = () => {
                     <div className="h-24 flex items-center justify-center p-2 bg-black/30">
                       <img
                         src={a.src}
-                        alt={a.name}
+                        alt={tx(a.name)}
                         className="max-h-full max-w-full object-contain"
                         style={{ imageRendering: a.scaleMode === "nearest" ? "pixelated" : "auto" }}
                       />
                     </div>
-                    <div className="p-2 text-[11px] font-medium truncate">{a.name}</div>
+                    <div className="p-2 text-[11px] font-medium truncate">{tx(a.name)}</div>
                   </button>
                 ))}
               </div>
@@ -702,7 +695,7 @@ export const ReplaceResourceModal: React.FC = () => {
                   className="rounded-xl p-6 text-center flex flex-col items-center gap-2"
                   style={{ background: "var(--glass-hover)", border: "1px dashed var(--border-subtle)" }}
                 >
-                  <div className="text-[12px] font-medium">Todas las librerías vectoriales están deshabilitadas</div>
+                  <div className="text-[12px] font-medium">{tx("Todas las librerías vectoriales están deshabilitadas")}</div>
                   <button
                     className="studio-btn studio-btn-accent !px-3 !py-1.5 !text-[11px]"
                     onClick={() => {
@@ -710,8 +703,7 @@ export const ReplaceResourceModal: React.FC = () => {
                       setSettingsModalOpen(true, "libraries");
                     }}
                   >
-                    <Settings size={12} /> Habilitar en Ajustes › Librerías
-                  </button>
+                    <Settings size={12} /> {tx("Habilitar en Ajustes › Librerías")}{" "}</button>
                 </div>
               ) : (
                 <>
@@ -720,7 +712,7 @@ export const ReplaceResourceModal: React.FC = () => {
                       <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: "var(--text-muted)" }} />
                       <input
                         className="studio-input w-full !pl-8"
-                        placeholder="Buscar vector o fondo…"
+                        placeholder={tx("Buscar vector o fondo…")}
                         value={vecQuery}
                         onChange={(e) => setVecQuery(e.target.value)}
                       />
@@ -733,15 +725,14 @@ export const ReplaceResourceModal: React.FC = () => {
                       >
                         {src.online && <Globe size={10} />}
                         {src.builtin && <Sparkles size={10} />}
-                        {src.label}
+                        {tx(src.label)}
                       </button>
                     ))}
                   </div>
 
                   {vecLoading ? (
                     <div className="py-8 flex items-center justify-center gap-2 text-[11px]" style={{ color: "var(--text-muted)" }}>
-                      <Loader2 size={14} className="animate-spin" /> Buscando vectores…
-                    </div>
+                      <Loader2 size={14} className="animate-spin" /> {tx("Buscando vectores…")}{" "}</div>
                   ) : (
                     <div className="grid grid-cols-3 gap-2">
                       {vecItems.map((item) => (
@@ -755,13 +746,13 @@ export const ReplaceResourceModal: React.FC = () => {
                           <div className="h-20 flex items-center justify-center p-2 bg-black/35">
                             <img
                               src={item.previewUrl}
-                              alt={item.name}
+                              alt={tx(item.name)}
                               loading="lazy"
                               className="max-h-full max-w-full object-contain"
                               style={{ imageRendering: item.defaultScaleMode === "nearest" ? "pixelated" : "auto" }}
                             />
                           </div>
-                          <div className="p-1.5 text-[10.5px] font-medium truncate">{item.name}</div>
+                          <div className="p-1.5 text-[10.5px] font-medium truncate">{tx(item.name)}</div>
                         </button>
                       ))}
                     </div>
@@ -794,8 +785,7 @@ export const ReplaceResourceModal: React.FC = () => {
             >
               <Upload size={28} style={{ color: "var(--accent-teal)" }} />
               <div className="text-[12px] font-medium">
-                Importa o arrastra una narración, música o SFX (MP3, WAV, M4A, AAC, AIFF, OGG, FLAC, OPUS)
-              </div>
+                {tx("Importa o arrastra una narración, música o SFX (MP3, WAV, M4A, AAC, AIFF, OGG, FLAC, OPUS)")}{" "}</div>
               <button
                 type="button"
                 disabled={busy}
@@ -803,8 +793,7 @@ export const ReplaceResourceModal: React.FC = () => {
                 onClick={() => void handlePickReplacementFile()}
               >
                 {busy ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
-                Elegir archivo de audio y reemplazar
-              </button>
+                {tx("Elegir archivo de audio y reemplazar")}{" "}</button>
             </div>
           )}
 
@@ -818,17 +807,16 @@ export const ReplaceResourceModal: React.FC = () => {
                   style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
                 >
                   <div className="min-w-0">
-                    <div className="text-[12px] font-medium truncate">{a.name}</div>
+                    <div className="text-[12px] font-medium truncate">{tx(a.name)}</div>
                     <div className="text-[10px] font-mono-code" style={{ color: "var(--text-muted)" }}>
-                      {a.durationSec ? `${a.durationSec.toFixed(1)}s` : "Audio"} · {a.id}
+                      {a.durationSec ? `${a.durationSec.toFixed(1)}s` : tx("Audio")} · {a.id}
                     </div>
                   </div>
                   <button
                     className="studio-btn studio-btn-accent !py-1 !px-3 !text-[11px]"
                     onClick={() => replaceAudioWithProjectAsset(a.id, a.name, a.durationSec)}
                   >
-                    Usar este audio
-                  </button>
+                    {tx("Usar este audio")}{" "}</button>
                 </div>
               ))}
             </div>
@@ -854,7 +842,7 @@ export const ReplaceResourceModal: React.FC = () => {
                   className="rounded-xl p-6 text-center flex flex-col items-center gap-2"
                   style={{ background: "var(--glass-hover)", border: "1px dashed var(--border-subtle)" }}
                 >
-                  <div className="text-[12px] font-medium">Todas las librerías de audio están deshabilitadas</div>
+                  <div className="text-[12px] font-medium">{tx("Todas las librerías de audio están deshabilitadas")}</div>
                   <button
                     className="studio-btn studio-btn-accent !px-3 !py-1.5 !text-[11px]"
                     onClick={() => {
@@ -862,8 +850,7 @@ export const ReplaceResourceModal: React.FC = () => {
                       setSettingsModalOpen(true, "libraries");
                     }}
                   >
-                    <Settings size={12} /> Habilitar en Ajustes › Librerías
-                  </button>
+                    <Settings size={12} /> {tx("Habilitar en Ajustes › Librerías")}{" "}</button>
                 </div>
               ) : (
                 <>
@@ -872,7 +859,7 @@ export const ReplaceResourceModal: React.FC = () => {
                       <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2" style={{ color: "var(--text-muted)" }} />
                       <input
                         className="studio-input w-full !pl-8"
-                        placeholder="Buscar audio en librerías habilitadas…"
+                        placeholder={tx("Buscar audio en librerías habilitadas…")}
                         value={audQuery}
                         onChange={(e) => setAudQuery(e.target.value)}
                       />
@@ -884,15 +871,14 @@ export const ReplaceResourceModal: React.FC = () => {
                         className={`studio-btn !py-1 !px-2.5 !text-[10.5px] ${audSource === opt.id ? "studio-btn-accent" : ""}`}
                       >
                         {opt.kind === "local" ? <HardDrive size={10} /> : opt.kind === "online" ? <Globe size={10} /> : null}
-                        {opt.label}
+                        {tx(opt.label)}
                       </button>
                     ))}
                   </div>
 
                   {audLoading ? (
                     <div className="py-8 flex items-center justify-center gap-2 text-[11px]" style={{ color: "var(--text-muted)" }}>
-                      <Loader2 size={14} className="animate-spin" /> Buscando sonidos…
-                    </div>
+                      <Loader2 size={14} className="animate-spin" /> {tx("Buscando sonidos…")}{" "}</div>
                   ) : (
                     <div className="flex flex-col gap-1.5">
                       {audItems.map((item) => {
@@ -914,7 +900,7 @@ export const ReplaceResourceModal: React.FC = () => {
                               {isPlaying ? <Pause size={12} /> : <Play size={12} className="ml-0.5" />}
                             </button>
                             <div className="min-w-0 flex-1">
-                              <div className="text-[11.5px] font-medium truncate">{item.name}</div>
+                              <div className="text-[11.5px] font-medium truncate">{tx(item.name)}</div>
                               <div className="text-[10px] font-mono-code" style={{ color: "var(--text-muted)" }}>
                                 {item.provider} · {item.license} {item.durationSec ? `· ${item.durationSec.toFixed(1)}s` : ""}
                               </div>
@@ -924,7 +910,7 @@ export const ReplaceResourceModal: React.FC = () => {
                               onClick={() => void replaceAudioWithLibrary(item)}
                               className="studio-btn studio-btn-accent !py-1 !px-2.5 !text-[10.5px]"
                             >
-                              {busy ? <Loader2 size={11} className="animate-spin" /> : "Reemplazar"}
+                              {busy ? <Loader2 size={11} className="animate-spin" /> : tx("Reemplazar")}
                             </button>
                           </div>
                         );

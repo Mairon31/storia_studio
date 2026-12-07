@@ -7,21 +7,43 @@ import type {
   Fps,
   Project,
   ProjectOperation,
+  ProjectWorkflowStatus,
   ResolutionPreset,
   ScaleMode,
   TransitionConfig,
 } from "@storia/schema";
 
+export type ProjectCoverKind = "captured" | "export" | "asset" | "procedural";
+
+export interface ProjectPreviewMeta {
+  coverUrl: string | null;
+  coverKind: ProjectCoverKind;
+  animationStyle: string;
+  styleCode: string;
+  bgTop: string;
+  bgBottom: string;
+  accentColor: string;
+  inkColor: string;
+  headline: string | null;
+  subtitleSnippet: string | null;
+  mood: string;
+  layerCount: number;
+  characterCount: number;
+}
+
 export interface ProjectSummary {
   id: string;
   name: string;
   description: string;
+  status?: ProjectWorkflowStatus;
+  autoPublishEnabled?: boolean;
   aspectRatio: string;
   resolution: string;
   fps: number;
   sceneCount: number;
   durationSec: number;
   updatedAt: string;
+  preview?: ProjectPreviewMeta;
 }
 
 export interface SystemCapabilities {
@@ -30,13 +52,28 @@ export interface SystemCapabilities {
   totalMemGb: number;
   nodeVersion: string;
   ffmpegVersion: string | null;
+  vaapiDevice?: string | null;
   encoders: {
     h264_nvenc: boolean;
     hevc_nvenc: boolean;
     av1_nvenc: boolean;
+    h264_amf?: boolean;
+    hevc_amf?: boolean;
+    av1_amf?: boolean;
+    h264_videotoolbox?: boolean;
+    hevc_videotoolbox?: boolean;
+    h264_vaapi?: boolean;
+    h264_qsv?: boolean;
     libx264: boolean;
+    libx265?: boolean;
   };
-  recommendedEncoder: "h264_nvenc" | "libx264";
+  recommendedEncoder:
+    | "h264_nvenc"
+    | "h264_amf"
+    | "h264_videotoolbox"
+    | "h264_vaapi"
+    | "h264_qsv"
+    | "libx264";
 }
 
 export type ExportJobStatus =
@@ -113,10 +150,27 @@ export type LibraryId =
   | "pixel_game_sprites"
   | "openmoji_props"
   | "svg_backgrounds"
+  | "pexels"
+  | "pixabay"
+  | "wikipedia"
+  | "fandom"
+  | "safebooru"
+  | "wallhaven"
   | "local_videos"
   | "local_workspace";
 
-export type LibraryAssetType = "sfx" | "music" | "sprites" | "backgrounds" | "vectors" | "icons";
+export type LibraryApiKeyProvider = "pexels" | "pixabay" | "wallhaven";
+
+export type LibraryAssetType =
+  | "sfx"
+  | "music"
+  | "sprites"
+  | "backgrounds"
+  | "vectors"
+  | "icons"
+  | "photos"
+  | "videos"
+  | "portraits";
 
 export interface LibraryCatalogItem {
   id: LibraryId;
@@ -128,11 +182,66 @@ export interface LibraryCatalogItem {
   license: string;
   estimatedCount: string;
   requiresApiKey: boolean;
+  apiKeyProvider?: LibraryApiKeyProvider;
+  hasApiKey?: boolean;
+  apiKeyPreview?: string | null;
+  apiKeyUrl?: string;
   supportsVector: boolean;
   supportsAudio: boolean;
+  supportsMedia?: boolean;
   defaultEnabled: boolean;
   enabled: boolean;
   websiteUrl?: string;
+}
+
+export type MediaLibrarySource =
+  | "pexels"
+  | "pixabay"
+  | "wikipedia"
+  | "wikimedia"
+  | "fandom"
+  | "safebooru"
+  | "wallhaven";
+
+export type MediaOrientation = "all" | "portrait" | "landscape" | "square";
+
+export interface MediaLibraryItem {
+  id: string;
+  name: string;
+  summary?: string;
+  source: MediaLibrarySource;
+  provider: string;
+  mediaType: "photo" | "video";
+  previewUrl: string;
+  remoteUrl: string;
+  thumbnailRemoteUrl?: string;
+  sourceUrl?: string;
+  author?: string;
+  license: string;
+  width?: number;
+  height?: number;
+  durationSec?: number;
+  wiki?: string;
+  lang?: string;
+  tags: string[];
+  suggestedPlacement: "background" | "sprite" | "video" | "pip";
+}
+
+export interface FandomWikiPreset {
+  slug: string;
+  label: string;
+}
+
+export interface MediaSearchResponse {
+  items: MediaLibraryItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  hasMore: boolean;
+  onlineWarning?: string;
+  disabledLibrary?: boolean;
+  requiresApiKeyMissing?: boolean;
+  popularFandomWikis?: FandomWikiPreset[];
 }
 
 export interface LibrariesCatalogResponse {
@@ -231,6 +340,11 @@ export interface AudioSearchResponse {
 
 export type TtsProviderId =
   | "windows_sapi"
+  | "macos_say"
+  | "edge_tts"
+  | "huggingface"
+  | "gemini_tts"
+  | "google_cloud_tts"
   | "elevenlabs"
   | "voicestudio"
   | "piper"
@@ -249,9 +363,16 @@ export interface TtsVoiceInfo {
   sizeLabel?: string;
   previewUrl?: string;
   description?: string;
+  modelId?: string;
 }
 
 export interface TtsPublicConfig {
+  hasHuggingfaceToken: boolean;
+  huggingfaceDefaultModel: string;
+  huggingfaceUseInferenceApi: boolean;
+  hasGeminiKey: boolean;
+  geminiTtsModel: string;
+  hasGoogleCloudTtsKey: boolean;
   hasElevenlabsKey: boolean;
   elevenlabsModel: string;
   hasOpenaiKey: boolean;
@@ -263,6 +384,155 @@ export interface TtsPublicConfig {
   customApiHeaderName: string;
   hasCustomApiKey: boolean;
   customApiBodyTemplate: string;
+}
+
+export type HfTtsRuntimeFamily =
+  | "kokoro_onnx"
+  | "piper_onnx"
+  | "kitten_tts"
+  | "transformers_tts"
+  | "qwen3_tts"
+  | "chatterbox"
+  | "f5_tts"
+  | "parler_tts";
+
+export type RuntimeInstallPreset =
+  | "edge_tts"
+  | "piper"
+  | "kokoro"
+  | "transformers_tts"
+  | "qwen3_tts"
+  | "chatterbox"
+  | "parler_tts"
+  | "kitten_tts"
+  | "f5_tts";
+
+export interface TtsHardwareProfile {
+  platform: string;
+  arch: string;
+  cpuModel: string;
+  cpuCores: number;
+  ramTotalGb: number;
+  ramFreeGb: number;
+  diskFreeGb: number | null;
+  gpu: {
+    detected: boolean;
+    vendor: "nvidia" | "apple" | "amd" | "intel" | "unknown";
+    name: string;
+    vramTotalGb: number;
+    vramFreeGb: number;
+    cudaAvailable: boolean;
+    rocmAvailable?: boolean;
+    xpuAvailable?: boolean;
+    mpsAvailable: boolean;
+  };
+  software: {
+    pythonAvailable: boolean;
+    pythonVersion: string | null;
+    torchVersion: string | null;
+    ffmpegAvailable: boolean;
+    espeakAvailable: boolean;
+    modules: Record<string, boolean>;
+  };
+}
+
+export interface HfAccountInfo {
+  hasToken: boolean;
+  authenticated: boolean;
+  username: string | null;
+  fullname: string | null;
+  plan: string | null;
+  error?: string;
+}
+
+export interface TtsModelCompatibility {
+  status: "optimal" | "compatible" | "tight" | "incompatible";
+  score: number;
+  device: "cuda" | "mps" | "onnx_cpu" | "cpu";
+  missingPackages: string[];
+  needsHfToken: boolean;
+  reasons: string[];
+}
+
+export interface TtsHubModelEntry {
+  repoId: string;
+  name: string;
+  author: string;
+  runtime: HfTtsRuntimeFamily;
+  description: string;
+  languages: string[];
+  license: string;
+  diskSizeGb: number;
+  minVramGb: number;
+  recVramGb: number;
+  minRamGb: number;
+  cpuSupported: boolean;
+  speedRating: "ultra" | "fast" | "medium" | "heavy";
+  qualityRating: 1 | 2 | 3 | 4 | 5;
+  voiceCloning: boolean;
+  stylePromptSupport: boolean;
+  gated: boolean;
+  curated: boolean;
+  recommended: boolean;
+  downloads?: number;
+  likes?: number;
+  tags: string[];
+  defaultVoice: string;
+  voices: { id: string; name: string; language: string; gender?: string }[];
+  runtimePreset: RuntimeInstallPreset;
+  pipInstallHint: string;
+  hfUrl: string;
+  installed: boolean;
+  installedPath: string | null;
+  installedBytes: number;
+  compatibility: TtsModelCompatibility;
+}
+
+export interface InstalledHfModelManifest {
+  repoId: string;
+  slug: string;
+  name: string;
+  runtime: HfTtsRuntimeFamily;
+  installedAt: string;
+  totalBytes: number;
+  files: string[];
+  languages: string[];
+  defaultVoice: string;
+  voices: { id: string; name: string; language: string; gender?: string }[];
+  dirPath: string;
+}
+
+export interface HfInstallJob {
+  id: string;
+  repoId: string;
+  name: string;
+  status: "queued" | "downloading" | "completed" | "failed" | "cancelled";
+  percent: number;
+  downloadedBytes: number;
+  totalBytes: number;
+  filesCompleted: number;
+  filesTotal: number;
+  currentFile: string;
+  startedAt: string;
+  completedAt: string | null;
+  error: string | null;
+  installedPath: string | null;
+}
+
+export interface TtsHubOverviewResponse {
+  hardware: TtsHardwareProfile;
+  account: HfAccountInfo;
+  config: TtsPublicConfig;
+  curated: TtsHubModelEntry[];
+  installed: InstalledHfModelManifest[];
+  jobs: HfInstallJob[];
+  runtimePresets: {
+    id: RuntimeInstallPreset;
+    label: string;
+    hint: string;
+    installed: boolean;
+  }[];
+  security?: { localAdminAllowed: boolean; reason?: string };
 }
 
 export type AccessMode = "local" | "lan";
@@ -278,12 +548,16 @@ export type AiHarnessId =
   | "cursor";
 export type AiTransportMode = "tunnel" | "lan" | "stdio";
 
+export type McpToolProfile = "full" | "optimized";
+
 export interface ConnectivityPublicConfig {
   accessMode: AccessMode;
   port: number;
   mcpHttpEnabled: boolean;
   mcpAuthEnabled: boolean;
   mcpAuthToken: string;
+  mcpAutoApproveTools?: boolean;
+  mcpToolProfile?: McpToolProfile;
   tunnel: {
     provider: TunnelProvider;
     autoStart: boolean;
@@ -295,9 +569,16 @@ export interface ConnectivityPublicConfig {
     cloudflare: {
       mode: CloudflareTunnelMode;
       hasTunnelToken: boolean;
+      tunnelId?: string | null;
       persistentHostname: string;
     };
   };
+}
+
+export interface CloudflareRouteEntry {
+  hostname: string;
+  service: string;
+  http2Origin?: boolean;
 }
 
 export interface LanAddressInfo {
@@ -319,6 +600,12 @@ export interface TunnelRuntimeStatus {
   publicUrl: string | null;
   mcpUrl: string | null;
   mobileAccessUrl?: string | null;
+  tunnelId?: string | null;
+  routeHostname?: string | null;
+  routeService?: string | null;
+  routeRoutes?: CloudflareRouteEntry[];
+  configVersion?: number | null;
+  routeWarning?: string | null;
   persistent: boolean;
   pid: number | null;
   startedAt: string | null;
@@ -331,10 +618,12 @@ export interface ConnectivityStatusResponse {
   runtime: {
     listeningHost: string;
     listeningPort: number;
+    ipv6LoopbackActive?: boolean;
     lanActiveNow: boolean;
     restartRequiredForBind: boolean;
     localStudioUrl: string;
     localMcpUrl: string;
+    cloudflareServiceUrl?: string;
     lanAddresses: LanAddressInfo[];
     mcpStdioEntry: string;
     mcpStdioWindowsEntry: string;
@@ -385,12 +674,21 @@ export function setRemoteAuthRequiredListener(cb: ((message?: string) => void) |
   remoteAuthRequiredListener = cb;
 }
 
+export function notifyRemoteAuthRequired(message?: string): void {
+  remoteAuthRequiredListener?.(message);
+}
+
+import { getCurrentLocale, SupportedLocale, tx } from "../i18n";
+
 const DEFAULT_API_HEADERS: Record<string, string> = {
   "ngrok-skip-browser-warning": "true",
 };
 
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const headers: Record<string, string> = { ...DEFAULT_API_HEADERS };
+  const headers: Record<string, string> = {
+    ...DEFAULT_API_HEADERS,
+    "X-Storia-Lang": getCurrentLocale(),
+  };
   if (init?.body !== undefined) {
     headers["Content-Type"] = "application/json";
   }
@@ -407,14 +705,14 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   } catch (err) {
     const raw = err instanceof Error ? err.message : String(err);
     throw new Error(
-      `Sin conexión con el servidor de Storia Studio (${raw}). Si estás usando un túnel remoto, abre el enlace seguro para móvil o verifica que el servidor esté encendido.`,
+      tx("Sin conexión con el servidor de Storia Studio ({{v0}}). Si estás usando un túnel remoto, abre el enlace seguro para móvil o verifica que el servidor esté encendido.", { v0: raw }),
     );
   }
   if (!res.ok) {
     const text = await res.text().catch(() => res.statusText);
     if (res.status === 401 && url.startsWith("/api/") && !url.startsWith("/api/auth/")) {
       remoteAuthRequiredListener?.(
-        "Sesión remota requerida. Abre el enlace seguro para móvil desde tu PC o ingresa tu código de acceso.",
+        tx("Sesión remota requerida. Abre el enlace seguro para móvil desde tu PC o ingresa tu código de acceso."),
       );
     }
     throw new Error(`API ${res.status}: ${text}`);
@@ -423,6 +721,21 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const studioApi = {
+  async getI18nStatus(): Promise<{
+    language: SupportedLocale;
+    requestLanguage: SupportedLocale;
+    supported: { code: SupportedLocale; name: string; nativeName: string; bcp47: string }[];
+  }> {
+    return fetchJson("/api/i18n");
+  },
+
+  async setLanguage(language: SupportedLocale): Promise<{ ok: boolean; language: SupportedLocale }> {
+    return fetchJson("/api/i18n/language", {
+      method: "POST",
+      body: JSON.stringify({ language }),
+    });
+  },
+
   async listProjects(): Promise<ProjectSummary[]> {
     const data = await fetchJson<{ projects: ProjectSummary[] }>("/api/projects");
     return data.projects;
@@ -456,9 +769,40 @@ export const studioApi = {
     return data.project;
   },
 
+  async duplicateProject(id: string, opts?: { newId?: string; name?: string }): Promise<Project> {
+    const data = await fetchJson<{ project: Project }>(
+      `/api/projects/${encodeURIComponent(id)}/duplicate`,
+      {
+        method: "POST",
+        body: JSON.stringify(opts ?? {}),
+      },
+    );
+    return data.project;
+  },
+
   async deleteProject(id: string): Promise<{ deleted: boolean }> {
     return fetchJson<{ deleted: boolean }>(`/api/projects/${encodeURIComponent(id)}`, {
       method: "DELETE",
+    });
+  },
+
+  async saveProjectCover(
+    projectId: string,
+    dataUrl: string,
+  ): Promise<{ ok: boolean; coverUrl: string; coverKind: "captured" }> {
+    return fetchJson(`/api/projects/${encodeURIComponent(projectId)}/cover`, {
+      method: "POST",
+      body: JSON.stringify({ dataUrl }),
+    });
+  },
+
+  async renderProjectCover(
+    projectId: string,
+    timeSec?: number,
+  ): Promise<{ ok: boolean; coverUrl: string; coverKind: "captured" }> {
+    return fetchJson(`/api/projects/${encodeURIComponent(projectId)}/cover/render`, {
+      method: "POST",
+      body: JSON.stringify(timeSec !== undefined ? { timeSec } : {}),
     });
   },
 
@@ -531,8 +875,21 @@ export const studioApi = {
     });
   },
 
-  async getCapabilities(): Promise<SystemCapabilities> {
-    return fetchJson<SystemCapabilities>("/api/system/capabilities");
+  async getCapabilities(refresh = false): Promise<SystemCapabilities> {
+    return fetchJson<SystemCapabilities>(`/api/system/capabilities${refresh ? "?refresh=true" : ""}`);
+  },
+
+  async installManagedFfmpeg(): Promise<{
+    ok: boolean;
+    installed: boolean;
+    binDir: string;
+    ffmpegPath: string;
+    capabilities: SystemCapabilities;
+  }> {
+    return fetchJson("/api/system/install-ffmpeg", {
+      method: "POST",
+      body: "{}",
+    });
   },
 
   async startExport(
@@ -577,6 +934,69 @@ export const studioApi = {
     return fetchJson<LibrariesCatalogResponse>("/api/libraries/config", {
       method: "POST",
       body: JSON.stringify({ enabled }),
+    });
+  },
+
+  async saveLibraryApiKey(
+    provider: LibraryApiKeyProvider,
+    apiKey: string | null,
+  ): Promise<LibrariesCatalogResponse> {
+    return fetchJson<LibrariesCatalogResponse>("/api/libraries/credentials", {
+      method: "POST",
+      body: JSON.stringify({ provider, apiKey }),
+    });
+  },
+
+  async searchMedia(params: {
+    q?: string;
+    source?: "all" | MediaLibrarySource;
+    mediaType?: "all" | "photo" | "video";
+    orientation?: MediaOrientation;
+    lang?: string;
+    wiki?: string;
+    boardCategory?: "all" | "general" | "anime" | "people";
+    page?: number;
+    pageSize?: number;
+    refresh?: boolean;
+  }): Promise<MediaSearchResponse> {
+    const sp = new URLSearchParams();
+    if (params.q) sp.set("q", params.q);
+    if (params.source) sp.set("source", params.source);
+    if (params.mediaType) sp.set("mediaType", params.mediaType);
+    if (params.orientation) sp.set("orientation", params.orientation);
+    if (params.lang) sp.set("lang", params.lang);
+    if (params.wiki) sp.set("wiki", params.wiki);
+    if (params.boardCategory) sp.set("boardCategory", params.boardCategory);
+    if (params.page) sp.set("page", String(params.page));
+    if (params.pageSize) sp.set("pageSize", String(params.pageSize));
+    if (params.refresh) sp.set("refresh", "true");
+    return fetchJson<MediaSearchResponse>(`/api/libraries/media?${sp.toString()}`);
+  },
+
+  async importMediaFromLibrary(
+    projectId: string,
+    payload: {
+      remoteUrl: string;
+      mediaType: "photo" | "video";
+      name: string;
+      source: MediaLibrarySource;
+      license?: string;
+      author?: string;
+      sourceUrl?: string;
+      insertMode: "asset_only" | "background" | "sprite" | "video" | "pip";
+      pipShape?: "rounded" | "polaroid" | "circle" | "rift";
+      pipLabel?: string;
+      videoFit?: "contain" | "cover" | "stretch";
+      videoMuted?: boolean;
+      videoLoop?: boolean;
+      sceneId?: string;
+      replaceLayerId?: string;
+      widthNorm?: number;
+    },
+  ): Promise<{ asset: Project["assets"][number]; insertedLayerId?: string; sceneId?: string; project: Project; receipt: EditReceipt }> {
+    return fetchJson(`/api/projects/${encodeURIComponent(projectId)}/libraries/media/import`, {
+      method: "POST",
+      body: JSON.stringify(payload),
     });
   },
 
@@ -751,10 +1171,99 @@ export const studioApi = {
     return fetchJson(`/api/tts/providers${refresh ? "?refresh=true" : ""}`);
   },
 
-  async updateTtsConfig(patch: Record<string, string | undefined>): Promise<{ config: TtsPublicConfig }> {
+  async updateTtsConfig(patch: Record<string, string | boolean | undefined>): Promise<{ config: TtsPublicConfig }> {
     return fetchJson("/api/tts/config", {
       method: "POST",
       body: JSON.stringify(patch),
+    });
+  },
+
+  async getTtsHubOverview(refresh = false): Promise<TtsHubOverviewResponse> {
+    return fetchJson(`/api/tts/hub${refresh ? "?refresh=true" : ""}`);
+  },
+
+  async searchHfTtsModels(params: {
+    q?: string;
+    language?: string;
+    sort?: "downloads" | "likes" | "trending" | "lastModified";
+    limit?: number;
+    onlyCompatible?: boolean;
+  }): Promise<{ items: TtsHubModelEntry[]; warning?: string }> {
+    const qs = new URLSearchParams();
+    if (params.q) qs.set("q", params.q);
+    if (params.language) qs.set("language", params.language);
+    if (params.sort) qs.set("sort", params.sort);
+    if (params.limit) qs.set("limit", String(params.limit));
+    if (params.onlyCompatible) qs.set("onlyCompatible", "true");
+    return fetchJson(`/api/tts/hf/search?${qs.toString()}`);
+  },
+
+  async getHfTtsModelDetails(repoId: string): Promise<{
+    model: TtsHubModelEntry;
+    files: { filename: string; sizeBytes: number }[];
+    totalWeightBytes: number;
+  }> {
+    return fetchJson(`/api/tts/hf/model?repoId=${encodeURIComponent(repoId)}`);
+  },
+
+  async verifyHfToken(payload: {
+    token?: string;
+    save?: boolean;
+  }): Promise<{ account: HfAccountInfo; config: TtsPublicConfig }> {
+    return fetchJson("/api/tts/hf/verify-token", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async installHfTtsModel(repoId: string): Promise<{ job: HfInstallJob }> {
+    return fetchJson("/api/tts/hf/install", {
+      method: "POST",
+      body: JSON.stringify({ repoId }),
+    });
+  },
+
+  async getHfInstallJob(jobId: string): Promise<{ job: HfInstallJob }> {
+    return fetchJson(`/api/tts/hf/install/${encodeURIComponent(jobId)}`);
+  },
+
+  async cancelHfInstallJob(jobId: string): Promise<{ job: HfInstallJob }> {
+    return fetchJson(`/api/tts/hf/install/${encodeURIComponent(jobId)}/cancel`, {
+      method: "POST",
+      body: "{}",
+    });
+  },
+
+  async uninstallHfTtsModel(repoId: string): Promise<{ uninstalled: boolean; repoId: string }> {
+    return fetchJson("/api/tts/hf/uninstall", {
+      method: "POST",
+      body: JSON.stringify({ repoId }),
+    });
+  },
+
+  async installTtsRuntimePreset(preset: RuntimeInstallPreset): Promise<{
+    ok: boolean;
+    preset: RuntimeInstallPreset;
+    packages: string[];
+    output: string;
+    hardware: TtsHardwareProfile;
+  }> {
+    return fetchJson("/api/tts/runtime/install", {
+      method: "POST",
+      body: JSON.stringify({ preset }),
+    });
+  },
+
+  async uninstallTtsRuntimePreset(preset: RuntimeInstallPreset): Promise<{
+    ok: boolean;
+    preset: RuntimeInstallPreset;
+    packages: string[];
+    output: string;
+    hardware: TtsHardwareProfile;
+  }> {
+    return fetchJson("/api/tts/runtime/uninstall", {
+      method: "POST",
+      body: JSON.stringify({ preset }),
     });
   },
 
@@ -781,7 +1290,9 @@ export const studioApi = {
     voiceId?: string;
     language?: string;
     speed?: number;
+    pitch?: number;
     modelId?: string;
+    stylePrompt?: string;
     stability?: number;
     similarityBoost?: number;
     style?: number;
@@ -799,7 +1310,7 @@ export const studioApi = {
     });
     if (!res.ok) {
       if (res.status === 401) {
-        remoteAuthRequiredListener?.("Sesión remota requerida para pre-escuchar TTS.");
+        remoteAuthRequiredListener?.(tx("Sesión remota requerida para pre-escuchar TTS."));
       }
       const txt = await res.text().catch(() => "");
       throw new Error(txt || `TTS preview failed (${res.status})`);
@@ -815,7 +1326,9 @@ export const studioApi = {
       voiceId?: string;
       language?: string;
       speed?: number;
+      pitch?: number;
       modelId?: string;
+      stylePrompt?: string;
       stability?: number;
       similarityBoost?: number;
       style?: number;
@@ -856,7 +1369,9 @@ export const studioApi = {
       voiceId?: string;
       language?: string;
       speed?: number;
+      pitch?: number;
       modelId?: string;
+      stylePrompt?: string;
       stability?: number;
       similarityBoost?: number;
       style?: number;
@@ -898,6 +1413,8 @@ export const studioApi = {
     port?: number;
     mcpHttpEnabled?: boolean;
     mcpAuthEnabled?: boolean;
+    mcpAutoApproveTools?: boolean;
+    mcpToolProfile?: McpToolProfile;
     tunnelProvider?: TunnelProvider;
     tunnelAutoStart?: boolean;
     ngrokAuthtoken?: string;
@@ -1106,7 +1623,224 @@ export const studioApi = {
       body: JSON.stringify({ ...(channel ? { channel } : {}), wait }),
     });
   },
+
+  async audioJumpCut(
+    projectId: string,
+    payload: {
+      trackId: string;
+      clipId: string;
+      noiseDb?: number;
+      minSilenceSec?: number;
+      padSec?: number;
+      syncSubtitles?: boolean;
+      syncScenes?: boolean;
+    },
+  ): Promise<{
+    ok: boolean;
+    removedSec: number;
+    cutsCount: number;
+    silencesDetected: number;
+    project: Project;
+    receipt?: EditReceipt;
+  }> {
+    return fetchJson(`/api/projects/${encodeURIComponent(projectId)}/audio/jump-cut`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async detectAudioBeats(
+    projectId: string,
+    payload?: {
+      trackId?: string;
+      clipId?: string;
+      alignScenes?: boolean;
+      addMarkers?: boolean;
+    },
+  ): Promise<{
+    ok: boolean;
+    beatGrid: {
+      bpm: number;
+      beats: number[];
+      strongBeats: number[];
+      sourceClipId?: string;
+      sourceAssetId?: string;
+      snapEnabled: boolean;
+    };
+    project: Project;
+    receipt: EditReceipt;
+  }> {
+    return fetchJson(`/api/projects/${encodeURIComponent(projectId)}/audio/beats`, {
+      method: "POST",
+      body: JSON.stringify(payload ?? {}),
+    });
+  },
+
+  async listBrandKits(): Promise<{ kits: BrandKit[] }> {
+    return fetchJson("/api/brand-kits");
+  },
+
+  async saveBrandKit(kit: BrandKitInput): Promise<{ kit: BrandKit; kits: BrandKit[] }> {
+    return fetchJson("/api/brand-kits", {
+      method: "POST",
+      body: JSON.stringify(kit),
+    });
+  },
+
+  async deleteBrandKit(kitId: string): Promise<{ ok: boolean; kits: BrandKit[] }> {
+    return fetchJson(`/api/brand-kits/${encodeURIComponent(kitId)}`, {
+      method: "DELETE",
+    });
+  },
+
+  async applyBrandKit(
+    projectId: string,
+    kitId: string,
+  ): Promise<{ ok: boolean; kit: BrandKit; project: Project; receipt: EditReceipt }> {
+    return fetchJson(
+      `/api/projects/${encodeURIComponent(projectId)}/brand-kits/${encodeURIComponent(kitId)}/apply`,
+      { method: "POST", body: JSON.stringify({ requestSource: "ui" }) },
+    );
+  },
+
+  async generateThumbnail(
+    projectId: string,
+    payload: ThumbnailRequestPayload,
+  ): Promise<{
+    ok: boolean;
+    filename: string;
+    downloadUrl: string;
+    width: number;
+    height: number;
+    pngDataUrl: string;
+  }> {
+    return fetchJson(`/api/projects/${encodeURIComponent(projectId)}/thumbnail`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getExportStoriaUrl(projectId: string, asTemplate = false): string {
+    return `/api/projects/${encodeURIComponent(projectId)}/export-storia${asTemplate ? "?template=true" : ""}`;
+  },
+
+  async importStoriaPackage(payload: {
+    base64: string;
+    projectId?: string;
+    name?: string;
+  }): Promise<{ ok: boolean; project: Project; importedAssets: number }> {
+    return fetchJson("/api/projects/import-storia", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async listCommunityPacks(): Promise<{ packs: InstalledCommunityPack[] }> {
+    return fetchJson("/api/community-packs");
+  },
+
+  async installCommunityPack(payload: {
+    archiveBase64?: string;
+    manifest?: unknown;
+  }): Promise<{ ok: boolean; pack: InstalledCommunityPack; packs: InstalledCommunityPack[] }> {
+    return fetchJson("/api/community-packs/install", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async deleteCommunityPack(packId: string): Promise<{ ok: boolean; packs: InstalledCommunityPack[] }> {
+    return fetchJson(`/api/community-packs/${encodeURIComponent(packId)}`, {
+      method: "DELETE",
+    });
+  },
 };
+
+export interface BrandKit {
+  id: string;
+  name: string;
+  description: string;
+  createdAt: string;
+  updatedAt: string;
+  palette: {
+    background: string;
+    primary: string;
+    accent: string;
+    text: string;
+    stroke: string;
+  };
+  fontFamily: string;
+  headingFont: string;
+  animationStyle: string;
+  subtitlePresetId: string;
+  aspectRatio: "9:16" | "16:9" | "1:1" | "custom";
+  fps: 24 | 30 | 60;
+  narrator?: {
+    ttsProvider?: string;
+    voiceId?: string;
+    language: string;
+    speed: number;
+  };
+  watermark?: {
+    enabled: boolean;
+    text: string;
+    position: "top_left" | "top_right" | "bottom_left" | "bottom_right";
+    opacity: number;
+  };
+  introText?: string;
+  outroText?: string;
+}
+
+export type BrandKitInput = Omit<BrandKit, "id" | "createdAt" | "updatedAt"> & { id?: string };
+
+export interface ThumbnailRequestPayload {
+  timeSec: number;
+  aspectRatio: "16:9" | "9:16" | "1:1";
+  headline?: string;
+  subheadline?: string;
+  badgeText?: string;
+  accentColor?: string;
+  textColor?: string;
+  contrastBoost?: number;
+  saturationBoost?: number;
+  vignette?: boolean;
+  borderAccent?: boolean;
+  burnSubtitles?: boolean;
+}
+
+export interface InstalledCommunityPack {
+  format: "storia-community-pack-v1";
+  id: string;
+  name: string;
+  version: string;
+  author: string;
+  license: string;
+  description: string;
+  installedAt: string;
+  props: {
+    id: string;
+    name: string;
+    category: "prop" | "background" | "icon";
+    svgCode: string;
+    scaleMode: "linear" | "nearest";
+  }[];
+  subtitlePresets: {
+    id: string;
+    name: string;
+    description: string;
+    patch: Record<string, unknown>;
+  }[];
+  characters: Record<string, unknown>[];
+  themes: {
+    id: string;
+    name: string;
+    background: string;
+    gradientTop: string;
+    gradientBottom: string;
+    accent: string;
+    textColor: string;
+  }[];
+}
 
 export type UpdateChannel = "stable" | "nightly";
 
@@ -1277,6 +2011,16 @@ export type ProjectSocketMessage =
       source?: string;
       asset: Asset;
       svgCode: string;
+    }
+  | {
+      type: "mcp.activity";
+      projectId: string;
+      status: "running" | "done" | "error";
+      toolName?: string;
+      summary: string;
+      receiptId?: string;
+      snapshotId?: string;
+      timestamp: string;
     };
 
 export function connectProjectSocket(
@@ -1289,15 +2033,35 @@ export function connectProjectSocket(
   let closed = false;
   let ws: WebSocket | null = null;
   let retryTimer: number | null = null;
+  let retryAttempt = 0;
+
+  const scheduleReconnect = () => {
+    if (closed || retryTimer !== null) return;
+    const isHidden = typeof document !== "undefined" && document.visibilityState === "hidden";
+    const baseDelay = Math.min(15_000, 2_000 * 2 ** Math.min(retryAttempt, 3));
+    const delayMs = isHidden ? Math.max(baseDelay, 30_000) : baseDelay;
+    retryAttempt = Math.min(retryAttempt + 1, 6);
+    retryTimer = window.setTimeout(() => {
+      retryTimer = null;
+      connect();
+    }, delayMs);
+  };
 
   const connect = () => {
     if (closed) return;
+    if (retryTimer !== null) {
+      window.clearTimeout(retryTimer);
+      retryTimer = null;
+    }
     handlers.onStatus("connecting");
     const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
     const url = `${proto}//${window.location.host}/ws/projects/${encodeURIComponent(projectId)}`;
     ws = new WebSocket(url);
 
-    ws.onopen = () => handlers.onStatus("connected");
+    ws.onopen = () => {
+      retryAttempt = 0;
+      handlers.onStatus("connected");
+    };
     ws.onmessage = (evt) => {
       try {
         const msg = JSON.parse(String(evt.data)) as ProjectSocketMessage;
@@ -1308,17 +2072,34 @@ export function connectProjectSocket(
     };
     ws.onerror = () => handlers.onStatus("offline");
     ws.onclose = () => {
+      ws = null;
       if (closed) return;
       handlers.onStatus("offline");
-      retryTimer = window.setTimeout(connect, 2500);
+      scheduleReconnect();
     };
   };
+
+  const triggerImmediateRetry = () => {
+    if (closed || ws !== null || retryTimer === null) return;
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+    retryAttempt = 0;
+    connect();
+  };
+
+  window.addEventListener("online", triggerImmediateRetry);
+  document.addEventListener("visibilitychange", triggerImmediateRetry);
 
   connect();
 
   return () => {
     closed = true;
-    if (retryTimer !== null) window.clearTimeout(retryTimer);
+    window.removeEventListener("online", triggerImmediateRetry);
+    document.removeEventListener("visibilitychange", triggerImmediateRetry);
+    if (retryTimer !== null) {
+      window.clearTimeout(retryTimer);
+      retryTimer = null;
+    }
     ws?.close();
+    ws = null;
   };
 }

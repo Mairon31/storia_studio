@@ -2,8 +2,12 @@ import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { promisify } from "node:util";
 import zlib from "node:zlib";
+
+const gunzipAsync = promisify(zlib.gunzip);
 import {
+  atomicRenameWithRetry,
   isDesktopAppRuntime,
   REPO_RUNTIME_ROOT,
   resolveDefaultRuntimeReleasesDir,
@@ -11,6 +15,7 @@ import {
   resolveDefaultUpdatesDir,
   resolveDesktopBootstrapConfigPath,
 } from "./dataPaths.js";
+import { DEFAULT_LOCALE, SupportedLocale, tServer } from "./i18n.js";
 import { safeFetchPublicUrl } from "./secretVault.js";
 
 export type UpdateChannel = "stable" | "nightly";
@@ -118,6 +123,7 @@ const USER_AGENT = "StoriaStudio-Updater/0.2 (+https://github.com/Mairon31/stori
 export function resolvePlatformKey(platform = process.platform, arch = process.arch): string {
   if (platform === "win32") return "windows-x64";
   if (platform === "darwin") return arch === "arm64" ? "macos-arm64" : "macos-x64";
+  if (platform === "linux" && arch === "arm64") return "linux-arm64";
   return "linux-x64";
 }
 
@@ -161,6 +167,7 @@ function inferPlatformForAsset(filename: string): string | null {
     return "macos-arm64";
   }
   if (lower.endsWith(".appimage") || lower.endsWith(".deb") || lower.endsWith(".rpm")) {
+    if (lower.includes("aarch64") || lower.includes("arm64")) return "linux-arm64";
     return "linux-x64";
   }
   return null;
@@ -199,14 +206,17 @@ function parseTarOctal(buf: Buffer, start: number, len: number): number {
 }
 
 function parsePaxPath(paxBuf: Buffer): string | null {
-  const text = paxBuf.toString("utf8");
+  // POSIX PAX record lengths are counted in UTF-8 bytes, NOT JS UTF-16 code units.
   let idx = 0;
-  while (idx < text.length) {
-    const space = text.indexOf(" ", idx);
+  while (idx < paxBuf.length) {
+    const space = paxBuf.indexOf(0x20, idx);
     if (space < 0) break;
-    const recLen = Number.parseInt(text.slice(idx, space), 10);
-    if (!Number.isFinite(recLen) || recLen <= 0) break;
-    const record = text.slice(space + 1, idx + recLen).replace(/\n$/, "");
+    const recLen = Number.parseInt(paxBuf.subarray(idx, space).toString("ascii"), 10);
+    if (!Number.isFinite(recLen) || recLen <= 0 || idx + recLen > paxBuf.length) break;
+    const record = paxBuf
+      .subarray(space + 1, idx + recLen)
+      .toString("utf8")
+      .replace(/\n$/, "");
     if (record.startsWith("path=")) {
       return record.slice(5);
     }
@@ -220,7 +230,8 @@ function parsePaxPath(paxBuf: Buffer): string | null {
  * Rejects path traversal (`..`), absolute paths, symlinks, hardlinks, and device nodes.
  */
 export async function extractTarGzSafely(gzipBuffer: Buffer, destDir: string): Promise<number> {
-  const tarBuf = zlib.gunzipSync(gzipBuffer);
+  const MAX_TOTAL_BYTES = 512 * 1024 * 1024;
+  const tarBuf = await gunzipAsync(gzipBuffer, { maxOutputLength: MAX_TOTAL_BYTES + 16 * 1024 * 1024 });
   const resolvedDest = path.resolve(destDir);
   await fs.mkdir(resolvedDest, { recursive: true });
 
@@ -228,7 +239,6 @@ export async function extractTarGzSafely(gzipBuffer: Buffer, destDir: string): P
   let pendingLongName: string | null = null;
   let extractedFiles = 0;
   let totalBytes = 0;
-  const MAX_TOTAL_BYTES = 512 * 1024 * 1024;
 
   while (offset + 512 <= tarBuf.length) {
     // Check for 512-byte zero EOF block
@@ -242,9 +252,12 @@ export async function extractTarGzSafely(gzipBuffer: Buffer, destDir: string): P
     if (allZero) break;
 
     const rawName = parseNullTermAscii(tarBuf, offset, 100);
+    const mode = parseTarOctal(tarBuf, offset + 100, 8);
     const size = parseTarOctal(tarBuf, offset + 124, 12);
     const typeFlag = String.fromCharCode(tarBuf[offset + 156] || 48);
-    const prefix = parseNullTermAscii(tarBuf, offset + 345, 155);
+    const magic = tarBuf.subarray(offset + 257, offset + 263).toString("ascii");
+    // Only POSIX USTAR ("ustar\0") stores a path prefix at offset 345; GNU tar ("ustar ") uses those bytes for atime/ctime.
+    const prefix = magic === "ustar\0" ? parseNullTermAscii(tarBuf, offset + 345, 155) : "";
 
     const dataStart = offset + 512;
     const dataEnd = dataStart + size;
@@ -303,6 +316,9 @@ export async function extractTarGzSafely(gzipBuffer: Buffer, destDir: string): P
       }
       await fs.mkdir(path.dirname(targetPath), { recursive: true });
       await fs.writeFile(targetPath, tarBuf.subarray(dataStart, dataEnd));
+      if (process.platform !== "win32" && (mode & 0o111) !== 0) {
+        await fs.chmod(targetPath, (mode & 0o777) || 0o755).catch(() => {});
+      }
       extractedFiles++;
     }
   }
@@ -310,10 +326,24 @@ export async function extractTarGzSafely(gzipBuffer: Buffer, destDir: string): P
   return extractedFiles;
 }
 
+function parseSha256SumsText(text: string): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    const m = line.match(/^([0-9a-fA-F]{64})\s+\*?(.+)$/);
+    if (!m) continue;
+    const hash = m[1]!.toLowerCase();
+    const fname = path.basename(m[2]!.trim());
+    if (fname) map.set(fname.toLowerCase(), hash);
+  }
+  return map;
+}
+
 function parseGithubApiRelease(
   raw: Record<string, unknown>,
   channel: UpdateChannel,
   repo: string,
+  shaMap?: Map<string, string>,
 ): ReleaseManifest {
   const tag = String(raw.tag_name ?? (channel === "nightly" ? "nightly" : "v0.0.0"));
   const name = String(raw.name ?? tag);
@@ -330,7 +360,7 @@ function parseGithubApiRelease(
   const commitShort = commitSha ? commitSha.slice(0, 7) : "";
 
   const versionMatch = tag.match(/v?(\d+\.\d+\.\d+)/) ?? name.match(/v?(\d+\.\d+\.\d+)/);
-  const baseVer = versionMatch?.[1] ?? "0.2.2";
+  const baseVer = versionMatch?.[1] ?? "0.2.3";
   const version = channel === "nightly" && commitShort ? `${baseVer}-nightly.${commitShort}` : baseVer;
 
   const assets: Record<string, RemotePlatformAsset> = {};
@@ -341,16 +371,21 @@ function parseGithubApiRelease(
     const url = String(a.browser_download_url ?? "");
     const size = Number(a.size ?? 0);
     if (!filename || !url) continue;
+    const digestRaw = typeof a.digest === "string" ? a.digest.replace(/^sha256:/i, "").trim().toLowerCase() : "";
+    const resolvedSha =
+      (digestRaw.length === 64 && /^[0-9a-f]{64}$/.test(digestRaw) ? digestRaw : "") ||
+      shaMap?.get(filename.toLowerCase()) ||
+      "";
     const kind = classifyAssetKind(filename);
     if (kind === "runtime") {
-      runtime = { filename, url, sha256: "", size, kind: "runtime" };
+      runtime = { filename, url, sha256: resolvedSha, size, kind: "runtime" };
       continue;
     }
     const plat = inferPlatformForAsset(filename);
     if (!plat) continue;
     const prev = assets[plat];
     if (!prev || assetPriority(kind) > assetPriority(prev.kind)) {
-      assets[plat] = { filename, url, sha256: "", size, kind };
+      assets[plat] = { filename, url, sha256: resolvedSha, size, kind };
     }
   }
 
@@ -407,14 +442,18 @@ export class UpdateManager {
     this.fetchImpl = options.fetchImpl;
   }
 
-  private async doFetch(url: string, headers: Record<string, string> = {}): Promise<Response> {
+  private async doFetch(
+    url: string,
+    headers: Record<string, string> = {},
+    timeoutMs = 45_000,
+  ): Promise<Response> {
     const mergedHeaders = { "User-Agent": USER_AGENT, ...headers };
     if (this.fetchImpl) {
       return this.fetchImpl(url, { headers: mergedHeaders });
     }
     const { res } = await safeFetchPublicUrl(url, {
       headers: mergedHeaders,
-      signal: AbortSignal.timeout(45_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     return res;
   }
@@ -424,13 +463,14 @@ export class UpdateManager {
    * and an older manifest encoded spaces as `%20`, retries transparently with `.` and `-`.
    */
   private async fetchAssetWithGithubSpaceFallback(url: string): Promise<Response> {
-    const primary = await this.doFetch(url, { Accept: "application/octet-stream" });
+    const assetTimeoutMs = 10 * 60_000;
+    const primary = await this.doFetch(url, { Accept: "application/octet-stream" }, assetTimeoutMs);
     if (primary.status !== 404 || !url.includes("%20")) {
       return primary;
     }
     for (const replacement of [".", "-"]) {
       const altUrl = url.replace(/%20/g, replacement);
-      const altRes = await this.doFetch(altUrl, { Accept: "application/octet-stream" });
+      const altRes = await this.doFetch(altUrl, { Accept: "application/octet-stream" }, assetTimeoutMs);
       if (altRes.ok) return altRes;
     }
     return primary;
@@ -439,7 +479,7 @@ export class UpdateManager {
   async getInstalledBuildInfo(): Promise<InstalledBuildInfo> {
     if (this.buildInfoCache) return { ...this.buildInfoCache };
 
-    let version = "0.2.2";
+    let version = "0.2.3";
     let channel: UpdateChannel =
       process.env.STORIA_BUILD_CHANNEL === "nightly" ? "nightly" : "stable";
     let commitSha = (process.env.STORIA_BUILD_COMMIT ?? "").trim();
@@ -478,6 +518,7 @@ export class UpdateManager {
             cwd: REPO_RUNTIME_ROOT,
             encoding: "utf8",
             stdio: ["ignore", "pipe", "ignore"],
+            windowsHide: true,
           }).trim();
         } catch {
           // ignore if git is unavailable
@@ -541,7 +582,11 @@ export class UpdateManager {
     return { ...next };
   }
 
-  private async fetchManifestForChannel(repo: string, channel: UpdateChannel): Promise<ReleaseManifest> {
+  private async fetchManifestForChannel(
+    repo: string,
+    channel: UpdateChannel,
+    locale: SupportedLocale = DEFAULT_LOCALE,
+  ): Promise<ReleaseManifest> {
     const manifestUrl =
       channel === "nightly"
         ? `https://github.com/${repo}/releases/download/nightly/latest-nightly.json`
@@ -584,39 +629,61 @@ export class UpdateManager {
       if (apiRes.status === 404) {
         throw new Error(
           channel === "nightly"
-            ? "Todavía no hay ninguna compilación Nightly publicada en GitHub Releases."
-            : "Todavía no hay ningún lanzamiento estable publicado en GitHub Releases.",
+            ? tServer(locale, "update_no_nightly_release")
+            : tServer(locale, "update_no_stable_release"),
         );
       }
-      throw new Error(`GitHub Releases devolvió HTTP ${apiRes.status}.`);
+      throw new Error(tServer(locale, "update_http_error", { status: apiRes.status }));
     }
     const raw = (await apiRes.json()) as Record<string, unknown>;
-    return parseGithubApiRelease(raw, channel, repo);
+    let shaMap: Map<string, string> | undefined;
+    const rawAssets = Array.isArray(raw.assets) ? (raw.assets as Record<string, unknown>[]) : [];
+    const sumsAsset = rawAssets.find((a) => String(a.name ?? "").toUpperCase() === "SHA256SUMS.TXT");
+    const sumsUrl = sumsAsset ? String(sumsAsset.browser_download_url ?? "") : "";
+    if (sumsUrl) {
+      try {
+        const sumsRes = await this.doFetch(sumsUrl, { Accept: "text/plain,*/*" }, 20_000);
+        if (sumsRes.ok) {
+          shaMap = parseSha256SumsText(await sumsRes.text());
+        }
+      } catch {
+        // Optional checksum file lookup failed
+      }
+    }
+    return parseGithubApiRelease(raw, channel, repo, shaMap);
   }
 
-  async checkForUpdates(channelOverride?: UpdateChannel): Promise<UpdateCheckResult> {
+  async checkForUpdates(
+    channelOverride?: UpdateChannel,
+    locale: SupportedLocale = DEFAULT_LOCALE,
+  ): Promise<UpdateCheckResult> {
     const current = await this.getInstalledBuildInfo();
     const cfg = await this.getConfig();
     const channel = channelOverride ?? cfg.channel;
     const checkedAt = new Date().toISOString();
 
     try {
-      const manifest = await this.fetchManifestForChannel(current.repo, channel);
+      const manifest = await this.fetchManifestForChannel(current.repo, channel, locale);
       const asset = manifest.assets[current.platformKey] ?? null;
       const runtime = manifest.runtime ?? null;
       const switchingChannel = current.channel !== channel;
 
       let updateAvailable = false;
-      let reason = "Ya tienes la versión más reciente instalada.";
+      let reason = tServer(locale, "update_up_to_date");
 
       if (channel === "nightly") {
         const baseCmp = compareSemver(manifest.version, current.version);
         if (switchingChannel) {
           updateAvailable = true;
-          reason = `Cambiarás del canal Estable al último build Nightly (${manifest.commitShort || manifest.version}).`;
+          reason = tServer(locale, "update_switch_to_nightly", {
+            target: manifest.commitShort || manifest.version,
+          });
         } else if (baseCmp < 0) {
           updateAvailable = false;
-          reason = `Tu versión actual (v${current.version}) es más reciente que el último build Nightly publicado (v${manifest.version}).`;
+          reason = tServer(locale, "update_newer_local_than_nightly", {
+            current: current.version,
+            remote: manifest.version,
+          });
         } else if (manifest.commitSha && current.commitSha) {
           const remoteSha = manifest.commitSha.trim().toLowerCase();
           const localSha = current.commitSha.trim().toLowerCase();
@@ -627,14 +694,21 @@ export class UpdateManager {
               (remoteSha.startsWith(localSha) || localSha.startsWith(remoteSha)));
           if (sameCommit) {
             updateAvailable = false;
-            reason = `Ya tienes la compilación Nightly más reciente instalada (${current.commitShort}).`;
+            reason = tServer(locale, "update_up_to_date_nightly", {
+              commit: current.commitShort,
+            });
           } else {
             updateAvailable = true;
-            reason = `Hay un nuevo commit en master (${manifest.commitShort}) más reciente que tu instalación actual (${current.commitShort}).`;
+            reason = tServer(locale, "update_new_nightly_commit", {
+              remote: manifest.commitShort,
+              current: current.commitShort,
+            });
           }
         } else if (!current.commitSha && manifest.commitSha) {
           updateAvailable = true;
-          reason = `Nueva compilación Nightly disponible (${manifest.commitShort}).`;
+          reason = tServer(locale, "update_new_nightly_available", {
+            remote: manifest.commitShort,
+          });
         } else if (
           !manifest.commitSha &&
           current.builtAt &&
@@ -642,19 +716,24 @@ export class UpdateManager {
           Date.parse(manifest.publishedAt) > Date.parse(current.builtAt) + 60_000
         ) {
           updateAvailable = true;
-          reason = `Hay una compilación Nightly más reciente publicada el ${manifest.publishedAt}.`;
+          reason = tServer(locale, "update_new_nightly_published", {
+            publishedAt: manifest.publishedAt,
+          });
         }
       } else {
         const cmp = compareSemver(manifest.version, current.version);
         if (switchingChannel) {
           updateAvailable = true;
-          reason = `Cambiarás del canal Nightly a la versión estable v${manifest.version}.`;
+          reason = tServer(locale, "update_switch_to_stable", { version: manifest.version });
         } else if (cmp > 0) {
           updateAvailable = true;
-          reason = `Nueva versión estable disponible: v${manifest.version} (actual: v${current.version}).`;
+          reason = tServer(locale, "update_new_stable", {
+            remote: manifest.version,
+            current: current.version,
+          });
         } else {
           updateAvailable = false;
-          reason = `Ya tienes la versión estable más reciente instalada (v${current.version}).`;
+          reason = tServer(locale, "update_up_to_date_stable", { version: current.version });
         }
       }
 
@@ -723,9 +802,9 @@ export class UpdateManager {
       activeRuntimeDir: path.resolve(extractedRuntimeDir),
       ...(bundledStamp ? { bundledRuntimeStamp: bundledStamp } : {}),
     };
-    const tmpPath = `${this.bootstrapConfigPath}.tmp`;
+    const tmpPath = `${this.bootstrapConfigPath}.tmp-${process.pid}-${crypto.randomBytes(6).toString("hex")}`;
     await fs.writeFile(tmpPath, JSON.stringify(payload, null, 2) + "\n", "utf8");
-    await fs.rename(tmpPath, this.bootstrapConfigPath);
+    await atomicRenameWithRetry(tmpPath, this.bootstrapConfigPath);
   }
 
   private async pruneOldRuntimeReleases(keepDir: string): Promise<void> {
@@ -750,7 +829,10 @@ export class UpdateManager {
     }
   }
 
-  async downloadUpdate(channelOverride?: UpdateChannel): Promise<UpdateDownloadState> {
+  async downloadUpdate(
+    channelOverride?: UpdateChannel,
+    locale: SupportedLocale = DEFAULT_LOCALE,
+  ): Promise<UpdateDownloadState> {
     if (this.activeDownloadPromise) {
       return this.activeDownloadPromise;
     }
@@ -763,7 +845,7 @@ export class UpdateManager {
         this.lastCheck.channel === targetChannel &&
         (this.lastCheck.runtime || this.lastCheck.asset)
           ? this.lastCheck
-          : await this.checkForUpdates(targetChannel);
+          : await this.checkForUpdates(targetChannel, locale);
 
       // Prefer internal runtime package (`storia-runtime-*.tar.gz`) for seamless in-place updates;
       // fall back to platform installer only for legacy releases without a runtime archive.
@@ -780,7 +862,10 @@ export class UpdateManager {
           percent: 0,
           error:
             check.error ??
-            `No se encontró un paquete de actualización compatible para tu plataforma (${check.current.platformKey}) en el canal ${targetChannel}.`,
+            tServer(locale, "update_no_package", {
+              platform: check.current.platformKey,
+              channel: targetChannel,
+            }),
         };
         return { ...this.downloadState };
       }
@@ -804,11 +889,7 @@ export class UpdateManager {
       try {
         const res = await this.fetchAssetWithGithubSpaceFallback(chosenAsset.url);
         if (!res.ok) {
-          throw new Error(
-            installKind === "runtime"
-              ? `Error al descargar los archivos de actualización (HTTP ${res.status}).`
-              : `Error al descargar el instalador (HTTP ${res.status}).`,
-          );
+          throw new Error(tServer(locale, "update_download_failed", { status: res.status }));
         }
 
         const headerTotal = Number(res.headers.get("content-length") ?? 0);
@@ -850,14 +931,17 @@ export class UpdateManager {
           const expected = chosenAsset.sha256.trim().toLowerCase();
           if (computedSha !== expected) {
             throw new Error(
-              `Verificación SHA-256 fallida (esperado ${expected.slice(0, 12)}…, obtenido ${computedSha.slice(0, 12)}…). Descarga cancelada por seguridad.`,
+              tServer(locale, "update_sha_failed", {
+                expected: expected.slice(0, 12),
+                actual: computedSha.slice(0, 12),
+              }),
             );
           }
         }
 
         const fullBuf = Buffer.concat(chunks);
         await fs.writeFile(tmpPath, fullBuf);
-        await fs.rename(tmpPath, destPath);
+        await atomicRenameWithRetry(tmpPath, destPath);
 
         let extractedRuntimeDir: string | undefined;
         if (installKind === "runtime") {
@@ -881,7 +965,7 @@ export class UpdateManager {
             await fs.access(serverEntry);
             await fs.access(studioIndex);
 
-            await fs.rename(stagingDir, finalDir);
+            await atomicRenameWithRetry(stagingDir, finalDir);
             await this.activateRuntimeInBootstrap(finalDir);
             await this.pruneOldRuntimeReleases(finalDir);
             extractedRuntimeDir = finalDir;

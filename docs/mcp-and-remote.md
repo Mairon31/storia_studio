@@ -1,60 +1,121 @@
-# Referencia técnica: MCP para IAs y acceso remoto
+# MCP Technical Reference & Remote Access
 
-Storia Studio implementa el estándar **Model Context Protocol (MCP `2025-11-25`)** sobre `stdio` y **Streamable HTTP (`/mcp`)** con autenticación **OAuth 2.1 + PKCE (`S256`)**, **Dynamic Client Registration (RFC 7591)** y **Client ID Metadata Documents (CIMD)** para compatibilidad completa con:
-
-- **Claude Code CLI** y **Claude (Web / Desktop)**
-- **ChatGPT Web** (*Apps & Connectors*) y **OpenAI Codex CLI**
-- **Gemini Web** y **Google Antigravity**
-- **OpenCode**, **Cursor**, **Windsurf** y **VS Code**
-
-> ¿Buscas una guía práctica para montar tu primer video con una IA? Ve directo al **[Tutorial paso a paso de MCP](./mcp-tutorial.md)**.
+Storia Studio natively implements the **Model Context Protocol (MCP)** (`2025-11-25`) so AI clients (**Claude Code**, **Claude Web/Desktop**, **ChatGPT**, **Codex CLI**, **OpenCode**, **Google Antigravity**, **Gemini**, **Cursor**) can inspect rendered frames, edit scenes, manage Brand Kits, sync subtitles, import assets, trigger MP4 exports, and automate **social media publishing & scheduling** live.
 
 ---
 
-## 1. Endpoints de descubrimiento y autorización
+## 1. Local Mode (`stdio`)
 
-El servidor local expone todos los endpoints estándar requeridos por clientes web y CLI:
+1. Build the workspace (`pnpm build`).
+2. Use `scripts/mcp-config.example.json` pointing to `apps/mcp/dist/index.js`:
 
-| Endpoint | Estándar / Uso |
+```json
+{
+  "mcpServers": {
+    "storia-studio": {
+      "command": "node",
+      "args": ["/path/to/storia_studio/apps/mcp/dist/index.js"],
+      "env": {
+        "STORIA_SERVER_HOST": "127.0.0.1",
+        "STORIA_SERVER_PORT": "4310"
+      }
+    }
+  }
+}
+```
+
+---
+
+## 2. Remote Mode (`Streamable HTTP` at `/mcp`, OAuth 2.1 & CIMD)
+
+Open **Settings › Remote (Tunnel)** or **Settings › MCP for AIs**:
+
+- **Integrated HTTPS Tunnels:** supports **Cloudflare Tunnel** (recommended for web AI connectors and social video staging) and **ngrok**, with 1-click binary installation.
+- **Standards Compliance:**
+  - **RFC 9728** Protected Resource Metadata (`/.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/mcp`).
+  - **RFC 8414 & OIDC** Authorization Server Metadata with `client_id_metadata_document_supported: true`.
+  - **OAuth 2.1 + PKCE (`S256`)** with Dynamic Client Registration (RFC 7591), RFC 8252 §7.3 ephemeral loopback port matching (Claude Code, Codex, OpenCode), and **CIMD** (Google Antigravity).
+  - **1-Click Mobile Link:** issues a signed `HttpOnly; SameSite=Lax; Secure` cookie for phone/tablet editing; rotating the link immediately revokes all active mobile sessions.
+
+![Settings — Local Network and Streamable HTTP /mcp configuration](./assets/screenshots/settings-network.png)
+*Local vs. LAN bind mode, port configuration, Streamable HTTP `/mcp` toggle, OAuth 2.1 + PKCE status, and masked Bearer token management in **Settings › Local Network (LAN)**.*
+
+---
+
+## 3. Cloudflare Persistent Tunnel (Named Token) & `502` Prevention
+
+If you want a permanent custom domain (for example, `https://studio.yourdomain.com`) for **MCP**, **mobile access**, **OAuth 2.0 Redirect URIs**, and **Instagram / Buffer / Metricool video staging**:
+
+1. Open [Cloudflare Zero Trust Dashboard](https://one.dash.cloudflare.com/) → **Networks → Tunnels → Create a tunnel → Cloudflared**.
+2. Copy the **Tunnel Token** (`eyJhIjoi...`).
+3. In **Public Hostname**, configure your domain route with the **exact Service URL shown inside Storia Studio**:
+   - **Service Type:** `HTTP` *(never `HTTPS` — Cloudflare terminates TLS automatically!)*
+   - **URL:** `127.0.0.1:4310` *(Storia Studio's local server, NOT Vite's `localhost:5173`!)*
+4. In Storia Studio → **Settings → Remote (Tunnel) → Cloudflare Tunnel**:
+   - Select **Persistent URL (Zero Trust Named Tunnel Token)**.
+   - Paste your **Tunnel Token** and your **Persistent Hostname** (e.g., `studio.yourdomain.com`).
+   - Click **Start tunnel now**.
+
+::: warning Avoiding `502 Bad Gateway` Errors
+Pointing the Cloudflare Public Hostname route to `https://localhost:5173` or `https://127.0.0.1:4310` causes **HTTP 502 Bad Gateway**, because Storia Studio serves plain local HTTP on `127.0.0.1:4310`. Storia Studio continuously inspects `cloudflared` ingress logs and shows a live diagnostic banner with the exact **Service URL** (`http://127.0.0.1:4310`) if your Cloudflare Dashboard route mismatches.
+:::
+
+![Settings — Cloudflare Persistent Tunnel and exact HTTP Service URL box](./assets/screenshots/settings-remote-tunnel.png)
+*The **Remote Connection** panel displays your active `cloudflared` installation, Persistent Zero Trust Named Token mode, IPv6 `[::1]` loopback bridge status, and the exact copyable HTTP **Service URL** to paste into Cloudflare Zero Trust Dashboard (default port `4310`).*
+
+### About `ngrok` Tunnel URL Discovery
+When using **ngrok**, Storia Studio automatically queries ngrok's live local API (`http://127.0.0.1:4040/api/tunnels`) to match the exact active HTTPS tunnel forwarding to Storia's port so the displayed Studio URL and `/mcp` URL are always accurate. For **ChatGPT Web** and **Claude Web**, prefer **Cloudflare Tunnel**, because free `*.ngrok-free.*` domains serve an HTML interstitial warning page that blocks OAuth 2.1 metadata discovery.
+
+---
+
+## 4. Auto Publisher MCP Tools (9 Dedicated Tools)
+
+In addition to timeline, casting, asset, subtitle, audio, and export tools, Storia Studio exposes **9 Auto Publisher MCP tools** so AI agents can manage end-to-end social distribution:
+
+| MCP Tool | Purpose |
 |---|---|
-| `GET /.well-known/oauth-protected-resource` y `/mcp` | RFC 9728 — Metadatos del recurso protegido (`/mcp`). |
-| `GET /.well-known/oauth-authorization-server` (+ alias `/mcp` y `openid-configuration`) | RFC 8414 — Metadatos del servidor OAuth 2.1 (`S256`, `client_id_metadata_document_supported: true`). |
-| `POST /oauth/register` | RFC 7591 — Registro dinámico de clientes (DCR). |
-| `GET` / `POST /oauth/authorize` | Pantalla local de consentimiento con CSRF y verificación de Token MCP. |
-| `POST /oauth/token` | Intercambio `authorization_code` + PKCE `S256` y rotación de `refresh_token`. |
-| `POST /oauth/revoke` | RFC 7009 — Revocación de tokens. |
-| `GET` / `POST` / `DELETE /mcp` (y `/mcp/`) | Transporte Streamable HTTP sin estado (JSON-RPC) + `401 WWW-Authenticate` con `resource_metadata`. |
+| `publish_video` | Export (if needed), generate metadata, and publish immediately across one or more connected accounts. |
+| `schedule_video` | Schedule a video on the Content Calendar at a specific ISO-8601 timestamp or at the AI Smart Scheduler's peak engagement slot. |
+| `cancel_publication` | Cancel a pending, scheduled, or retrying job before publication. |
+| `connect_platform` | Initiate a safe browser-approved OAuth 2.0 connection flow (or local Sandbox test account). |
+| `disconnect_platform` | Remove a connected account and wipe its encrypted credentials *(local desktop host only)*. |
+| `generate_metadata` | Generate platform-tailored titles, captions, descriptions, hashtags, keywords, and CTAs (5 tones, 6 languages). |
+| `get_analytics` | Fetch post-publication KPIs (views, watch time, retention, CTR, engagement, followers, top videos). |
+| `get_queue` | Inspect persistent queue jobs by state plus connected account status. |
+| `create_campaign` | Build a multi-day automated campaign (e.g., 20 videos over 30 days) using any growth preset. |
 
-### Compatibilidad avanzada incluida
-- **Puertos loopback efímeros (RFC 8252 §7.3):** permite puertos dinámicos en `localhost`, `127.0.0.1` y `[::1]` usados por **Claude Code**, **Codex CLI** y **OpenCode**.
-- **CIMD (Client ID Metadata Documents):** permite que clientes como **Google Antigravity** se autentiquen pasando su URL HTTPS como `client_id` sin registro previo, validado contra SSRF mediante `safeFetchPublicUrl`.
-- **Normalización de cabeceras HTTP:** normaliza `Accept` y `Content-Type` en `req.headers` y `req.rawHeaders` para evitar respuestas `406 Not Acceptable` en proxies o clientes estrictos.
+See the complete **[Auto Publisher Guide](./auto-publisher.md)** and **[Social Accounts Connection Guide](./social-accounts-guide.md)** for full details.
 
----
-
-## 2. Túneles HTTPS recomendados
-
-Desde **Ajustes › Remoto (Túnel)**:
-
-| Proveedor | Recomendado para | Nota importante |
-|---|---|---|
-| **Cloudflare Tunnel (`cloudflared`)** | **Todos los clientes (Recomendado)** | Sirve HTTPS limpio sin pantallas intersticiales; funciona con OAuth 2.1 en ChatGPT Web, Claude Web, Gemini Web y CLI. Soporta modo *Quick* gratis o *Zero Trust Named Tunnel* con dominio fijo. |
-| **ngrok** | Clientes CLI o dominios pagos sin pantalla intersticial | En cuentas gratuitas `*.ngrok-free.*`, ngrok inyecta HTML de advertencia que bloquea OAuth en navegadores/conectores web. Para CLI, Storia incluye automáticamente `ngrok-skip-browser-warning: true` en los snippets. |
-
-### Acceso remoto desde móvil o tablet (1 clic)
-Al activar cualquier túnel, **Ajustes › Remoto (Túnel)** muestra una **URL segura para móvil** (`/auth/remote?code=...`) que guarda una cookie firmada `HttpOnly; SameSite=Lax; Secure` (7 días) y limpia el código de la URL. Pulsar **Revocar** cierra al instante todas las sesiones móviles activas.
+![AI Automation and MCP Control Center](./assets/screenshots/ai-mcp-workspace.png)
+*Built-in **AI & MCP Control Center** showing auto-approve and tool profile parameters, harness config generator, and all 9 Auto Publisher MCP tools.*
 
 ---
 
-## 3. Protecciones de seguridad Zero-Trust
+## 5. TTS Suite & Hugging Face Model Hub MCP Tools
 
-- **Bóveda cifrada (`AES-256-GCM`):** las claves de API (TTS) y tokens de túnel se cifran en disco con una clave maestra local fuera del proyecto (`~/.storia-studio/.vault.key`).
-- **Aislamiento de administración local:** credenciales, túneles, OAuth, librerías, onboarding y actualizaciones solo aceptan peticiones directas desde el equipo local (`localhost` / `127.0.0.1`) sin cabeceras de proxy ni de cliente MCP (`403 Forbidden`).
-- **Restricción de disco en MCP HTTP:** sobre `/mcp` remoto se deshabilitan las herramientas de lectura/escritura arbitraria del disco local (`import_local_asset`, `replace_project_asset(local_file)`, `capture_frame(saveToPath)`).
-- **Anti-SSRF y Anti-XSS:** validación DNS/HTTPS en cada redirección y sanitización + CSP sandbox en SVGs.
+Storia Studio exposes **7 dedicated TTS & Model Hub MCP tools** (`90` tools total across the server) supporting all **12 TTS providers**:
 
-Consulta todos los detalles en la **[Política de seguridad](./security.md)**.
+| MCP Tool | Purpose |
+|---|---|
+| `list_tts_providers` | List all 12 TTS providers (`windows_sapi`, `macos_say`, `edge_tts`, `huggingface`, `gemini_tts`, `google_cloud_tts`, `elevenlabs`, `voicestudio`, `piper`, `kokoro`, `openai`, `custom_api`) with readiness status. |
+| `list_tts_voices` | List available voices for a provider (for `huggingface`, returns only locally installed models/voices). |
+| `inspect_tts_hub` | Inspect hardware/VRAM/RAM/disk diagnostics, Python/PyTorch/CUDA readiness, redacted Hugging Face auth status, locally installed models, curated hardware-scored catalog, and Python runtime presets. |
+| `search_huggingface_tts` | Search Hugging Face `text-to-speech` models filtered by query, language, sort order, and hardware compatibility (`onlyCompatible`). |
+| `inspect_huggingface_tts_model` | Inspect repository weight files, sizes, license, runtime, and hardware compatibility score for any `author/model` repo. |
+| `generate_tts_voice` | Synthesize narration into a `48 kHz` WAV asset and insert onto the timeline (supports `pitch`, `modelId`, `stylePrompt`, and optional Whisper subtitles). |
+| `generate_tts_from_subtitles` | Synthesize narration directly from existing project subtitles (`grouped` or `individual` per-cue synced mode). |
 
 ---
 
-[← Tutorial paso a paso MCP](./mcp-tutorial.md) · [Siguiente: Releases y actualizaciones →](./releases-and-updates.md)
+## 6. Zero-Trust Security Boundaries
+
+- **Encrypted Secret Vault (`AES-256-GCM`):** TTS API keys, tunnel tokens, Publer/Buffer/Metricool API keys, and social OAuth2 tokens are encrypted on disk with a machine-local 256-bit key (`~/.storia-studio/.vault.key`). Never exposed in plaintext over REST.
+- **Strict Local-Admin Isolation:** credential, bridge, social OAuth, tunnel, library, onboarding, language, and updater mutations require direct `127.0.0.1` loopback requests with no proxy or MCP headers (`403 Forbidden` otherwise).
+- **HTTP `/mcp` Disk Restriction:** arbitrary host filesystem read/write tools are disabled over remote HTTP `/mcp`.
+- **Anti-SSRF & Anti-XSS:** external downloads validate HTTPS + DNS on every redirect hop, and uploaded SVGs are sanitized and served with sandboxed CSP headers.
+
+See the full **[Security Policy](./security.md)** and **[Help Center & Troubleshooting](./troubleshooting.md)**.
+
+---
+
+[← Architecture](./architecture.md) · [Next: Releases & Updates →](./releases-and-updates.md)

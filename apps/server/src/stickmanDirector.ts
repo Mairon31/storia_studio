@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { BUILTIN_DIRECTION_GUIDES } from "./builtinDirectionGuides.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -291,23 +292,35 @@ export class StickmanDirectorBridge {
   }
 
   /**
-   * Lists available direction & reference guides in `references/*.md`.
+   * Lists available direction & reference guides in `references/*.md` plus built-in guides.
    */
   async listReferenceGuides(): Promise<string[]> {
+    const names = new Set<string>(Object.keys(BUILTIN_DIRECTION_GUIDES));
     try {
       const entries = await fs.readdir(this.referencesDir, { withFileTypes: true });
-      return entries
-        .filter((e) => e.isFile() && e.name.endsWith(".md"))
-        .map((e) => e.name)
-        .sort();
+      for (const e of entries) {
+        if (e.isFile() && e.name.endsWith(".md")) {
+          names.add(e.name);
+        }
+      }
     } catch {
-      return [];
+      // External references dir optional; built-in guides remain available
     }
+    return Array.from(names).sort();
   }
 
   async readReferenceGuide(filename: string, maxChars = 14000): Promise<{ filename: string; content: string; truncated: boolean } | null> {
     const safe = path.basename(filename);
     if (!safe.endsWith(".md")) return null;
+    const builtin = BUILTIN_DIRECTION_GUIDES[safe];
+    if (builtin) {
+      const truncated = builtin.length > maxChars;
+      return {
+        filename: safe,
+        content: truncated ? `${builtin.slice(0, maxChars)}\n\n[... truncado a ${maxChars} caracteres ...]` : builtin,
+        truncated,
+      };
+    }
     const full = path.resolve(this.referencesDir, safe);
     if (!full.startsWith(this.referencesDir)) return null;
     try {

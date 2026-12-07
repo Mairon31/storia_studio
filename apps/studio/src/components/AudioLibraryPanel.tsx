@@ -24,6 +24,7 @@ import {
   readDroppedFiles,
 } from "../lib/mediaPicker";
 import { useStudioStore } from "../store/useStudioStore";
+import { tx, useUiText } from "../i18n";
 
 type AudioSourceOptionId = "openverse" | "wikimedia" | "internet_archive" | "local" | "all";
 type UserAudioCategory = "sfx" | "music" | "voice" | "ambience";
@@ -75,6 +76,7 @@ function formatDuration(sec?: number): string {
 }
 
 export const AudioLibraryPanel: React.FC = () => {
+  useUiText();
   const project = useStudioStore((s) => s.project);
   const currentTime = useStudioStore((s) => s.currentTime);
   const enabledLibraries = useStudioStore((s) => s.enabledLibraries);
@@ -222,8 +224,12 @@ export const AudioLibraryPanel: React.FC = () => {
 
       const msg =
         importedCount === 1
-          ? `Audio "${valid[0]!.filename}" añadido al Timeline${saveToUserLibrary ? " y guardado en Mis Audios" : ""}.`
-          : `${importedCount} audios añadidos al Timeline${saveToUserLibrary ? " y guardados en Mis Audios" : ""}.`;
+          ? saveToUserLibrary
+            ? tx('Audio "{{v0}}" añadido al Timeline y guardado en Mis Audios.', { v0: valid[0]!.filename })
+            : tx('Audio "{{v0}}" añadido al Timeline.', { v0: valid[0]!.filename })
+          : saveToUserLibrary
+            ? tx("{{v0}} audios añadidos al Timeline y guardados en Mis Audios.", { v0: importedCount })
+            : tx("{{v0}} audios añadidos al Timeline.", { v0: importedCount });
       setUserAudioSuccess(msg);
       setBusyNotice(msg);
       window.setTimeout(() => setBusyNotice(null), 2800);
@@ -242,8 +248,8 @@ export const AudioLibraryPanel: React.FC = () => {
   const handlePickUserAudio = async () => {
     try {
       const files = await pickLocalFiles({
-        title: "Importar audio, SFX o música",
-        filterName: "Archivos de audio",
+        title: tx("Importar audio, SFX o música"),
+        filterName: tx("Archivos de audio"),
         extensions: AUDIO_EXTENSIONS,
         acceptAttr:
           "audio/*,.mp3,.wav,.m4a,.aac,.aiff,.aif,.caf,.ogg,.oga,.opus,.flac,.webm,.weba",
@@ -285,8 +291,8 @@ export const AudioLibraryPanel: React.FC = () => {
       setPlayingId((curr) => (curr === item.id ? null : curr));
       setWarning(
         item.provider === "freesound"
-          ? `Freesound CDN bloqueó la vista previa de "${item.name}" (403). Usa resultados de Wikimedia/Jamendo o "Local" (${localCount} sonidos).`
-          : `No se pudo pre-escuchar "${item.name}"`,
+          ? tx('Freesound CDN bloqueó la vista previa de "{{v0}}" (403). Usa resultados de Wikimedia/Jamendo o "Local" ({{v1}} sonidos).', { v0: item.name, v1: localCount })
+          : tx('No se pudo pre-escuchar "{{v0}}"', { v0: item.name }),
       );
     };
     void audio.play().catch(() => {
@@ -333,23 +339,21 @@ export const AudioLibraryPanel: React.FC = () => {
             className="text-[11px] font-semibold uppercase tracking-wider flex items-center gap-1.5"
             style={{ color: "var(--text-secondary)" }}
           >
-            <Volume2 size={12} /> Audio, SFX &amp; Música
-          </div>
+            <Volume2 size={12} /> {tx("Audio, SFX &amp; Música")}{" "}</div>
           <div className="text-[10px] font-mono-code" style={{ color: "var(--text-muted)" }}>
-            {availableSources.filter((s) => s.id !== "all").length} fuentes activas · {localCount} locales
-          </div>
+            {availableSources.filter((s) => s.id !== "all").length} {tx("fuentes activas ·")}{" "}{localCount} {tx("locales")}{" "}</div>
         </div>
         <div className="flex items-center gap-1">
           <button
             className="studio-btn !p-1"
-            title="Gestionar librerías habilitadas"
+            title={tx("Gestionar librerías habilitadas")}
             onClick={() => setSettingsModalOpen(true, "libraries")}
           >
             <Settings size={12} />
           </button>
           <button
             className="studio-btn !p-1"
-            title="Recargar resultados"
+            title={tx("Recargar resultados")}
             disabled={availableSources.length === 0}
             onClick={() => void fetchAudio(1, false, true)}
           >
@@ -378,10 +382,9 @@ export const AudioLibraryPanel: React.FC = () => {
             style={{ color: "var(--text-primary)" }}
           >
             <Music size={12} style={{ color: "var(--accent-primary)" }} />
-            Importar tu Audio / SFX / Música
-          </span>
+            {tx("Importar tu Audio / SFX / Música")}{" "}</span>
           <span className="text-[9.5px] font-mono-code" style={{ color: "var(--text-muted)" }}>
-            en {currentTime.toFixed(1)}s
+            {tx("en")}{" "}{currentTime.toFixed(1)}s
           </span>
         </div>
 
@@ -401,7 +404,7 @@ export const AudioLibraryPanel: React.FC = () => {
                   border: `1px solid ${active ? "transparent" : "var(--border-subtle)"}`,
                 }}
               >
-                {cat.label}
+                {tx(cat.label)}
               </button>
             );
           })}
@@ -416,10 +419,10 @@ export const AudioLibraryPanel: React.FC = () => {
           {uploadingUserAudio ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />}
           <span>
             {uploadingUserAudio
-              ? "Importando audio…"
+              ? tx("Importando audio…")
               : dragOver
-                ? "Suelta tus audios aquí"
-                : "Elegir archivos o arrastrar aquí"}
+                ? tx("Suelta tus audios aquí")
+                : tx("Elegir archivos o arrastrar aquí")}
           </span>
         </button>
 
@@ -433,11 +436,9 @@ export const AudioLibraryPanel: React.FC = () => {
               checked={saveToUserLibrary}
               onChange={(e) => setSaveToUserLibrary(e.target.checked)}
             />
-            Guardar en Mis Audios
-          </label>
+            {tx("Guardar en Mis Audios")}{" "}</label>
           <span className="text-[9px] font-mono-code" style={{ color: "var(--text-muted)" }}>
-            MP3 · WAV · M4A · AIFF · OGG · FLAC
-          </span>
+            {tx("MP3 · WAV · M4A · AIFF · OGG · FLAC")}{" "}</span>
         </div>
 
         {userAudioSuccess && (
@@ -459,16 +460,14 @@ export const AudioLibraryPanel: React.FC = () => {
           className="rounded-xl p-4 text-center flex flex-col items-center gap-2"
           style={{ background: "var(--glass-hover)", border: "1px dashed var(--border-subtle)" }}
         >
-          <div className="text-[11.5px] font-medium">Librerías online deshabilitadas</div>
+          <div className="text-[11.5px] font-medium">{tx("Librerías online deshabilitadas")}</div>
           <p className="text-[10.5px]" style={{ color: "var(--text-muted)" }}>
-            Puedes seguir importando tus propios audios arriba o habilitar Openverse, Wikimedia e Internet Archive en Ajustes.
-          </p>
+            {tx("Puedes seguir importando tus propios audios arriba o habilitar Openverse, Wikimedia e Internet Archive en Ajustes.")}{" "}</p>
           <button
             className="studio-btn studio-btn-accent !px-3 !py-1.5 !text-[11px]"
             onClick={() => setSettingsModalOpen(true, "libraries")}
           >
-            <Settings size={12} /> Abrir Ajustes › Librerías
-          </button>
+            <Settings size={12} /> {tx("Abrir Ajustes › Librerías")}{" "}</button>
         </div>
       ) : (
         <>
@@ -482,7 +481,7 @@ export const AudioLibraryPanel: React.FC = () => {
             <input
               type="text"
               className="studio-input w-full !pl-8"
-              placeholder="Buscar SFX o música (ej: whoosh, footsteps, rain)…"
+              placeholder={tx("Buscar SFX o música (ej: whoosh, footsteps, rain)…")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -533,7 +532,7 @@ export const AudioLibraryPanel: React.FC = () => {
                   }}
                 >
                   {opt.kind === "online" ? <Globe size={10} /> : opt.kind === "local" ? <HardDrive size={10} /> : null}
-                  {opt.label}
+                  {tx(opt.label)}
                 </button>
               );
             })}
@@ -549,10 +548,10 @@ export const AudioLibraryPanel: React.FC = () => {
                 setPage(1);
               }}
             >
-              <option value="all" style={{ background: "#14161c", color: "#f3f4f6" }}>Cat: Todas</option>
+              <option value="all" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Cat: Todas")}</option>
               <option value="sfx" style={{ background: "#14161c", color: "#f3f4f6" }}>SFX</option>
-              <option value="music" style={{ background: "#14161c", color: "#f3f4f6" }}>Música</option>
-              <option value="ambience" style={{ background: "#14161c", color: "#f3f4f6" }}>Ambiente</option>
+              <option value="music" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Música")}</option>
+              <option value="ambience" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Ambiente")}</option>
               <option value="psx" style={{ background: "#14161c", color: "#f3f4f6" }}>PSX/Retro</option>
             </select>
 
@@ -565,10 +564,10 @@ export const AudioLibraryPanel: React.FC = () => {
                 setPage(1);
               }}
             >
-              <option value="all" style={{ background: "#14161c", color: "#f3f4f6" }}>Dur: Toda</option>
-              <option value="short" style={{ background: "#14161c", color: "#f3f4f6" }}>&lt; 3s (Hit)</option>
+              <option value="all" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Dur: Toda")}</option>
+              <option value="short" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("&lt; 3s (Hit)")}</option>
               <option value="medium" style={{ background: "#14161c", color: "#f3f4f6" }}>3–15s</option>
-              <option value="long" style={{ background: "#14161c", color: "#f3f4f6" }}>&gt; 15s</option>
+              <option value="long" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("&gt; 15s")}</option>
             </select>
 
             <select
@@ -580,8 +579,8 @@ export const AudioLibraryPanel: React.FC = () => {
                 setPage(1);
               }}
             >
-              <option value="all" style={{ background: "#14161c", color: "#f3f4f6" }}>Lic: CC0+BY</option>
-              <option value="cc0" style={{ background: "#14161c", color: "#f3f4f6" }}>Solo CC0</option>
+              <option value="all" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Lic: CC0+BY")}</option>
+              <option value="cc0" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Solo CC0")}</option>
               <option value="cc-by" style={{ background: "#14161c", color: "#f3f4f6" }}>CC-BY</option>
             </select>
           </div>
@@ -597,15 +596,14 @@ export const AudioLibraryPanel: React.FC = () => {
 
           {/* Results counter + insert target */}
           <div className="flex items-center justify-between text-[10px] font-mono-code" style={{ color: "var(--text-muted)" }}>
-            <span>{loading && items.length === 0 ? "Consultando librerías…" : `${total.toLocaleString()} sonidos`}</span>
-            <span>Inserta en {currentTime.toFixed(2)}s</span>
+            <span>{loading && items.length === 0 ? tx("Consultando librerías…") : tx("{{v0}} sonidos", { v0: total.toLocaleString() })}</span>
+            <span>{tx("Inserta en")}{" "}{currentTime.toFixed(2)}s</span>
           </div>
 
           {/* Audio list */}
           {items.length === 0 && !loading ? (
             <div className="rounded-xl p-4 text-center text-[11px]" style={{ background: "var(--glass-hover)", color: "var(--text-muted)" }}>
-              No se encontraron audios con esos filtros.
-            </div>
+              {tx("No se encontraron audios con esos filtros.")}{" "}</div>
           ) : (
             <div className="flex flex-col gap-1.5">
               {items.map((item) => {
@@ -631,15 +629,15 @@ export const AudioLibraryPanel: React.FC = () => {
                         background: isPlaying ? "var(--accent-primary)" : "rgba(255,255,255,0.08)",
                         color: isPlaying ? "var(--accent-ink)" : "var(--text-primary)",
                       }}
-                      title={isPlaying ? "Detener vista previa" : "Pre-escuchar"}
+                      title={isPlaying ? tx("Detener vista previa") : "Pre-escuchar"}
                     >
                       {isPlaying ? <Pause size={12} /> : <Play size={12} className="ml-0.5" />}
                     </button>
 
                     {/* Metadata */}
                     <div className="min-w-0 flex-1">
-                      <div className="text-[11px] font-medium truncate" title={item.name}>
-                        {item.name}
+                      <div className="text-[11px] font-medium truncate" title={tx(item.name)}>
+                        {tx(item.name)}
                       </div>
                       <div className="flex items-center gap-1.5 text-[9.5px] font-mono-code mt-0.5" style={{ color: "var(--text-muted)" }}>
                         <span
@@ -661,7 +659,7 @@ export const AudioLibraryPanel: React.FC = () => {
                       disabled={isBusy}
                       onClick={() => void handleInsertToTimeline(item)}
                       className="studio-btn studio-btn-accent !py-1 !px-2 !text-[10px] shrink-0"
-                      title={`Descargar e insertar en Timeline en ${currentTime.toFixed(2)}s`}
+                      title={tx("Descargar e insertar en Timeline en {{v0}}s", { v0: currentTime.toFixed(2) })}
                     >
                       {isBusy ? (
                         <Loader2 size={11} className="animate-spin" />
@@ -670,7 +668,7 @@ export const AudioLibraryPanel: React.FC = () => {
                       ) : (
                         <Plus size={11} />
                       )}
-                      {isAdded ? "Listo" : "Usar"}
+                      {isAdded ? tx("Listo") : tx("Usar")}
                     </button>
                   </div>
                 );
@@ -691,8 +689,7 @@ export const AudioLibraryPanel: React.FC = () => {
               }}
             >
               {loading ? <Loader2 size={12} className="animate-spin" /> : null}
-              Cargar más sonidos
-            </button>
+              {tx("Cargar más sonidos")}{" "}</button>
           )}
         </>
       )}

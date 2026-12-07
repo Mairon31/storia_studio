@@ -26,6 +26,7 @@ import {
   type FontCategory,
 } from "../lib/fonts";
 import { TRANSITION_CATALOG, TransitionThumb } from "./TransitionsLibraryPanel";
+import { tx, useUiText } from "../i18n";
 
 // ============================================================================
 // SHARED PREVIEW SUBJECT CONTEXT (Real Sprite/Image, Real Text, or Graphic)
@@ -80,6 +81,7 @@ const PreviewSubjectThumb: React.FC<{
   animClass?: string;
   compact?: boolean;
 }> = ({ preview, cssFilter, animClass, compact = false }) => {
+  useUiText();
   const bg = preview?.bgGradient
     ? `linear-gradient(135deg, ${preview.bgGradient[0]}, ${preview.bgGradient[1]})`
     : "linear-gradient(135deg, #1b243b 0%, #2b1f3d 55%, #162a3a 100%)";
@@ -91,7 +93,7 @@ const PreviewSubjectThumb: React.FC<{
       <div className={wrapperClass} style={{ background: "#111623", border: "1px solid rgba(255,255,255,0.08)" }}>
         <img
           src={preview.imageSrc}
-          alt={preview.label ?? "Preview"}
+          alt={preview.label ?? tx("Preview")}
           loading="lazy"
           className={`w-full h-full ${preview.kind === "background" ? "object-cover" : "object-contain p-1"} ${animClass ?? ""}`}
           style={{ filter: cssFilter }}
@@ -248,6 +250,7 @@ export const VisualFilterGrid: React.FC<{
   onChange: (next: LayerColorAdjust) => void;
   preview?: LayerPreviewContext;
 }> = ({ value, onChange, preview }) => {
+  useUiText();
   const adj = { ...DEFAULT_COLOR_ADJUST, ...(value ?? {}) };
   const [cat, setCat] = useState<FilterCategory>("all");
   const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
@@ -284,7 +287,7 @@ export const VisualFilterGrid: React.FC<{
           style={{ color: "var(--text-secondary)" }}
         >
           <Sparkles size={11} style={{ color: "var(--accent-primary)" }} />
-          Filtros ({VISUAL_FILTER_PRESETS.length})
+          {tx("Filtros (")}{VISUAL_FILTER_PRESETS.length})
         </span>
         <div className="flex items-center gap-1.5">
           <button
@@ -294,8 +297,7 @@ export const VisualFilterGrid: React.FC<{
             onClick={() => setShowSliders((v) => !v)}
           >
             <SlidersHorizontal size={10} />
-            Ajustar
-          </button>
+            {tx("Ajustar")}{" "}</button>
           <button
             type="button"
             className="text-[9.5px] flex items-center gap-0.5 hover:underline cursor-pointer"
@@ -305,7 +307,7 @@ export const VisualFilterGrid: React.FC<{
               setIntensity(1);
               onChange({ ...DEFAULT_COLOR_ADJUST });
             }}
-            title="Restablecer filtro"
+            title={tx("Restablecer filtro")}
           >
             <RotateCcw size={10} />
           </button>
@@ -327,7 +329,7 @@ export const VisualFilterGrid: React.FC<{
                 color: active ? "var(--accent-ink)" : "var(--text-secondary)",
               }}
             >
-              {c.label}
+              {tx(c.label)}
             </button>
           );
         })}
@@ -355,7 +357,7 @@ export const VisualFilterGrid: React.FC<{
             >
               <PreviewSubjectThumb preview={preview} cssFilter={cssFilter} compact />
               <div className="flex items-center justify-between gap-0.5 px-0.5">
-                <span className="text-[9.5px] font-medium truncate">{preset.label}</span>
+                <span className="text-[9.5px] font-medium truncate">{tx(preset.label)}</span>
                 {isCurrent && <Check size={9} className="shrink-0" style={{ color: "var(--accent-primary)" }} />}
               </div>
             </button>
@@ -366,7 +368,7 @@ export const VisualFilterGrid: React.FC<{
       {/* CapCut-style Filter Intensity Slider when a non-original preset is selected */}
       {selectedPresetId && selectedPresetId !== "original" && (
         <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-          Intensidad del filtro ({Math.round(intensity * 100)}%)
+          {tx("Intensidad del filtro (")}{Math.round(intensity * 100)}%)
           <input
             type="range"
             min={0}
@@ -387,34 +389,31 @@ export const VisualFilterGrid: React.FC<{
       {showSliders && (
         <div className="grid grid-cols-2 gap-1.5 pt-1.5 border-t" style={{ borderColor: "var(--border-subtle)" }}>
           <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-            Brillo ({Math.round(adj.brightness * 100)}%)
+            {tx("Brillo (")}{Math.round(adj.brightness * 100)}%)
             <input type="range" min={0.3} max={2.0} step={0.05} value={adj.brightness} onChange={(e) => setField({ brightness: Number(e.target.value) })} />
           </label>
           <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-            Contraste ({Math.round(adj.contrast * 100)}%)
+            {tx("Contraste (")}{Math.round(adj.contrast * 100)}%)
             <input type="range" min={0.3} max={2.0} step={0.05} value={adj.contrast} onChange={(e) => setField({ contrast: Number(e.target.value) })} />
           </label>
           <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-            Saturación ({Math.round(adj.saturation * 100)}%)
+            {tx("Saturación (")}{Math.round(adj.saturation * 100)}%)
             <input type="range" min={0} max={2.2} step={0.05} value={adj.saturation} onChange={(e) => setField({ saturation: Number(e.target.value) })} />
           </label>
           <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-            Matiz ({adj.hue}°)
+            {tx("Matiz (")}{adj.hue}°)
             <input type="range" min={-180} max={180} step={5} value={adj.hue} onChange={(e) => setField({ hue: Number(e.target.value) })} />
           </label>
           <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-            Desenfoque ({adj.blur.toFixed(1)}px)
-            <input type="range" min={0} max={24} step={0.5} value={adj.blur} onChange={(e) => setField({ blur: Number(e.target.value) })} />
+            {tx("Desenfoque (")}{adj.blur.toFixed(1)}{tx("px)")}{" "}<input type="range" min={0} max={24} step={0.5} value={adj.blur} onChange={(e) => setField({ blur: Number(e.target.value) })} />
           </label>
           <div className="flex items-center gap-2.5 text-[10px] pt-3">
             <label className="flex items-center gap-1 cursor-pointer">
               <input type="checkbox" checked={adj.grayscale > 0.5} onChange={(e) => setField({ grayscale: e.target.checked ? 1 : 0 })} />
-              B&amp;N
-            </label>
+              {tx("B&amp;N")}{" "}</label>
             <label className="flex items-center gap-1 cursor-pointer">
               <input type="checkbox" checked={adj.sepia > 0.5} onChange={(e) => setField({ sepia: e.target.checked ? 1 : 0 })} />
-              Sepia
-            </label>
+              {tx("Sepia")}{" "}</label>
           </div>
         </div>
       )}
@@ -465,6 +464,12 @@ const ENTER_ITEMS: MotionItemDef<LayerEnterAnim>[] = [
   { id: "whip_down", label: "Látigo Abj", animClass: "st-anim-whip-d" },
   { id: "blur_in", label: "Desenfoque", animClass: "st-sub-blur-in" },
   { id: "glitch", label: "Glitch", animClass: "st-anim-glitch" },
+  { id: "draw_reveal", label: "Trazo Tech", animClass: "st-sub-pop" },
+  { id: "depth_rise", label: "Subida Prof.", animClass: "st-sub-slide-up" },
+  { id: "perspective_drop_3d", label: "Caída 3D", animClass: "st-sub-drop" },
+  { id: "anticipate_pop", label: "Anticipar Pop", animClass: "st-m-elastic" },
+  { id: "hologram_materialize", label: "Holograma", animClass: "st-anim-glitch" },
+  { id: "depth_zoom_in", label: "Zoom Prof. 3D", animClass: "st-m-zoom-in" },
 ];
 
 const EXIT_ITEMS: MotionItemDef<LayerExitAnim>[] = [
@@ -511,6 +516,11 @@ const LOOP_ITEMS: MotionItemDef<LayerLoopMotion>[] = [
   { id: "shake", label: "Sacudir", animClass: "st-anim-shake" },
   { id: "jitter", label: "Vibrar", animClass: "st-m-jitter" },
   { id: "flicker", label: "Parpadeo", animClass: "st-sub-flicker" },
+  { id: "signal_pulse", label: "Pulso Señal", animClass: "st-anim-pulse" },
+  { id: "parallax_glide", label: "Paneo Suave", animClass: "st-m-float" },
+  { id: "levitate_3d", label: "Levitar 3D", animClass: "st-m-float" },
+  { id: "cinematic_drift_25d", label: "Deriva 2.5D", animClass: "st-m-orbit" },
+  { id: "turntable_3d", label: "Giro 3D", animClass: "st-sub-flip-y" },
 ];
 
 export const VisualMotionGrid: React.FC<{
@@ -518,6 +528,7 @@ export const VisualMotionGrid: React.FC<{
   onChange: (next: LayerMotion) => void;
   preview?: LayerPreviewContext;
 }> = ({ value, onChange, preview }) => {
+  useUiText();
   const m = { ...DEFAULT_MOTION, ...(value ?? {}) };
   const set = (patch: Partial<LayerMotion>) => onChange({ ...m, ...patch });
 
@@ -539,12 +550,10 @@ export const VisualMotionGrid: React.FC<{
     >
       <div className="flex items-center justify-between gap-1">
         <span className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
-          Animación (Vista previa)
-        </span>
+          {tx("Animación (Vista previa)")}{" "}</span>
         <label className="flex items-center gap-1 text-[9.5px] cursor-pointer" style={{ color: "var(--text-muted)" }}>
           <input type="checkbox" checked={alwaysAnimate} onChange={(e) => setAlwaysAnimate(e.target.checked)} />
-          Animar
-        </label>
+          {tx("Animar")}{" "}</label>
       </div>
 
       {/* CapCut Entrada / Salida / Bucle Tabs */}
@@ -567,7 +576,7 @@ export const VisualMotionGrid: React.FC<{
                 color: isTab ? "var(--accent-ink)" : "var(--text-secondary)",
               }}
             >
-              <span>{t.label}</span>
+              <span>{tx(t.label)}</span>
               {hasAnim && (
                 <span
                   className="w-1.5 h-1.5 rounded-full"
@@ -607,7 +616,7 @@ export const VisualMotionGrid: React.FC<{
                 compact
               />
               <div className="flex items-center justify-between gap-0.5 px-0.5">
-                <span className="text-[9.5px] font-medium truncate">{item.label}</span>
+                <span className="text-[9.5px] font-medium truncate">{tx(item.label)}</span>
                 {isCurrent && <Check size={9} className="shrink-0" style={{ color: "var(--accent-primary)" }} />}
               </div>
             </button>
@@ -618,7 +627,7 @@ export const VisualMotionGrid: React.FC<{
       {/* Contextual Duration / Speed / Amplitude Sliders */}
       {tab === "enter" && m.enter !== "none" && (
         <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-          Duración entrada ({m.enterDuration.toFixed(2)}s)
+          {tx("Duración entrada (")}{m.enterDuration.toFixed(2)}s)
           <input
             type="range"
             min={0.1}
@@ -631,7 +640,7 @@ export const VisualMotionGrid: React.FC<{
       )}
       {tab === "exit" && m.exit !== "none" && (
         <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-          Duración salida ({m.exitDuration.toFixed(2)}s)
+          {tx("Duración salida (")}{m.exitDuration.toFixed(2)}s)
           <input
             type="range"
             min={0.1}
@@ -645,7 +654,7 @@ export const VisualMotionGrid: React.FC<{
       {tab === "loop" && m.loop !== "none" && (
         <div className="grid grid-cols-2 gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-            Velocidad ({m.loopSpeed.toFixed(1)}×)
+            {tx("Velocidad (")}{m.loopSpeed.toFixed(1)}×)
             <input
               type="range"
               min={0.2}
@@ -656,7 +665,7 @@ export const VisualMotionGrid: React.FC<{
             />
           </label>
           <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-            Amplitud ({Math.round(m.loopAmplitude * 100)}%)
+            {tx("Amplitud (")}{Math.round(m.loopAmplitude * 100)}%)
             <input
               type="range"
               min={0.05}
@@ -691,6 +700,7 @@ export const VisualFontPicker: React.FC<{
   sampleText?: string;
   onSelect: (family: string, localAssetId?: string) => void;
 }> = ({ value, localFonts = [], sampleText, onSelect }) => {
+  useUiText();
   const [open, setOpen] = useState(false);
   const [cat, setCat] = useState<"all" | FontCategory>("all");
   const [query, setQuery] = useState("");
@@ -720,7 +730,7 @@ export const VisualFontPicker: React.FC<{
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between">
         <span className="text-[10px]" style={{ color: "var(--text-muted)" }}>
-          Tipografía (Vista real · {FONT_CATALOG.length + localFonts.length})
+          {tx("Tipografía (Vista real ·")}{" "}{FONT_CATALOG.length + localFonts.length})
         </span>
       </div>
 
@@ -762,7 +772,7 @@ export const VisualFontPicker: React.FC<{
             <input
               type="text"
               className="studio-input w-full !pl-7 !py-1 !text-[11px]"
-              placeholder="Buscar fuente…"
+              placeholder={tx("Buscar fuente…")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -782,7 +792,7 @@ export const VisualFontPicker: React.FC<{
                     color: active ? "var(--accent-ink)" : "var(--text-secondary)",
                   }}
                 >
-                  {t.label}
+                  {tx(t.label)}
                 </button>
               );
             })}
@@ -809,7 +819,7 @@ export const VisualFontPicker: React.FC<{
                     {cleanSample || lf.name}
                   </span>
                   <span className="text-[9px] flex items-center justify-between w-full" style={{ color: "var(--accent-teal)" }}>
-                    <span className="truncate">{lf.name}</span>
+                    <span className="truncate">{tx(lf.name)}</span>
                     <span>LOCAL</span>
                   </span>
                 </button>
@@ -842,11 +852,11 @@ export const VisualFontPicker: React.FC<{
                     {cleanSample || f.sample}
                   </span>
                   <span className="text-[9px] flex items-center justify-between w-full" style={{ color: "var(--text-muted)" }}>
-                    <span className="truncate">{f.label}</span>
+                    <span className="truncate">{tx(f.label)}</span>
                     {isCurrent ? (
                       <Check size={9} style={{ color: "var(--accent-primary)" }} />
                     ) : f.bundled ? (
-                      <span style={{ color: "var(--accent-teal)" }}>OFL</span>
+                      <span style={{ color: "var(--accent-teal)" }}>{tx("OFL")}</span>
                     ) : null}
                   </span>
                 </button>
@@ -877,9 +887,22 @@ const SHAPE_GRID_ITEMS: { id: ShapeKind; label: string }[] = [
   { id: "triangle", label: "Triáng." },
   { id: "polygon", label: "Hexág." },
   { id: "heart", label: "Corazón" },
+  { id: "dimension_ruler", label: "Cota" },
+  { id: "chip_grid", label: "Chip FPGA" },
+  { id: "halftone_disc", label: "Halftone" },
+  { id: "radar_cone", label: "Radar" },
+  { id: "oscilloscope", label: "Onda" },
+  { id: "battery_gauge", label: "Batería" },
+  { id: "force_arrow", label: "Fuerza" },
+  { id: "bar_chart", label: "Barras" },
+  { id: "line_chart", label: "Curva" },
+  { id: "progress_bar", label: "Progreso" },
+  { id: "zoom_circle", label: "Lupa" },
+  { id: "leader_callout", label: "Anotación" },
 ];
 
 const ShapeMiniSvg: React.FC<{ shape: ShapeKind; fill: string; stroke: string }> = ({ shape, fill, stroke }) => {
+  useUiText();
   const sw = 2.2;
   return (
     <svg viewBox="0 0 40 40" className="w-7 h-7">
@@ -896,6 +919,70 @@ const ShapeMiniSvg: React.FC<{ shape: ShapeKind; fill: string; stroke: string }>
       {shape === "triangle" && <polygon points="20,7 34,32 6,32" fill={fill} stroke={stroke} strokeWidth={sw} />}
       {shape === "polygon" && <polygon points="20,6 32,13 32,27 20,34 8,27 8,13" fill={fill} stroke={stroke} strokeWidth={sw} />}
       {shape === "heart" && <path d="M20 33 C20 33 7 24 7 15 A6.5 6.5 0 0 1 20 12 A6.5 6.5 0 0 1 33 15 C33 24 20 33 20 33 Z" fill={fill} stroke={stroke} strokeWidth="1.8" />}
+      {shape === "dimension_ruler" && <path d="M20 7 V33 M13 7 H27 M13 33 H27" fill="none" stroke={fill} strokeWidth="2.8" strokeLinecap="round" />}
+      {shape === "chip_grid" && (
+        <>
+          <rect x="10" y="10" width="20" height="20" rx="3" fill="#11141c" stroke={stroke} strokeWidth="1.6" />
+          <rect x="13" y="13" width="5" height="5" rx="1" fill={fill} />
+          <rect x="22" y="13" width="5" height="5" rx="1" fill="#ff4824" />
+          <rect x="22" y="22" width="5" height="5" rx="1" fill={fill} />
+        </>
+      )}
+      {shape === "halftone_disc" && <ellipse cx="20" cy="22" rx="14" ry="7" fill="rgba(255,255,255,0.22)" stroke={stroke} strokeWidth="1.6" strokeDasharray="2 2" />}
+      {shape === "radar_cone" && <polygon points="20,7 7,33 33,33" fill={fill} fillOpacity="0.45" stroke={stroke} strokeWidth="1.4" />}
+      {shape === "oscilloscope" && (
+        <>
+          <rect x="5" y="9" width="30" height="22" rx="4" fill="#0d1117" stroke={stroke} strokeWidth="1.6" />
+          <path d="M8 20 Q12 11 16 20 T24 20 T32 20" fill="none" stroke={fill} strokeWidth="2.4" />
+        </>
+      )}
+      {shape === "battery_gauge" && (
+        <>
+          <rect x="5" y="12" width="26" height="16" rx="3" fill="#0e1118" stroke={stroke} strokeWidth="2" />
+          <rect x="32" y="16" width="3" height="8" rx="1" fill={stroke} />
+          <rect x="8" y="15" width="16" height="10" rx="1.5" fill={fill} />
+        </>
+      )}
+      {shape === "force_arrow" && (
+        <>
+          <line x1="6" y1="20" x2="26" y2="20" stroke={fill} strokeWidth="5" strokeLinecap="round" />
+          <polygon points="35,20 22,11 22,29" fill={fill} stroke={stroke} strokeWidth="1" />
+        </>
+      )}
+      {shape === "bar_chart" && (
+        <>
+          <line x1="6" y1="32" x2="34" y2="32" stroke={stroke} strokeWidth="2" strokeLinecap="round" />
+          <rect x="8" y="20" width="6" height="11" rx="1.5" fill="#4facfe" />
+          <rect x="17" y="13" width="6" height="18" rx="1.5" fill={fill} />
+          <rect x="26" y="8" width="6" height="23" rx="1.5" fill="#e94560" />
+        </>
+      )}
+      {shape === "line_chart" && (
+        <>
+          <polyline points="6,30 14,22 22,25 33,10" fill="none" stroke={fill} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="14" cy="22" r="2.2" fill={stroke} />
+          <circle cx="33" cy="10" r="2.8" fill="#f9ed69" />
+        </>
+      )}
+      {shape === "progress_bar" && (
+        <>
+          <rect x="5" y="15" width="30" height="10" rx="5" fill="#0f3460" stroke={stroke} strokeWidth="1.5" />
+          <rect x="6.5" y="16.5" width="19" height="7" rx="3.5" fill={fill} />
+        </>
+      )}
+      {shape === "zoom_circle" && (
+        <>
+          <circle cx="18" cy="18" r="10.5" fill="rgba(79,172,254,0.18)" stroke={fill} strokeWidth="2.5" />
+          <line x1="25.5" y1="25.5" x2="34" y2="34" stroke={stroke} strokeWidth="3.2" strokeLinecap="round" />
+        </>
+      )}
+      {shape === "leader_callout" && (
+        <>
+          <circle cx="8" cy="29" r="3" fill={fill} />
+          <polyline points="10,27 16,16 21,16" fill="none" stroke={fill} strokeWidth="2" strokeLinecap="round" />
+          <rect x="20" y="10" width="15" height="11" rx="3" fill="#0f3460" stroke={stroke} strokeWidth="1.4" />
+        </>
+      )}
     </svg>
   );
 };
@@ -905,7 +992,7 @@ export const VisualShapeGrid: React.FC<{
   fillColor?: string;
   strokeColor?: string;
   onChange: (shape: ShapeKind) => void;
-}> = ({ value, fillColor, strokeColor, onChange }) => (
+}> = ({ value, fillColor, strokeColor, onChange }) => { useUiText(); return ((
   <div className="grid grid-cols-4 gap-1.5">
     {SHAPE_GRID_ITEMS.map((item) => {
       const active = value === item.id;
@@ -926,13 +1013,13 @@ export const VisualShapeGrid: React.FC<{
             stroke={strokeColor || "#ffffff"}
           />
           <span className="text-[9px] truncate max-w-full" style={{ color: active ? "var(--accent-primary)" : "var(--text-secondary)" }}>
-            {item.label}
+            {tx(item.label)}
           </span>
         </button>
       );
     })}
   </div>
-);
+)); };
 
 // ============================================================================
 // 5. VISUAL PROCEDURAL BACKGROUND SETS GRID (14 ATMOSPHERIC MINI-SCENES)
@@ -953,12 +1040,24 @@ const PROCEDURAL_SET_CARDS: { id: string; label: string; grad: [string, string];
   { id: "library", label: "Biblioteca", grad: ["#2c1b18", "#5c3424"], accent: "#fcd34d" },
   { id: "hospital", label: "Clínica", grad: ["#1c2d3b", "#3b657a"], accent: "#67e8f9" },
   { id: "forest", label: "Bosque", grad: ["#0f281e", "#1f513b"], accent: "#86efac" },
+  { id: "kurzgesagt_cosmos", label: "Kurzgesagt Cosmos", grad: ["#1a1a2e", "#0f3460"], accent: "#00b8a9" },
+  { id: "kurzgesagt_ocean", label: "Kurzgesagt Océano", grad: ["#0a1628", "#1e3a5f"], accent: "#4facfe" },
+  { id: "kurzgesagt_biology", label: "Kurzgesagt Biología", grad: ["#1a2e1a", "#264d26"], accent: "#00b894" },
+  { id: "kurzgesagt_energy", label: "Kurzgesagt Energía", grad: ["#2d1b2e", "#4d3a4e"], accent: "#f9ed69" },
+  { id: "scitech_dotgrid", label: "Dot-Matrix Lab", grad: ["#0b0d12", "#161b26"], accent: "#ccff00" },
+  { id: "cutaway_strata", label: "Corte Estratos", grad: ["#1d1836", "#593c23"], accent: "#f5c24b" },
+  { id: "contour_chamber", label: "Cámara Relieve", grad: ["#0c0908", "#5c3d22"], accent: "#d8a972" },
+  { id: "diorama_25d_stage", label: "Diorama 2.5D", grad: ["#0b1226", "#3b385c"], accent: "#fbbf24" },
+  { id: "studio_3d_world", label: "Mundo 3D Cine", grad: ["#050914", "#193159"], accent: "#38bdf8" },
+  { id: "hybrid_2d3d_world", label: "3D Azotea 2D×3D", grad: ["#161b3e", "#e87b5a"], accent: "#ff5c8a" },
+  { id: "hybrid_3d_cyberstreet", label: "3D Calle Neón", grad: ["#080a1a", "#2b1240"], accent: "#00e5ff" },
+  { id: "hybrid_3d_sanctuary", label: "3D Santuario", grad: ["#1f4e8c", "#f2d6a0"], accent: "#ffe49e" },
 ];
 
 export const VisualProceduralSetGrid: React.FC<{
   value: string;
   onChange: (setId: string) => void;
-}> = ({ value, onChange }) => (
+}> = ({ value, onChange }) => { useUiText(); return ((
   <div className="grid grid-cols-3 gap-1.5 max-h-[180px] overflow-y-auto pr-0.5">
     {PROCEDURAL_SET_CARDS.map((card) => {
       const active = value === card.id;
@@ -986,12 +1085,12 @@ export const VisualProceduralSetGrid: React.FC<{
               style={{ background: "#06080f" }}
             />
           </div>
-          <span className="text-[9.5px] font-medium truncate px-0.5">{card.label}</span>
+          <span className="text-[9.5px] font-medium truncate px-0.5">{tx(card.label)}</span>
         </button>
       );
     })}
   </div>
-);
+)); };
 
 // ============================================================================
 // 6. COMPACT VISUAL TRANSITION PICKER FOR SCENE INSPECTOR (REPLACES <select>)
@@ -1004,6 +1103,7 @@ export const VisualTransitionPicker: React.FC<{
   accentColor?: string;
   onChange: (next: TransitionType) => void;
 }> = ({ label, badgeText, value, accentColor = "#ffd447", onChange }) => {
+  useUiText();
   const [open, setOpen] = useState(false);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const activeDef = TRANSITION_CATALOG.find((t) => t.id === value) ?? TRANSITION_CATALOG[0]!;
@@ -1023,7 +1123,7 @@ export const VisualTransitionPicker: React.FC<{
           border: `1px solid ${open ? "var(--accent-primary)" : "var(--border-subtle)"}`,
         }}
       >
-        <span className="text-[11px] font-medium truncate">{activeDef.label}</span>
+        <span className="text-[11px] font-medium truncate">{tx(activeDef.label)}</span>
         {open ? <ChevronUp size={13} className="shrink-0" /> : <ChevronDown size={13} className="shrink-0" />}
       </button>
 
@@ -1055,7 +1155,7 @@ export const VisualTransitionPicker: React.FC<{
                   accentColor={accentColor}
                   animate={hoveredId === item.id || isCurrent}
                 />
-                <span className="text-[9.5px] font-medium truncate px-0.5">{item.label}</span>
+                <span className="text-[9.5px] font-medium truncate px-0.5">{tx(item.label)}</span>
               </button>
             );
           })}

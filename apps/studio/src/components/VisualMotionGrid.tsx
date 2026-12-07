@@ -6,6 +6,7 @@ import type {
   LayerLoopMotion,
   LayerMotion,
 } from "@storia/schema";
+import { tx, useUiText } from "../i18n";
 
 export interface LayerPreviewDescriptor {
   kind: "image" | "text" | "shape" | "character" | "background";
@@ -69,6 +70,8 @@ const ENTER_ITEMS: AnimItem<LayerEnterAnim>[] = [
   { id: "unfold_y", label: "Desplegar Y", animClass: "st-m-unfold-y" },
   { id: "blur_in", label: "Desenfoque", animClass: "st-sub-blur-in" },
   { id: "glitch", label: "Glitch", animClass: "st-anim-glitch" },
+  { id: "draw_reveal", label: "Trazo Tech", animClass: "st-sub-pop" },
+  { id: "depth_rise", label: "Subida Prof.", animClass: "st-sub-slide-up" },
 ];
 
 const EXIT_ITEMS: AnimItem<LayerExitAnim>[] = [
@@ -115,12 +118,15 @@ const LOOP_ITEMS: AnimItem<LayerLoopMotion>[] = [
   { id: "shake", label: "Temblor", animClass: "st-anim-shake" },
   { id: "jitter", label: "Vibrar", animClass: "st-m-jitter" },
   { id: "flicker", label: "Parpadeo", animClass: "st-sub-flicker" },
+  { id: "signal_pulse", label: "Pulso Señal", animClass: "st-anim-pulse" },
+  { id: "parallax_glide", label: "Paneo Suave", animClass: "st-m-float" },
 ];
 
 const PreviewSubject: React.FC<{
   preview?: LayerPreviewDescriptor;
   animClass: string;
 }> = ({ preview, animClass }) => {
+  useUiText();
   if (preview?.imageSrc) {
     return (
       <img
@@ -166,7 +172,7 @@ const PreviewSubject: React.FC<{
         color: "#0b0c10",
       }}
     >
-      {preview?.kind === "character" ? "2D" : preview?.kind === "shape" ? "◆" : "Aa"}
+      {preview?.kind === "character" ? "2D" : preview?.kind === "shape" ? "◆" : tx("Aa")}
     </div>
   );
 };
@@ -182,6 +188,7 @@ export const VisualMotionGrid: React.FC<VisualMotionGridProps> = ({
   onChange,
   preview,
 }) => {
+  useUiText();
   const m = { ...DEFAULT_MOTION, ...(value ?? {}) };
   const set = (patch: Partial<LayerMotion>) => onChange({ ...m, ...patch });
 
@@ -221,16 +228,14 @@ export const VisualMotionGrid: React.FC<VisualMotionGridProps> = ({
           style={{ color: "var(--text-secondary)" }}
         >
           <Sparkles size={11} style={{ color: "var(--accent-primary)" }} />
-          Animaciones (Vista Previa)
-        </span>
+          {tx("Animaciones (Vista Previa)")}{" "}</span>
         <label className="flex items-center gap-1 text-[9.5px] cursor-pointer" style={{ color: "var(--text-muted)" }}>
           <input
             type="checkbox"
             checked={alwaysAnimate}
             onChange={(e) => setAlwaysAnimate(e.target.checked)}
           />
-          Animar
-        </label>
+          {tx("Animar")}{" "}</label>
       </div>
 
       {/* CapCut Enter / Exit / Loop Tabs */}
@@ -260,7 +265,7 @@ export const VisualMotionGrid: React.FC<VisualMotionGridProps> = ({
                 border: isTab ? "1px solid var(--border-strong)" : "1px solid transparent",
               }}
             >
-              <span>{t.label}</span>
+              <span>{tx(t.label)}</span>
               {t.active && (
                 <span
                   className="w-1.5 h-1.5 rounded-full shrink-0"
@@ -282,7 +287,7 @@ export const VisualMotionGrid: React.FC<VisualMotionGridProps> = ({
         <input
           type="text"
           className="studio-input w-full !pl-6 !py-1 !text-[10.5px]"
-          placeholder={`Buscar animación de ${tab === "enter" ? "entrada" : tab === "exit" ? "salida" : "bucle"}…`}
+          placeholder={tx("Buscar animación de {{v0}}…", { v0: tab === "enter" ? "entrada" : tab === "exit" ? "salida" : "bucle" })}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -332,7 +337,7 @@ export const VisualMotionGrid: React.FC<VisualMotionGridProps> = ({
                 className="text-[9.5px] font-medium truncate max-w-full leading-tight"
                 style={{ color: isSel ? "var(--accent-primary)" : "var(--text-secondary)" }}
               >
-                {item.label}
+                {tx(item.label)}
               </span>
             </button>
           );
@@ -342,7 +347,7 @@ export const VisualMotionGrid: React.FC<VisualMotionGridProps> = ({
       {/* Contextual Timing / Intensity Sliders */}
       {tab === "enter" && m.enter !== "none" && (
         <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-          Duración entrada ({m.enterDuration.toFixed(2)}s)
+          {tx("Duración entrada (")}{m.enterDuration.toFixed(2)}s)
           <input
             type="range"
             min={0.08}
@@ -356,7 +361,7 @@ export const VisualMotionGrid: React.FC<VisualMotionGridProps> = ({
 
       {tab === "exit" && m.exit !== "none" && (
         <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-          Duración salida ({m.exitDuration.toFixed(2)}s)
+          {tx("Duración salida (")}{m.exitDuration.toFixed(2)}s)
           <input
             type="range"
             min={0.08}
@@ -371,7 +376,7 @@ export const VisualMotionGrid: React.FC<VisualMotionGridProps> = ({
       {tab === "loop" && m.loop !== "none" && (
         <div className="grid grid-cols-2 gap-1.5">
           <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-            Velocidad ({m.loopSpeed.toFixed(1)}×)
+            {tx("Velocidad (")}{m.loopSpeed.toFixed(1)}×)
             <input
               type="range"
               min={0.2}
@@ -382,7 +387,7 @@ export const VisualMotionGrid: React.FC<VisualMotionGridProps> = ({
             />
           </label>
           <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-            Amplitud ({Math.round(m.loopAmplitude * 100)}%)
+            {tx("Amplitud (")}{Math.round(m.loopAmplitude * 100)}%)
             <input
               type="range"
               min={0.05}

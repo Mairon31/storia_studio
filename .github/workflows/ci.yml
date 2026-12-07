@@ -8,17 +8,29 @@ on:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            label: linux-x64
+          - os: macos-latest
+            label: macos-arm64
+          - os: windows-latest
+            label: windows-x64
+
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
 
     steps:
+      - name: Configure git line endings (LF)
+        run: git config --global core.autocrlf false
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: 11.6.0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -26,8 +38,17 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      - name: Install FFmpeg
+      - name: Install FFmpeg (Linux)
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Install FFmpeg (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg
+
+      - name: Install FFmpeg (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg --no-progress
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -38,7 +59,67 @@ jobs:
       - name: Typecheck workspace
         run: pnpm typecheck
 
-      - name: Run unit tests (schema & renderer)
+      - name: Validate Python local TTS & Whisper scripts (Unix)
+        if: runner.os != 'Windows'
+        run: python3 -m py_compile scripts/tts_local.py scripts/transcribe_audio.py
+
+      - name: Validate Python local TTS & Whisper scripts (Windows)
+        if: runner.os == 'Windows'
+        run: python -m py_compile scripts/tts_local.py scripts/transcribe_audio.py
+
+      - name: Run full workspace unit & E2E tests
+        run: pnpm test
+
+      - name: Verify Desktop runtime bundle staging
+        run: node scripts/prepare-desktop-bundle.mjs --skip-build
+
+  rust-desktop-check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            label: linux-x64
+          - os: macos-latest
+            label: macos-arm64
+          - os: windows-latest
+            label: windows-x64
+
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+
+    steps:
+      - name: Configure git line endings (LF)
+        run: git config --global core.autocrlf false
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux Tauri system libraries
+        if: runner.os == 'Linux'
         run: |
-          pnpm --filter @storia/schema test
-          pnpm --filter @storia/renderer test
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf
+
+      - name: Ensure placeholder runtime resource directory exists
+        shell: bash
+        run: mkdir -p apps/desktop/src-tauri/resources/runtime
+
+      - name: Run cargo check & cargo test (Tauri desktop)
+        working-directory: apps/desktop/src-tauri
+        run: |
+          cargo check --all-targets
+          cargo test

@@ -4,66 +4,138 @@
 
 # Storia Studio
 
-**Estudio de edición y animación de video 2D & Retro *local-first*, con motor WebGL2 a 60 FPS, 23 estilos de animación integrales y dirección en vivo por IA mediante MCP.**
+**Local-first 2D & Retro video editing, animation, and multi-platform Auto Publishing studio powered by a 60 FPS WebGL2 engine, 23 full-pipeline animation styles, 100% 4-language UI, and live AI control via MCP.**
 
 <p>
-  <strong>Español</strong> ·
-  <a href="docs/i18n/README.en.md">English</a> ·
+  <strong>English</strong> ·
+  <a href="docs/i18n/README.es.md">Español</a> ·
+  <a href="docs/i18n/README.pt.md">Português</a> ·
+  <a href="docs/i18n/README.fr.md">Français</a> ·
   <a href="docs/i18n/README.zh-CN.md">简体中文</a> ·
   <a href="docs/i18n/README.ru.md">Русский</a> ·
-  <a href="docs/i18n/README.hi.md">हिन्दी</a> ·
-  <a href="docs/i18n/README.pt.md">Português</a>
+  <a href="docs/i18n/README.hi.md">हिन्दी</a>
 </p>
 
 <p>
-  <img src="docs/assets/badge-version.svg" alt="v0.2.2" />
+  <img src="docs/assets/badge-version.svg" alt="v0.2.3" />
   <img src="docs/assets/badge-platforms.svg" alt="Windows · macOS · Linux" />
   <img src="docs/assets/badge-engine.svg" alt="WebGL2 · Rust Tauri v2" />
   <a href="https://discord.gg/ahJM3hyFWr">
-    <img src="docs/assets/badge-discord.svg" alt="Comunidad de Discord" />
+    <img src="docs/assets/badge-discord.svg" alt="Discord Community" />
   </a>
 </p>
 
 <p>
-  <a href="#descarga-e-inicio-rápido">Descargar</a> ·
-  <a href="docs/README.md">Documentación</a> ·
-  <a href="docs/releases-and-updates.md">Canales Estable y Nightly</a> ·
-  <a href="SECURITY.md">Seguridad</a> ·
+  <a href="#download--quick-start">Download</a> ·
+  <a href="docs/README.md">Documentation</a> ·
+  <a href="docs/auto-publisher.md">Auto Publisher</a> ·
+  <a href="docs/social-accounts-guide.md">Social Accounts Guide</a> ·
+  <a href="docs/mcp-tutorial.md">AI (MCP) Tutorial</a> ·
+  <a href="docs/troubleshooting.md">Help &amp; FAQ</a> ·
   <a href="https://discord.gg/ahJM3hyFWr">Discord</a>
 </p>
+
+<br />
+
+<img src="docs/assets/screenshots/editor-workspace.png" alt="Storia Studio — 60 FPS WebGL2 distraction-free editor workspace with articulated 2D rigs, karaoke subtitles, inspector parameters, and multi-track timeline waveforms" width="100%" />
+
+<p><sub><em>Full-screen 60 FPS WebGL2 Editor with articulated 2D rigs, word-level karaoke subtitles, live Inspector parameters, and multi-track audio waveforms.</em></sub></p>
 
 </div>
 
 ---
 
-## ¿Qué es Storia Studio?
+## What is Storia Studio?
 
-**Storia Studio** es un editor de video no lineal (NLE) diseñado para creadores de contenido narrativo, educativo, filosófico, Shorts/Reels y animación 2D o retro. Se ejecuta **100% en tu equipo** (Windows, macOS y Linux), protege tus proyectos y credenciales de forma local y permite colaborar en tiempo real con agentes de IA mediante el estándar **Model Context Protocol (MCP)**.
+**Storia Studio** is a local-first non-linear video editor (NLE) and **social publishing suite** built for narrative, educational, short-form (Shorts/Reels/TikTok), and 2D/retro animation creators. It runs **100% locally** on Windows, macOS, and Linux, keeps your projects and credentials encrypted on your machine (`AES-256-GCM`), supports **100% localized English, Spanish, Portuguese, and French** across Desktop, Web Studio, API, and Docs, publishes directly to **7 social networks** (via **Publer / Buffer / Metricool** or **Native OAuth 2.0**), and lets AI agents direct your timeline and schedule campaigns live through the **Model Context Protocol (MCP)**.
 
-## Lo más destacado
+## Visual Tour
 
-| Capacidad | Qué incluye |
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/assets/screenshots/home-dashboard.png" alt="Unified Projects Dashboard with automatic WebGL2 Project Cover Previews" width="100%" />
+      <br /><sub><strong>Unified Projects Dashboard</strong> — Automatic WebGL2 cover previews, <code>9:16</code> / <code>16:9</code> / <code>1:1</code> filters &amp; quick workspace rail.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/assets/screenshots/styles-customization.png" alt="Multi-Style Animation Engine gallery with 3D Clay, Kurzgesagt, Anime Cel, Retro PSX, and Paper Cutout styles" width="100%" />
+      <br /><sub><strong>Full-Pipeline Animation Styles</strong> — Switch characters, backdrops, subtitles &amp; shaders in 1 click (Kurzgesagt, 3D Clay, Anime Cel, PSX 1998, Paper Cutout).</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/assets/screenshots/tts-model-hub.png" alt="TTS Model Hub BETA with GPU/RAM/Python hardware diagnostics and Hugging Face compatibility scores" width="100%" />
+      <br /><sub><strong>12-Provider TTS &amp; Model Hub (BETA)</strong> — Real-time GPU/VRAM diagnostics, hardware-scored Hugging Face models &amp; 1-click Python runtimes.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/assets/screenshots/publisher-calendar.png" alt="Auto Publisher Content Calendar and AI Smart Scheduler" width="100%" />
+      <br /><sub><strong>Content Calendar &amp; Smart Scheduler</strong> — Drag-and-drop multi-platform scheduling across 7 networks with AI peak-time slots.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/assets/screenshots/publisher-analytics.png" alt="Cross-platform Performance Analytics Dashboard showing views, retention, CTR, and engagement" width="100%" />
+      <br /><sub><strong>Performance Analytics Dashboard</strong> — Track views, watch time, retention, CTR, engagement &amp; export CSV/JSON reports.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/assets/screenshots/export-modal.png" alt="1:1 FFmpeg Export modal with NVIDIA NVENC GPU acceleration, motion blur, and -16 LUFS mastering" width="100%" />
+      <br /><sub><strong>1:1 FFmpeg GPU Export</strong> — Parallel <code>NVENC</code> / <code>VideoToolbox</code> / <code>VAAPI</code> rendering, sub-frame motion blur &amp; <code>-16 LUFS</code> mastering.</sub>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary><strong>See more interface screenshots (Subtitles, TTS Panel, Social Accounts, AI &amp; MCP, Onboarding)</strong></summary>
+<br />
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/assets/screenshots/editor-subtitles.png" alt="Subtitles and 39 CapCut/Reels karaoke presets panel" width="243" />
+      <br /><sub><strong>39 Subtitle &amp; Karaoke Presets</strong> — Word-level highlighting, Whisper sync &amp; SRT/VTT import.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/assets/screenshots/tts-studio-panel.png" alt="In-Editor TTS Voice Studio with Edge-TTS 315 neural voices" width="243" />
+      <br /><sub><strong>In-Editor TTS Studio</strong> — 300+ free Edge-TTS voices, Gemini TTS, Piper, Kokoro &amp; subtitle narration.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/assets/screenshots/social-accounts.png" alt="Social Account Center with Publer, Buffer, Metricool bridges and Native OAuth 2.0" width="100%" />
+      <br /><sub><strong>Social Account Center</strong> — <code>AES-256-GCM</code> vault, Publer / Buffer / Metricool bridges &amp; Native OAuth 2.0.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/assets/screenshots/onboarding-wizard.png" alt="First-run 6-step Onboarding Wizard" width="100%" />
+      <br /><sub><strong>6-Step Onboarding Wizard</strong> — Instant hardware check, language, folders, free libraries &amp; TTS setup.</sub>
+    </td>
+  </tr>
+</table>
+</details>
+
+## Highlights
+
+| Capability | What's Included |
 |---|---|
-| **Motor WebGL2 a 60 FPS** | Vista previa determinista en `9:16`, `16:9`, `1:1` y hasta **4K**, línea de tiempo multipista con imán, ondas Web Audio, editor de código SVG en vivo y deshacer/rehacer atómico. |
-| **23 estilos de animación integrales** | Cambia el estilo del proyecto y transforma personajes, escenarios, sprites, formas, tipografía, subtítulos y shaders GPU: **3D Clay & Toon**, **Kurzgesagt Vector**, **Anime Cel**, **Retro PSX 1998**, **Paper Cutout**, **Pixel 16-bit**, **Rubber Hose 1930s**, **Noir**, **Mitología** y Stickman A1–B8. |
-| **Personajes 2D articulados** | Cinemática inversa (IK), 24 vestuarios por rol, +26 peinados, poses, expresiones y soporte para sprites modulares. |
-| **Subtítulos, Whisper y Voz TTS** | 36 presets estilo CapCut/Reels con karaoke palabra por palabra, transcripción offline con **Whisper** y voces TTS offline (**SAPI**, **Piper ONNX**, **Kokoro-82M**) o en la nube (**ElevenLabs**, **OpenAI**). |
-| **Exportación 1:1 con FFmpeg** | Renderizado paralelo por GPU (`NVENC`) o CPU (`libx264`), *motion blur* sub-fotograma y masterización de audio en 2 pasadas a **`-16 LUFS`**. |
-| **Librerías libres integradas** | Millones de vectores SVG, íconos, música y SFX gratuitos sin API Key (**Openverse**, **Iconify**, **Wikimedia Commons**, **Internet Archive**, **OpenMoji**) con créditos automáticos en `credits.txt`. |
-| **IA en vivo (MCP) y Zero-Trust** | Control bidireccional (`stdio` y `/mcp` con **OAuth 2.1 + PKCE**), acceso móvil seguro por túnel (`ngrok` / `Cloudflare`), bóveda cifrada `AES-256-GCM` y app nativa en **Rust (Tauri v2)**. |
+| **60 FPS WebGL2 Engine & Minimalist Workspace** | Distraction-free full-screen Editor, automatic WebGL2 Project Cover Previews, deterministic preview in `9:16`, `16:9`, `1:1`, and **4K**, magnetic multi-track timeline with Web Audio waveforms, MP4/WebM B-roll + Chroma Key, Graph Curve Editor, Beat Grid, live SVG editor, and atomic Undo/Redo. |
+| **Auto Publisher, Calendar, Campaigns & Analytics** | Publish completed projects directly to **YouTube Shorts, TikTok, Instagram Reels, Facebook Reels, X, LinkedIn & Pinterest** via **Publer API** (direct MP4 upload up to 200 MB, no tunnel), **Buffer GraphQL**, **Metricool**, or **Native Direct OAuth 2.0**. Includes FFmpeg export templates, AI metadata (5 tones × 6 languages), drag-and-drop Calendar, AI Smart Scheduler, multi-day Campaigns, SQLite WAL queue, and Analytics dashboard. |
+| **23 Full-Pipeline Styles** | Switch styles to transform characters, backgrounds, sprites, shapes, typography, subtitles, and GPU shaders: **3D Clay & Toon**, **Kurzgesagt Vector**, **Anime Cel**, **Retro PSX 1998**, **Paper Cutout**, **Pixel 16-bit**, **Rubber Hose 1930s**, **Noir**, **Mythology**, and Stickman A1–B8. |
+| **Articulated 2D Rigs** | Grounded leg & arm IK, 24 role wardrobes, 26+ hairstyles, poses, expressions, auto-blink/breathing, and modular sprite compositing. |
+| **Subtitles, Whisper & 12-Provider TTS** | 39 CapCut/Reels subtitle presets with word-level karaoke highlighting, offline **Whisper** transcription, Auto Jump-Cut silence trimming, **12 TTS engines** (**Windows SAPI**, **macOS Say**, **Edge-TTS Neural $0**, **Hugging Face TTS Hub [BETA]**, **Google Gemini TTS**, **Google Cloud Chirp 3 HD**, **Piper ONNX**, **Kokoro-82M**, **ElevenLabs**, **VoiceStudio**, **OpenAI**, **Custom HTTP API**), and hardware-rated local Hugging Face model downloads. |
+| **1:1 FFmpeg Export** | Parallel GPU (`NVENC`, **macOS VideoToolbox**, Linux `VAAPI`/`QSV`) or CPU (`libx264`) export, sub-frame motion blur, thumbnail/cover generator, and 2-pass **`-16 LUFS`** EBU R128 loudness mastering. |
+| **Built-in Free Libraries & User Audio** | Millions of CC0/CC-BY SVGs, icons, music, and SFX without API keys (**Openverse**, **Iconify**, **Wikimedia Commons**, **Internet Archive**, **OpenMoji**) with automatic `credits.txt`, plus personal audio/SFX/music importer & Community Packs. |
+| **Live AI (90 MCP Tools) & Zero-Trust** | Bidirectional `stdio` & Streamable HTTP `/mcp` (including **9 Auto Publisher MCP tools** and **Hugging Face TTS Hub inspection tools**) with **OAuth 2.1 + PKCE + CIMD** (Claude Code, Claude, ChatGPT, Codex, OpenCode, Antigravity, Gemini), Cloudflare Persistent Tunnel `502` diagnostics, Brand Kits, `.storia` packages, `AES-256-GCM` secret vault, and native **Rust (Tauri v2)** desktop shell. |
 
-## Descarga e inicio rápido
+## Download & Quick Start
 
-### Aplicación de escritorio (Windows · macOS · Linux)
+### Desktop App (Windows · macOS · Linux)
 
-Descarga el instalador para tu sistema operativo desde la pestaña **Releases** de este repositorio:
+Download the native installer for your OS from the **Releases** tab of this repository:
 
-- **Estable (`v*`):** recomendado para producción diaria (`.exe`, `.msi`, `.dmg`, `.AppImage`, `.deb`, `.rpm`).
-- **Nightly (`nightly`):** compilación automática en cada commit de `master`. Puedes cambiar entre **Estable** y **Nightly** desde **Ajustes › Actualizaciones** para descargar, verificar con SHA-256 y reiniciar la app en 1 clic.
+- **Stable (`v*`):** recommended for daily production (`.exe`, `.msi`, `.dmg`, `.AppImage`, `.deb`, `.rpm`).
+- **Nightly (`nightly`):** automatically built on every `master` commit. Switch between **Stable** and **Nightly** anytime in **Settings › Updates** for 1-click SHA-256 verified internal updates with automatic restart.
 
-En el primer inicio, Storia Studio abre un **asistente inicial (Onboarding)** para configurar carpetas, librerías gratuitas, voces y red en menos de un minuto.
+On first launch, a guided 6-step **Onboarding Wizard** configures your language, folders, free libraries, voice models, and network preferences.
 
-### Desde código fuente
+### From Source
 
 ```bash
 pnpm install
@@ -71,30 +143,35 @@ pnpm build
 pnpm dev
 ```
 
-## Documentación
+## Documentation & User Help
 
-Toda la documentación técnica, tutoriales y guías detalladas viven en [`docs/`](docs/README.md):
+Full guides, step-by-step tutorials, and troubleshooting live in [`docs/`](docs/README.md) (available in **English**, **Español**, **Português**, and **Français** on GitHub Pages):
 
-- **[Primeros pasos e instalación](docs/getting-started.md)** — Requisitos por SO, Onboarding inicial, primer video en 3 minutos y solución de problemas.
-- **[Guía rápida del editor](docs/editor-guide.md)** — Paneles, importación de audios/SFX/música propios, atajos y exportación MP4.
-- **[Tutorial paso a paso con IA (MCP)](docs/mcp-tutorial.md)** — Conectar sin túnel o con túnel a Gemini, ChatGPT, Claude Code, Codex, OpenCode o Antigravity + prompt maestro y demo real.
-- **[Arquitectura y motor creativo](docs/architecture.md)** — Paquetes del monorepo, 23 estilos, rigs, subtítulos y exportación FFmpeg.
-- **[Referencia técnica MCP y túneles](docs/mcp-and-remote.md)** — OAuth 2.1 + PKCE, CIMD, Cloudflare Tunnel vs ngrok y Zero-Trust.
-- **[Releases, canales y actualizaciones](docs/releases-and-updates.md)** — Auto-actualizador interno Estable/Nightly y compilación Desktop en Rust.
-- **[Política de seguridad](SECURITY.md)** — Arquitectura de seguridad y reporte responsable.
-- **[Contribuir (CONTRIBUTING.md)](CONTRIBUTING.md)** — Cómo hacer fork para enviar arreglos de bugs y mejoras.
+- **[Getting Started & Installation](docs/getting-started.md)** — Prerequisites, Desktop installers, Onboarding wizard, and dev commands.
+- **[Editor Quick Guide](docs/editor-guide.md)** — Minimalist workspace, Project Cover Previews, importing audio/SFX/music, Brand Kits, shortcuts, and MP4 export.
+- **[TTS Suite & Model Hub (BETA)](docs/tts-and-model-hub.md)** — 12 TTS providers (Edge-TTS, Hugging Face TTS Hub, Gemini TTS, Google Cloud Chirp 3 HD, Piper, Kokoro, ElevenLabs, OpenAI), hardware/VRAM compatibility scoring, and 1-click Python runtime management.
+- **[Auto Publisher, Calendar, Campaigns & Analytics](docs/auto-publisher.md)** — Complete workflow for automated social publishing, export templates, AI metadata, Content Calendar, Campaigns, Analytics, and 9 MCP tools.
+- **[Social Accounts Connection Guide](docs/social-accounts-guide.md)** — Step-by-step tutorials for **Publer**, **Buffer**, **Metricool**, and **Native Direct OAuth 2.0** (YouTube, TikTok, Instagram, Facebook, X, LinkedIn, Pinterest).
+- **[Help Center, FAQ & Troubleshooting](docs/troubleshooting.md)** — Solve Cloudflare `502 Bad Gateway` Service URL errors, ngrok URL issues, OAuth `access_denied` / `redirect_uri_mismatch`, FFmpeg/GPU issues, MCP auth, and `.vault.key` backups.
+- **[Step-by-Step AI Video Tutorial (MCP)](docs/mcp-tutorial.md)** — Connect Gemini, ChatGPT, Claude Code, Codex, OpenCode, or Antigravity (local or via tunnel) with a ready-to-use master prompt and live test demo.
+- **[Architecture & Creative Engine](docs/architecture.md)** — Monorepo layout, 23 animation styles, character rigs, Auto Publisher SQLite engine, and FFmpeg pipeline.
+- **[MCP Technical Reference & Remote Access](docs/mcp-and-remote.md)** — RFC 9728, OAuth 2.1 + PKCE, CIMD, Cloudflare Persistent Tunnels vs ngrok, and Zero-Trust model.
+- **[Releases, Channels & Auto-Updates](docs/releases-and-updates.md)** — Stable/Nightly channels, internal SHA-256 updater, and local Rust desktop builds.
+- **[Security Policy](SECURITY.md)** — `AES-256-GCM` encryption vault, local-admin isolation, ephemeral media staging, and vulnerability reporting.
 
-## Comunidad
+## Community & Contributing
 
-Únete a la comunidad oficial de **Discord** para conocer novedades, nuevas compilaciones Estable y Nightly, soporte y futuras integraciones dentro de Storia Studio:
+Join our official **Discord** community for news, Stable/Nightly releases, feedback, and upcoming integrations in Storia Studio:
 
 <p>
   <a href="https://discord.gg/ahJM3hyFWr">
-    <img src="docs/assets/badge-discord.svg" alt="Entrar al Discord de Storia Studio" />
+    <img src="docs/assets/badge-discord.svg" alt="Join Storia Studio Discord" />
   </a>
 </p>
 
-## Licencia
+Want to contribute bug fixes or improvements? Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
-Copyright © 2026 Mairon Mayorga. Todos los derechos reservados.  
-Consulta [LICENSE.md](LICENSE.md) para los términos completos de licencia.
+## License
+
+Copyright © 2026 Mairon Mayorga. All rights reserved.  
+Forking is permitted exclusively for contributing improvements and bug fixes back to the upstream repository. See [LICENSE.md](LICENSE.md) for full license terms.

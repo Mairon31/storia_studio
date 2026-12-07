@@ -7,16 +7,17 @@
 **本地优先（Local-first）的 2D 与复古风格视频剪辑及动画工作室：60 FPS WebGL2 渲染引擎、23 种全管线动画风格，以及基于 MCP 的实时 AI 协同创作。**
 
 <p>
-  <a href="../../README.md">Español</a> ·
-  <a href="./README.en.md">English</a> ·
+  <a href="../../README.md">English</a> ·
+  <a href="./README.es.md">Español</a> ·
+  <a href="./README.pt.md">Português</a> ·
+  <a href="./README.fr.md">Français</a> ·
   <strong>简体中文</strong> ·
   <a href="./README.ru.md">Русский</a> ·
-  <a href="./README.hi.md">हिन्दी</a> ·
-  <a href="./README.pt.md">Português</a>
+  <a href="./README.hi.md">हिन्दी</a>
 </p>
 
 <p>
-  <img src="../assets/badge-version.svg" alt="v0.2.2" />
+  <img src="../assets/badge-version.svg" alt="v0.2.3" />
   <img src="../assets/badge-platforms.svg" alt="Windows · macOS · Linux" />
   <img src="../assets/badge-engine.svg" alt="WebGL2 · Rust Tauri v2" />
   <a href="https://discord.gg/ahJM3hyFWr">
@@ -32,6 +33,13 @@
   <a href="https://discord.gg/ahJM3hyFWr">Discord</a>
 </p>
 
+
+<br />
+
+<img src="../assets/screenshots/editor-workspace.png" alt="Storia Studio — 60 FPS WebGL2 无干扰视频编辑器" width="100%" />
+
+<p><sub><em>全屏 60 FPS WebGL2 编辑器：关节 2D 角色绑定、逐词卡拉 OK 字幕、实时检查器与多轨音频波形。</em></sub></p>
+
 </div>
 
 ---
@@ -40,6 +48,41 @@
 
 **Storia Studio** 是一款专为叙事视频、科普教育、短视频（Shorts/Reels）以及 2D/复古动画创作者打造的本地非线性视频编辑器（NLE）。软件在 Windows、macOS 和 Linux 上**完全本地运行**，将项目文件与密钥加密保存在本地，并通过 **Model Context Protocol (MCP)** 让 AI 智能体与你实时协同编辑时间线。
 
+## 界面预览
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="../assets/screenshots/home-dashboard.png" alt="统一项目面板" width="100%" />
+      <br /><sub><strong>统一项目面板</strong> — 自动 WebGL2 封面预览、<code>9:16</code> / <code>16:9</code> / <code>1:1</code> 筛选与快捷侧栏。</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="../assets/screenshots/styles-customization.png" alt="全流程动画风格" width="100%" />
+      <br /><sub><strong>全流程动画风格</strong> — 一键切换角色、背景、字幕与着色器（Kurzgesagt、3D 黏土、赛璐璐动画、PSX 1998、剪纸）。</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="../assets/screenshots/tts-model-hub.png" alt="12 种 TTS 与模型中心 (BETA)" width="100%" />
+      <br /><sub><strong>12 种 TTS 与模型中心 (BETA)</strong> — 实时 GPU/VRAM 硬件检测、Hugging Face 兼容性评分与一键 Python 运行时管理。</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="../assets/screenshots/publisher-calendar.png" alt="内容日历与 AI 智能排期" width="100%" />
+      <br /><sub><strong>内容日历与 AI 智能排期</strong> — 支持 7 大社交平台的拖拽排期与 AI 最佳发布时段推荐。</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="../assets/screenshots/publisher-analytics.png" alt="跨平台数据分析" width="100%" />
+      <br /><sub><strong>跨平台数据分析</strong> — 播放量、观看时长、留存率、CTR、互动率图表及 CSV/JSON 导出。</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="../assets/screenshots/export-modal.png" alt="1:1 FFmpeg GPU 导出" width="100%" />
+      <br /><sub><strong>1:1 FFmpeg GPU 导出</strong> — 并行 <code>NVENC</code> / <code>VideoToolbox</code> / <code>VAAPI</code> 渲染、动态模糊与 <code>-16 LUFS</code> 响度母带。</sub>
+    </td>
+  </tr>
+</table>
+
 ## 核心亮点
 
 | 功能模块 | 特性说明 |
@@ -47,7 +90,7 @@
 | **60 FPS WebGL2 渲染引擎** | 支持 `9:16`、`16:9`、`1:1` 及最高 **4K** 确定性预览，配备磁吸多轨时间线、Web Audio 波形、实时 SVG 代码编辑器以及原子级撤销/重做。 |
 | **23 种全管线动画风格** | 一键切换即可同步重构角色、场景、精灵、矢量图形、字幕和 GPU 着色器：**3D 黏土卡通**、**Kurzgesagt 科普矢量**、**日系赛璐璐**、**1998 PSX 复古 3D**、**剪纸拼贴**、**16-bit 像素剧场**、**1930s 橡皮管**、**黑色电影**、**希腊神话**及 Stickman A1–B8。 |
 | **2D 骨骼角色系统** | 反向动力学（IK）、24 种职业服饰、26+ 发型、姿态与表情平滑过渡，并支持自定义模块化精灵。 |
-| **字幕、Whisper 与语音 TTS** | 内置 36 套动态卡拉 OK 字幕预设、离线 **Whisper** 语音转字幕，以及离线/云端配音（**SAPI**、**Piper ONNX**、**Kokoro-82M**、**ElevenLabs**、**OpenAI**）。 |
+| **字幕、Whisper 与 12 引擎语音 TTS** | 内置 39 套动态卡拉 OK 字幕预设、离线 **Whisper** 语音转字幕，以及 **12 种 TTS 引擎**（**Windows SAPI**、**macOS Say**、**Edge-TTS 免费神经语音**、**Hugging Face TTS 模型中心 [BETA]**、**Google Gemini TTS**、**Google Cloud Chirp 3 HD**、**Piper ONNX**、**Kokoro-82M**、**ElevenLabs**、**VoiceStudio**、**OpenAI**、**自定义 HTTP API**），支持按本机 GPU/VRAM 评分下载本地模型。 |
 | **1:1 FFmpeg 专业导出** | 多进程并行渲染、GPU（`NVENC`）或 CPU（`libx264`）编码、子帧动态模糊，以及两遍扫描 **`-16 LUFS`** 响度母带处理。 |
 | **内置免费素材库** | 无需 API Key 即可使用数百万 CC0/CC-BY 矢量、图标、音乐与音效（**Openverse**、**Iconify**、**Wikimedia Commons**、**Internet Archive**、**OpenMoji**），并自动生成 `credits.txt` 版权署名。 |
 | **实时 AI (MCP) 与零信任安全** | 支持 `stdio` 与 Streamable HTTP `/mcp`（**OAuth 2.1 + PKCE**）、安全移动端隧道（`ngrok` / `Cloudflare`）、`AES-256-GCM` 密钥保险库及原生 **Rust (Tauri v2)** 桌面应用。 |

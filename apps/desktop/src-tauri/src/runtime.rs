@@ -3,15 +3,19 @@ use std::collections::VecDeque;
 use std::env;
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{SocketAddr, TcpStream};
+use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
+
+#[cfg(unix)]
+use std::os::unix::process::CommandExt as UnixCommandExt;
 
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -35,11 +39,17 @@ pub struct ToolProbe {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StoriaPaths {
+    /// Read-only bundled resource root (or repo root in local dev). Never written to in bundled apps.
+    pub resource_dir: PathBuf,
     pub runtime_root: PathBuf,
+    /// Original bundled runtime root used for automatic rollback when an in-app runtime update fails to boot.
+    pub bundled_runtime_root: PathBuf,
+    pub using_override_runtime: bool,
     pub bundled_runtime_stamp: String,
     pub install_dir: PathBuf,
     pub server_entry: PathBuf,
     pub studio_dist: PathBuf,
+    /// Writable OS app data directory (`app_data_dir` / `dirs::data_local_dir`).
     pub data_dir: PathBuf,
     pub projects_dir: PathBuf,
     pub models_dir: PathBuf,
@@ -65,6 +75,7 @@ pub struct BootSnapshot {
     pub ffmpeg: ToolProbe,
     pub logs: Vec<String>,
     pub platform: String,
+    pub language: String,
 }
 
 #[derive(Debug, Clone)]
@@ -97,6 +108,8 @@ struct BootstrapOverrides {
     custom_assets_dir: Option<PathBuf>,
     active_runtime_dir: Option<PathBuf>,
     bundled_runtime_stamp: Option<String>,
+    language: Option<String>,
+    close_to_tray: Option<bool>,
 }
 
 fn read_desktop_bootstrap_overrides(path: &Path) -> BootstrapOverrides {
@@ -132,7 +145,149 @@ fn read_desktop_bootstrap_overrides(path: &Path) -> BootstrapOverrides {
             out.bundled_runtime_stamp = Some(s.trim().to_string());
         }
     }
+    if let Some(s) = json.get("language").and_then(|v| v.as_str()) {
+        if !s.trim().is_empty() {
+            out.language = Some(s.trim().to_string());
+        }
+    }
+    if let Some(b) = json.get("closeToTray").and_then(|v| v.as_bool()) {
+        out.close_to_tray = Some(b);
+    }
     out
+}
+
+pub fn read_preferred_language(bootstrap_path: &Path) -> Option<String> {
+    read_desktop_bootstrap_overrides(bootstrap_path).language
+}
+
+pub fn read_close_to_tray(bootstrap_path: &Path) -> bool {
+    read_desktop_bootstrap_overrides(bootstrap_path)
+        .close_to_tray
+        .unwrap_or(false)
+}
+
+static BOOTSTRAP_TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+fn atomic_write_file(target: &Path, contents: &str) -> Result<(), String> {
+    let parent = target
+        .parent()
+        .ok_or_else(|| "Bootstrap config path has no parent directory".to_string())?;
+    fs::create_dir_all(parent)
+        .map_err(|e| format!("Failed to create config directory: {}", e))?;
+    let nonce = BOOTSTRAP_TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let ts = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let file_name = target
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("desktop-bootstrap.json");
+    let tmp_path = parent.join(format!(
+        "{}.tmp-{}-{}-{}",
+        file_name,
+        std::process::id(),
+        ts,
+        nonce
+    ));
+    {
+        let mut f = fs::File::create(&tmp_path)
+            .map_err(|e| format!("Failed to create temporary config file: {}", e))?;
+        f.write_all(contents.as_bytes())
+            .map_err(|e| format!("Failed to write temporary config file: {}", e))?;
+        let _ = f.sync_all();
+    }
+    if let Err(rename_err) = fs::rename(&tmp_path, target) {
+        #[cfg(target_os = "windows")]
+        {
+            // On Windows std::fs::rename may return PermissionDenied/AlreadyExists transiently; retry cleanly.
+            let mut last_err = rename_err;
+            let mut replaced = false;
+            for attempt in 0..6u64 {
+                thread::sleep(Duration::from_millis(25 * (attempt + 1)));
+                let _ = fs::remove_file(target);
+                match fs::rename(&tmp_path, target) {
+                    Ok(()) => {
+                        replaced = true;
+                        break;
+                    }
+                    Err(e) => last_err = e,
+                }
+            }
+            if !replaced {
+                let _ = fs::remove_file(&tmp_path);
+                return Err(format!("Failed to replace bootstrap config: {}", last_err));
+            }
+            return Ok(());
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(format!("Failed to replace bootstrap config: {}", rename_err));
+        }
+    }
+    Ok(())
+}
+
+fn update_desktop_bootstrap_atomic(
+    bootstrap_path: &Path,
+    mutate: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>),
+) -> Result<(), String> {
+    let mut obj = match fs::read_to_string(bootstrap_path) {
+        Ok(raw) => serde_json::from_str::<serde_json::Value>(&raw)
+            .map_err(|e| format!("Existing bootstrap config is invalid JSON: {}", e))?
+            .as_object()
+            .cloned()
+            .ok_or_else(|| "Existing bootstrap config root must be a JSON object".to_string())?,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => serde_json::Map::new(),
+        Err(err) => return Err(format!("Failed to read bootstrap config: {}", err)),
+    };
+    obj.insert("version".to_string(), serde_json::json!(1));
+    mutate(&mut obj);
+    let serialized = serde_json::to_string_pretty(&serde_json::Value::Object(obj))
+        .map_err(|e| format!("Failed to serialize bootstrap config: {}", e))?;
+    atomic_write_file(bootstrap_path, &format!("{}\n", serialized))
+}
+
+pub fn write_close_to_tray(bootstrap_path: &Path, enabled: bool) -> Result<(), String> {
+    update_desktop_bootstrap_atomic(bootstrap_path, |obj| {
+        obj.insert("closeToTray".to_string(), serde_json::json!(enabled));
+    })
+}
+
+pub fn write_preferred_language(bootstrap_path: &Path, lang: &str) -> Result<(), String> {
+    update_desktop_bootstrap_atomic(bootstrap_path, |obj| {
+        obj.insert("language".to_string(), serde_json::json!(lang));
+    })
+}
+
+pub fn clear_active_runtime_override(bootstrap_path: &Path) -> Result<(), String> {
+    update_desktop_bootstrap_atomic(bootstrap_path, |obj| {
+        obj.remove("activeRuntimeDir");
+        obj.remove("bundledRuntimeStamp");
+    })
+}
+
+fn canonicalize_with_existing_ancestor(path: &Path) -> PathBuf {
+    if let Ok(canon) = fs::canonicalize(path) {
+        return normalize_host_path(canon);
+    }
+    let mut suffix: Vec<std::ffi::OsString> = Vec::new();
+    let mut cur = path.to_path_buf();
+    while let Some(name) = cur.file_name() {
+        suffix.push(name.to_os_string());
+        if !cur.pop() {
+            break;
+        }
+        if let Ok(canon_ancestor) = fs::canonicalize(&cur) {
+            let mut full = canon_ancestor;
+            for part in suffix.into_iter().rev() {
+                full.push(part);
+            }
+            return normalize_host_path(full);
+        }
+    }
+    normalize_host_path(path.to_path_buf())
 }
 
 fn read_runtime_build_stamp(runtime_root: &Path) -> String {
@@ -267,8 +422,9 @@ pub fn resolve_storia_paths(
 
     // If an in-app runtime update was applied for this bundled shell (same bundledRuntimeStamp),
     // boot directly from the updated internal runtime directory without needing an OS installer.
-    let mut runtime_root = bundled_runtime_root;
+    let mut runtime_root = bundled_runtime_root.clone();
     let mut server_entry = bundled_server_entry;
+    let mut using_override_runtime = false;
     if is_bundled {
         if let Some(ref active_dir) = boot_ov.active_runtime_dir {
             let stamp_matches = boot_ov
@@ -297,13 +453,20 @@ pub fn resolve_storia_paths(
                         .join("dist")
                         .join("index.js"),
                 );
+                using_override_runtime = true;
             }
         }
     }
 
     let studio_dist = runtime_root.join("apps").join("studio").join("dist");
+    let resolved_resource_dir = normalize_host_path(
+        resource_dir
+            .map(|p| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()))
+            .unwrap_or_else(|| runtime_root.clone()),
+    );
+    let canonical_runtime_root = canonicalize_with_existing_ancestor(&runtime_root);
 
-    let data_dir = if let Some(ov) = data_dir_override {
+    let candidate_data_dir = if let Some(ov) = data_dir_override {
         ov.to_path_buf()
     } else if let Ok(env_data) = env::var("STORIA_DATA_DIR") {
         let trimmed = env_data.trim();
@@ -314,6 +477,18 @@ pub fn resolve_storia_paths(
         }
     } else {
         default_data_dir(&runtime_root, is_bundled)
+    };
+
+    // Enforce strict separation between read-only `resource_dir` and writable `app_data_dir`
+    // in bundled desktop apps (resolving symlinks on existing ancestors).
+    let canonical_candidate_data = canonicalize_with_existing_ancestor(&candidate_data_dir);
+    let data_dir = if is_bundled
+        && (canonical_candidate_data.starts_with(&resolved_resource_dir)
+            || canonical_candidate_data.starts_with(&canonical_runtime_root))
+    {
+        default_writable_fallback_data_dir()
+    } else {
+        candidate_data_dir
     };
 
     let projects_dir = if let Ok(env_proj) = env::var("STORIA_PROJECTS_DIR") {
@@ -346,7 +521,10 @@ pub fn resolve_storia_paths(
         .or(boot_ov.custom_assets_dir);
 
     Ok(StoriaPaths {
+        resource_dir: resolved_resource_dir,
         runtime_root: normalize_host_path(runtime_root),
+        bundled_runtime_root: normalize_host_path(bundled_runtime_root),
+        using_override_runtime,
         bundled_runtime_stamp,
         install_dir: normalize_host_path(install_dir),
         server_entry: normalize_host_path(server_entry),
@@ -360,10 +538,7 @@ pub fn resolve_storia_paths(
     })
 }
 
-fn default_data_dir(runtime_root: &Path, is_bundled: bool) -> PathBuf {
-    if !is_bundled {
-        return runtime_root.to_path_buf();
-    }
+fn default_writable_fallback_data_dir() -> PathBuf {
     if let Some(local_data) = dirs::data_local_dir() {
         #[cfg(target_os = "linux")]
         return local_data.join("storia-studio");
@@ -373,7 +548,14 @@ fn default_data_dir(runtime_root: &Path, is_bundled: bool) -> PathBuf {
     if let Some(home) = dirs::home_dir() {
         return home.join(".storia-studio-data");
     }
-    runtime_root.to_path_buf()
+    env::temp_dir().join("storia-studio-data")
+}
+
+fn default_data_dir(runtime_root: &Path, is_bundled: bool) -> PathBuf {
+    if !is_bundled {
+        return runtime_root.to_path_buf();
+    }
+    default_writable_fallback_data_dir()
 }
 
 pub fn read_bind_config(models_dir: &Path, port_override: Option<u16>) -> BindConfig {
@@ -390,12 +572,20 @@ pub fn read_bind_config(models_dir: &Path, port_override: Option<u16>) -> BindCo
     let cfg_path = models_dir.join("config").join("connectivity.json");
     if let Ok(raw) = fs::read_to_string(&cfg_path) {
         if let Ok(json) = serde_json::from_str::<serde_json::Value>(&raw) {
+            let has_env_port = env::var("STORIA_SERVER_PORT")
+                .ok()
+                .map(|s| !s.trim().is_empty())
+                .unwrap_or(false);
+            let has_env_host = env::var("STORIA_SERVER_HOST")
+                .ok()
+                .map(|s| !s.trim().is_empty())
+                .unwrap_or(false);
             if let Some(p) = json.get("port").and_then(|v| v.as_u64()) {
-                if (1024..=65535).contains(&p) && env::var("STORIA_SERVER_PORT").is_err() {
+                if (1024..=65535).contains(&p) && !has_env_port {
                     port = p as u16;
                 }
             }
-            if env::var("STORIA_SERVER_HOST").is_err() {
+            if !has_env_host {
                 if let Some(mode) = json.get("accessMode").and_then(|v| v.as_str()) {
                     host = if mode == "lan" {
                         "0.0.0.0".to_string()
@@ -440,6 +630,51 @@ fn run_version_probe(program: &Path, arg: &str) -> Option<String> {
         .map(|s| s.trim().to_string())
 }
 
+/// Parses a Node.js version string (e.g. `v22.14.0`) into `(major, minor, patch)`.
+pub fn parse_node_version_tuple(raw: &str) -> Option<(u32, u32, u32)> {
+    let trimmed = raw.trim().trim_start_matches(['v', 'V']);
+    let core = trimmed.split(['-', '+', ' ']).next()?;
+    let mut parts = core.split('.');
+    let major = parts.next()?.parse::<u32>().ok()?;
+    let minor = parts.next().and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
+    let patch = parts.next().and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
+    Some((major, minor, patch))
+}
+
+/// Returns true when the Node.js version requires `--experimental-sqlite` for `node:sqlite`
+/// (Node 22.5..22.12 and Node 23.0..23.3).
+pub fn needs_experimental_sqlite_flag(raw: &str) -> bool {
+    match parse_node_version_tuple(raw) {
+        Some((22, minor, _)) => minor < 13,
+        Some((23, minor, _)) => minor < 4,
+        _ => false,
+    }
+}
+
+fn sort_version_dirs_desc(versions: &mut [PathBuf]) {
+    versions.sort_by(|a, b| {
+        let ka = a
+            .file_name()
+            .and_then(|s| s.to_str())
+            .and_then(parse_node_version_tuple)
+            .unwrap_or((0, 0, 0));
+        let kb = b
+            .file_name()
+            .and_then(|s| s.to_str())
+            .and_then(parse_node_version_tuple)
+            .unwrap_or((0, 0, 0));
+        kb.cmp(&ka).then_with(|| b.cmp(a))
+    });
+}
+
+/// Returns true when the detected Node.js runtime supports built-in `node:sqlite` (`>= 22.5.0`).
+pub fn is_supported_node_version(raw: &str) -> bool {
+    match parse_node_version_tuple(raw) {
+        Some((major, minor, _)) => major > 22 || (major == 22 && minor >= 5),
+        None => false,
+    }
+}
+
 pub fn probe_node(runtime_root: &Path) -> ToolProbe {
     let mut candidates: Vec<PathBuf> = Vec::new();
 
@@ -468,11 +703,20 @@ pub fn probe_node(runtime_root: &Path) -> ToolProbe {
                     .join("nodejs")
                     .join("node.exe"),
             );
-            candidates.push(
-                PathBuf::from(&local_app)
-                    .join("fnm_multishells")
-                    .join("node.exe"),
-            );
+        }
+        if let Ok(roaming_app) = env::var("APPDATA") {
+            let fnm_versions = PathBuf::from(&roaming_app).join("fnm").join("node-versions");
+            if let Ok(entries) = fs::read_dir(&fnm_versions) {
+                let mut versions: Vec<PathBuf> = entries
+                    .flatten()
+                    .map(|e| e.path())
+                    .filter(|p| p.is_dir())
+                    .collect();
+                sort_version_dirs_desc(&mut versions);
+                for vdir in versions {
+                    candidates.push(vdir.join("installation").join("node.exe"));
+                }
+            }
         }
     }
 
@@ -481,7 +725,11 @@ pub fn probe_node(runtime_root: &Path) -> ToolProbe {
         candidates.push(runtime_root.join("bin").join("node"));
         candidates.push(PathBuf::from("node"));
         candidates.push(PathBuf::from("/opt/homebrew/bin/node"));
+        candidates.push(PathBuf::from("/opt/homebrew/opt/node@24/bin/node"));
+        candidates.push(PathBuf::from("/opt/homebrew/opt/node@22/bin/node"));
         candidates.push(PathBuf::from("/usr/local/bin/node"));
+        candidates.push(PathBuf::from("/usr/local/opt/node@24/bin/node"));
+        candidates.push(PathBuf::from("/usr/local/opt/node@22/bin/node"));
         candidates.push(PathBuf::from("/opt/local/bin/node"));
         candidates.push(PathBuf::from("/usr/bin/node"));
         if let Some(home) = dirs::home_dir() {
@@ -489,7 +737,7 @@ pub fn probe_node(runtime_root: &Path) -> ToolProbe {
             candidates.push(home.join(".fnm").join("current").join("bin").join("node"));
             candidates.push(home.join(".asdf").join("shims").join("node"));
             candidates.push(home.join(".nvm").join("current").join("bin").join("node"));
-            // Scan nvm installed node versions (newest first) for macOS/Linux GUI launches
+            // Scan nvm installed node versions (newest semver first) for macOS/Linux GUI launches
             let nvm_dir = home.join(".nvm").join("versions").join("node");
             if let Ok(entries) = fs::read_dir(&nvm_dir) {
                 let mut versions: Vec<PathBuf> = entries
@@ -497,8 +745,7 @@ pub fn probe_node(runtime_root: &Path) -> ToolProbe {
                     .map(|e| e.path())
                     .filter(|p| p.is_dir())
                     .collect();
-                versions.sort();
-                versions.reverse();
+                sort_version_dirs_desc(&mut versions);
                 for vdir in versions {
                     candidates.push(vdir.join("bin").join("node"));
                 }
@@ -506,27 +753,36 @@ pub fn probe_node(runtime_root: &Path) -> ToolProbe {
         }
     }
 
+    let mut fallback_old: Option<String> = None;
     for cand in candidates {
         if let Some(ver) = run_version_probe(&cand, "-v") {
-            return ToolProbe {
-                found: true,
-                path: Some(cand.to_string_lossy().to_string()),
-                version: Some(ver),
-            };
+            if is_supported_node_version(&ver) {
+                return ToolProbe {
+                    found: true,
+                    path: Some(cand.to_string_lossy().to_string()),
+                    version: Some(ver),
+                };
+            }
+            if fallback_old.is_none() {
+                fallback_old = Some(ver);
+            }
         }
     }
 
     ToolProbe {
         found: false,
         path: None,
-        version: None,
+        version: fallback_old,
     }
 }
 
-pub fn probe_ffmpeg(runtime_root: &Path) -> ToolProbe {
+pub fn probe_ffmpeg(runtime_root: &Path, models_dir: Option<&Path>) -> ToolProbe {
     let mut candidates: Vec<PathBuf> = Vec::new();
     #[cfg(target_os = "windows")]
     {
+        if let Some(md) = models_dir {
+            candidates.push(md.join("bin").join("ffmpeg.exe"));
+        }
         candidates.push(runtime_root.join("bin").join("ffmpeg.exe"));
         candidates.push(PathBuf::from("ffmpeg.exe"));
         candidates.push(PathBuf::from("ffmpeg"));
@@ -537,6 +793,9 @@ pub fn probe_ffmpeg(runtime_root: &Path) -> ToolProbe {
     }
     #[cfg(not(target_os = "windows"))]
     {
+        if let Some(md) = models_dir {
+            candidates.push(md.join("bin").join("ffmpeg"));
+        }
         candidates.push(runtime_root.join("bin").join("ffmpeg"));
         candidates.push(PathBuf::from("ffmpeg"));
         candidates.push(PathBuf::from("/opt/homebrew/bin/ffmpeg"));
@@ -560,6 +819,59 @@ pub fn probe_ffmpeg(runtime_root: &Path) -> ToolProbe {
         path: None,
         version: None,
     }
+}
+
+/// Checks whether a TCP port is currently free to bind on the requested host (and loopback).
+pub fn is_port_available(host: &str, port: u16) -> bool {
+    if TcpListener::bind((host, port)).is_err() {
+        return false;
+    }
+    if host != LOOPBACK_ADDR && TcpListener::bind((LOOPBACK_ADDR, port)).is_err() {
+        return false;
+    }
+    true
+}
+
+/// Resolves an available bind port before spawning the Node.js server:
+/// - If a healthy Storia Studio instance already listens on `preferred.port`, keeps it so we attach cleanly.
+/// - If `preferred.port` is free, uses it directly.
+/// - If `preferred.port` is occupied by an unrelated process, probes `preferred.port + 1..+25` and
+///   finally falls back to an OS-assigned ephemeral port (`port = 0`), returning `(resolved, Some(occupied_port))`.
+pub fn resolve_available_bind(preferred: BindConfig) -> (BindConfig, Option<u16>) {
+    if check_server_health(preferred.port) || is_port_available(&preferred.host, preferred.port) {
+        return (preferred, None);
+    }
+
+    for offset in 1..=25u16 {
+        let Some(candidate) = preferred.port.checked_add(offset) else {
+            break;
+        };
+        if is_port_available(&preferred.host, candidate) {
+            return (
+                BindConfig {
+                    host: preferred.host,
+                    port: candidate,
+                },
+                Some(preferred.port),
+            );
+        }
+    }
+
+    if let Ok(listener) = TcpListener::bind((preferred.host.as_str(), 0)) {
+        if let Ok(addr) = listener.local_addr() {
+            let ephemeral_port = addr.port();
+            drop(listener);
+            return (
+                BindConfig {
+                    host: preferred.host,
+                    port: ephemeral_port,
+                },
+                Some(preferred.port),
+            );
+        }
+    }
+
+    (preferred, None)
 }
 
 /// Checks whether a Storia Studio server is healthy at `<loopback>:<port>/api/health`.
@@ -709,6 +1021,21 @@ impl ServerSupervisor {
         node_bin: &str,
         desktop_mode: bool,
     ) -> Result<bool, String> {
+        self.start_with_options(paths, bind, node_bin, desktop_mode, desktop_mode)
+    }
+
+    /// Starts the local Storia Studio Node.js server.
+    /// When `isolate_process_group` is true (Tauri desktop GUI), places Node in its own Unix process group
+    /// so `stop()` terminates the entire child tree (`node` + `ffmpeg` + `chromium` + `python` + `cloudflared`).
+    /// When false (CLI launcher), keeps the foreground terminal group on Unix so `Ctrl+C` signals Node cleanly.
+    pub fn start_with_options(
+        &self,
+        paths: &StoriaPaths,
+        bind: &BindConfig,
+        node_bin: &str,
+        desktop_mode: bool,
+        isolate_process_group: bool,
+    ) -> Result<bool, String> {
         let _ = fs::create_dir_all(&paths.data_dir);
         let _ = fs::create_dir_all(&paths.projects_dir);
         let _ = fs::create_dir_all(paths.models_dir.join("config"));
@@ -723,9 +1050,25 @@ impl ServerSupervisor {
 
         self.stop();
 
+        if !is_port_available(&bind.host, bind.port) {
+            return Err(format!(
+                "El puerto {} ya está ocupado por otro proceso en {}. Cierra la aplicación que lo usa o cambia el puerto.",
+                bind.port, bind.host
+            ));
+        }
+
         let mut cmd = Command::new(node_bin);
+        // Ensure `node:sqlite` works across Node 22.5..22.12 and Node 23.0..23.3 where the flag is required
+        if let Some(ver) = run_version_probe(Path::new(node_bin), "-v") {
+            if needs_experimental_sqlite_flag(&ver) {
+                cmd.arg("--experimental-sqlite");
+            }
+        }
         cmd.arg(&paths.server_entry)
             .current_dir(&paths.runtime_root)
+            .env("STORIA_RESOURCE_DIR", &paths.resource_dir)
+            .env("STORIA_RUNTIME_ROOT", &paths.runtime_root)
+            .env("STORIA_SCRIPTS_DIR", paths.runtime_root.join("scripts"))
             .env("STORIA_DATA_DIR", &paths.data_dir)
             .env("STORIA_INSTALL_DIR", &paths.install_dir)
             .env("STORIA_PROJECTS_DIR", &paths.projects_dir)
@@ -750,61 +1093,85 @@ impl ServerSupervisor {
             cmd.env("STORIA_WORKSPACE_ASSETS_DIR", custom_assets);
         }
 
-        // macOS Finder / GUI .app bundles inherit a minimal PATH (/usr/bin:/bin:/usr/sbin:/sbin)
-        // missing Homebrew (/opt/homebrew/bin, /usr/local/bin), nvm, volta, etc.
-        // Enrich PATH so child ffmpeg, ffprobe, python3, cloudflared, and ngrok always resolve.
-        #[cfg(not(target_os = "windows"))]
+        // Prepend runtime/bin & models/bin on all platforms (for managed FFmpeg/ffprobe/tunnels),
+        // and enrich macOS/Linux Finder GUI PATH with Homebrew, nvm, volta, etc.
         {
             let mut path_entries: Vec<PathBuf> = Vec::new();
+            let models_bin = paths.models_dir.join("bin");
+            if models_bin.is_dir() {
+                path_entries.push(models_bin);
+            }
             let runtime_bin = paths.runtime_root.join("bin");
             if runtime_bin.is_dir() {
                 path_entries.push(runtime_bin);
             }
             if let Some(node_dir) = Path::new(node_bin).parent() {
                 if !node_dir.as_os_str().is_empty() && node_dir.is_dir() {
-                    path_entries.push(node_dir.to_path_buf());
+                    let nd = node_dir.to_path_buf();
+                    if !path_entries.contains(&nd) {
+                        path_entries.push(nd);
+                    }
                 }
             }
-            for dir in [
-                "/opt/homebrew/bin",
-                "/opt/homebrew/sbin",
-                "/usr/local/bin",
-                "/usr/local/sbin",
-                "/opt/local/bin",
-            ] {
-                let p = PathBuf::from(dir);
-                if p.is_dir() {
-                    path_entries.push(p);
-                }
-            }
-            if let Some(home) = dirs::home_dir() {
-                for rel in [
-                    ".volta/bin",
-                    ".fnm/current/bin",
-                    ".asdf/shims",
-                    ".nvm/current/bin",
-                    ".local/bin",
+            #[cfg(not(target_os = "windows"))]
+            {
+                for dir in [
+                    "/opt/homebrew/bin",
+                    "/opt/homebrew/sbin",
+                    "/opt/homebrew/opt/node@24/bin",
+                    "/opt/homebrew/opt/node@22/bin",
+                    "/usr/local/bin",
+                    "/usr/local/sbin",
+                    "/usr/local/opt/node@24/bin",
+                    "/usr/local/opt/node@22/bin",
+                    "/opt/local/bin",
                 ] {
-                    let p = home.join(rel);
-                    if p.is_dir() {
+                    let p = PathBuf::from(dir);
+                    if p.is_dir() && !path_entries.contains(&p) {
                         path_entries.push(p);
                     }
                 }
-            }
-            if let Ok(cur_path) = env::var("PATH") {
-                for existing in env::split_paths(&cur_path) {
-                    if !path_entries.contains(&existing) {
-                        path_entries.push(existing);
+                if let Some(home) = dirs::home_dir() {
+                    for rel in [
+                        ".volta/bin",
+                        ".fnm/current/bin",
+                        ".asdf/shims",
+                        ".nvm/current/bin",
+                        ".local/bin",
+                    ] {
+                        let p = home.join(rel);
+                        if p.is_dir() && !path_entries.contains(&p) {
+                            path_entries.push(p);
+                        }
                     }
                 }
             }
-            if let Ok(joined) = env::join_paths(&path_entries) {
-                cmd.env("PATH", joined);
+            if !path_entries.is_empty() {
+                if let Ok(cur_path) = env::var("PATH") {
+                    for existing in env::split_paths(&cur_path) {
+                        if !path_entries.contains(&existing) {
+                            path_entries.push(existing);
+                        }
+                    }
+                }
+                if let Ok(joined) = env::join_paths(&path_entries) {
+                    cmd.env("PATH", joined);
+                }
             }
         }
 
         #[cfg(target_os = "windows")]
         cmd.creation_flags(CREATE_NO_WINDOW);
+
+        #[cfg(target_os = "windows")]
+        let _ = isolate_process_group;
+
+        // Place Node.js server into its own process group on macOS/Linux GUI launches so stopping
+        // Storia Studio terminates the entire child tree (Node + FFmpeg + Chromium + Python + cloudflared).
+        #[cfg(unix)]
+        if isolate_process_group {
+            cmd.process_group(0);
+        }
 
         let mut child = cmd
             .spawn()
@@ -813,6 +1180,12 @@ impl ServerSupervisor {
         #[cfg(target_os = "windows")]
         {
             let attached = win_job::ChildJobObject::attach(&child);
+            if attached.is_none() {
+                self.push_log(
+                    "[launcher] Aviso: no se pudo adjuntar Job Object (KILL_ON_JOB_CLOSE) al proceso servidor."
+                        .to_string(),
+                );
+            }
             if let Ok(mut jg) = self.job.lock() {
                 *jg = attached;
             }
@@ -879,6 +1252,15 @@ impl ServerSupervisor {
         ))
     }
 
+    pub fn is_running(&self) -> bool {
+        if let Ok(mut guard) = self.child.lock() {
+            if let Some(ch) = guard.as_mut() {
+                return matches!(ch.try_wait(), Ok(None));
+            }
+        }
+        false
+    }
+
     pub fn stop(&self) {
         #[cfg(target_os = "windows")]
         {
@@ -888,15 +1270,55 @@ impl ServerSupervisor {
         }
         let child_opt = self.child.lock().ok().and_then(|mut g| g.take());
         if let Some(mut child) = child_opt {
+            #[cfg(unix)]
+            {
+                let pgid = format!("-{}", child.id());
+                let pid = child.id().to_string();
+                let _ = Command::new("kill")
+                    .args(["-s", "TERM", "--", &pgid])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status();
+                let _ = Command::new("kill")
+                    .args(["-s", "TERM", &pid])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status();
+                let deadline = Instant::now() + Duration::from_millis(1200);
+                while Instant::now() < deadline {
+                    if let Ok(Some(_)) = child.try_wait() {
+                        // Ensure any lingering grandchildren in the process group are cleaned up
+                        let _ = Command::new("kill")
+                            .args(["-s", "KILL", "--", &pgid])
+                            .stdin(Stdio::null())
+                            .stdout(Stdio::null())
+                            .stderr(Stdio::null())
+                            .status();
+                        return;
+                    }
+                    thread::sleep(Duration::from_millis(30));
+                }
+                let _ = Command::new("kill")
+                    .args(["-s", "KILL", "--", &pgid])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status();
+            }
             let _ = child.kill();
             let _ = child.wait();
         }
     }
 }
 
-/// Launches a verified downloaded update installer and signals whether the desktop app should
-/// exit immediately so the installer can replace binaries and relaunch Storia Studio cleanly.
-pub fn launch_verified_update_installer(installer_path: &Path, updates_dir: &Path) -> Result<bool, String> {
+/// Validates that `installer_path` resides inside `updates_dir` and returns `(canonical_path, will_exit_app)`
+/// so callers can decide whether to stop the local server supervisor *before* spawning the installer.
+pub fn prepare_verified_update_installer(
+    installer_path: &Path,
+    updates_dir: &Path,
+) -> Result<(PathBuf, bool), String> {
     let canonical_updates = normalize_host_path(
         fs::canonicalize(updates_dir).unwrap_or_else(|_| updates_dir.to_path_buf()),
     );
@@ -909,6 +1331,36 @@ pub fn launch_verified_update_installer(installer_path: &Path, updates_dir: &Pat
         return Err("Ruta de instalador fuera de la carpeta autorizada de actualizaciones.".to_string());
     }
 
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    let ext = canonical_installer
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_lowercase())
+        .unwrap_or_default();
+
+    #[cfg(target_os = "windows")]
+    let will_exit = ext == "exe" || ext == "msi";
+
+    #[cfg(target_os = "linux")]
+    let will_exit = ext == "appimage"
+        && env::var("APPIMAGE")
+            .ok()
+            .map(|p| PathBuf::from(p.trim()))
+            .map(|p| p.is_file())
+            .unwrap_or(false);
+
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    let will_exit = false;
+
+    Ok((canonical_installer, will_exit))
+}
+
+/// Launches a verified downloaded update installer and signals whether the desktop app should
+/// exit immediately so the installer can replace binaries and relaunch Storia Studio cleanly.
+pub fn launch_verified_update_installer(installer_path: &Path, updates_dir: &Path) -> Result<bool, String> {
+    let (canonical_installer, _) = prepare_verified_update_installer(installer_path, updates_dir)?;
+
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
     let ext = canonical_installer
         .extension()
         .and_then(|e| e.to_str())
@@ -956,23 +1408,31 @@ pub fn launch_verified_update_installer(installer_path: &Path, updates_dir: &Pat
                 let target = PathBuf::from(current_appimage.trim());
                 if target.is_file() {
                     let backup = target.with_extension("AppImage.old");
-                    let _ = fs::rename(&target, &backup);
-                    if fs::copy(&canonical_installer, &target).is_ok() {
-                        if let Ok(meta) = fs::metadata(&target) {
-                            let mut perms = meta.permissions();
-                            perms.set_mode(0o755);
-                            let _ = fs::set_permissions(&target, perms);
-                        }
-                        let _ = fs::remove_file(&backup);
-                        let _ = Command::new(&target)
-                            .stdin(Stdio::null())
-                            .stdout(Stdio::null())
-                            .stderr(Stdio::null())
-                            .spawn();
-                        return Ok(true);
-                    } else {
+                    let _ = fs::remove_file(&backup);
+                    fs::rename(&target, &backup).map_err(|e| {
+                        format!("No se pudo respaldar el AppImage actual (¿sin permisos de escritura?): {}", e)
+                    })?;
+                    if let Err(copy_err) = fs::copy(&canonical_installer, &target) {
                         let _ = fs::rename(&backup, &target);
+                        return Err(format!("No se pudo reemplazar el AppImage actual: {}", copy_err));
                     }
+                    if let Ok(meta) = fs::metadata(&target) {
+                        let mut perms = meta.permissions();
+                        perms.set_mode(0o755);
+                        let _ = fs::set_permissions(&target, perms);
+                    }
+                    if let Err(spawn_err) = Command::new(&target)
+                        .stdin(Stdio::null())
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
+                        .spawn()
+                    {
+                        let _ = fs::remove_file(&target);
+                        let _ = fs::rename(&backup, &target);
+                        return Err(format!("No se pudo relanzar el nuevo AppImage: {}", spawn_err));
+                    }
+                    let _ = fs::remove_file(&backup);
+                    return Ok(true);
                 }
             }
         }
@@ -986,5 +1446,79 @@ pub fn launch_verified_update_installer(installer_path: &Path, updates_dir: &Pat
 impl Drop for ServerSupervisor {
     fn drop(&mut self) {
         self.stop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_node_version_tuple_validates_minimum_node_22_5_for_sqlite() {
+        assert_eq!(parse_node_version_tuple("v22.22.1"), Some((22, 22, 1)));
+        assert_eq!(parse_node_version_tuple("v20.19.0"), Some((20, 19, 0)));
+        assert!(is_supported_node_version("v22.5.0"));
+        assert!(is_supported_node_version("v22.22.1"));
+        assert!(is_supported_node_version("v24.0.0"));
+        assert!(!is_supported_node_version("v22.4.0"));
+        assert!(!is_supported_node_version("v20.18.0"));
+        assert!(!is_supported_node_version("v18.20.4"));
+        assert!(needs_experimental_sqlite_flag("v22.5.0"));
+        assert!(needs_experimental_sqlite_flag("v22.12.0"));
+        assert!(!needs_experimental_sqlite_flag("v22.13.0"));
+        assert!(needs_experimental_sqlite_flag("v23.0.0"));
+        assert!(needs_experimental_sqlite_flag("v23.3.0"));
+        assert!(!needs_experimental_sqlite_flag("v23.4.0"));
+        assert!(!needs_experimental_sqlite_flag("v24.0.0"));
+    }
+
+    #[test]
+    fn resolve_available_bind_detects_occupied_port_and_selects_free_port() {
+        let blocker = TcpListener::bind((LOOPBACK_ADDR, 0)).expect("bind test listener");
+        let busy_port = blocker.local_addr().unwrap().port();
+        assert!(!is_port_available(LOOPBACK_ADDR, busy_port));
+
+        let (resolved, occupied) = resolve_available_bind(BindConfig {
+            host: LOOPBACK_ADDR.to_string(),
+            port: busy_port,
+        });
+        assert_eq!(occupied, Some(busy_port));
+        assert_ne!(resolved.port, busy_port);
+        assert!(is_port_available(&resolved.host, resolved.port));
+        drop(blocker);
+    }
+
+    #[test]
+    fn resolve_storia_paths_keeps_bundled_resource_dir_strictly_separate_from_app_data_dir() {
+        let base = env::temp_dir().join(format!(
+            "storia-paths-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&base);
+        let res_dir = base.join("readonly-resources");
+        let entry = res_dir
+            .join("runtime")
+            .join("apps")
+            .join("server")
+            .join("dist")
+            .join("index.js");
+        fs::create_dir_all(entry.parent().unwrap()).unwrap();
+        fs::write(&entry, "// stub\n").unwrap();
+
+        let app_data = base.join("writable-app-data");
+        let paths = resolve_storia_paths(Some(&res_dir), Some(&app_data)).unwrap();
+        assert!(paths.is_bundled);
+        assert!(paths.runtime_root.starts_with(&paths.resource_dir));
+        assert!(!paths.data_dir.starts_with(&paths.resource_dir));
+        assert!(!paths.projects_dir.starts_with(&paths.resource_dir));
+        assert!(!paths.models_dir.starts_with(&paths.resource_dir));
+        assert_eq!(paths.data_dir, normalize_host_path(app_data));
+
+        // Even if someone mistakenly passes resource_dir as data_dir_override in bundled mode,
+        // it must fall back outside resource_dir.
+        let guarded = resolve_storia_paths(Some(&res_dir), Some(&res_dir)).unwrap();
+        assert!(!guarded.data_dir.starts_with(&guarded.resource_dir));
+
+        let _ = fs::remove_dir_all(&base);
     }
 }

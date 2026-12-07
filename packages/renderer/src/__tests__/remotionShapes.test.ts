@@ -51,8 +51,8 @@ describe("@storia/renderer — Remotion Procedural Shapes & Draw-On Paths", () =
     expect(p100).toEqual(line);
   });
 
-  it("draws every ShapeKind (all 13 shapes) cleanly into PixiJS Graphics with and without drawOn", () => {
-    expect(ShapeKindSchema.options.length).toBe(13);
+  it("draws every ShapeKind (all 25 shapes) cleanly into PixiJS Graphics with and without drawOn", () => {
+    expect(ShapeKindSchema.options.length).toBe(25);
     for (const shape of ShapeKindSchema.options) {
       const g = new Graphics();
       drawProceduralShape({

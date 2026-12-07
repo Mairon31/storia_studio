@@ -22,6 +22,12 @@
     "allow-pick-folder",
     "allow-pick-media-files",
     "allow-install-update-and-restart",
-    "allow-get-desktop-build-info"
+    "allow-get-desktop-build-info",
+    "allow-set-desktop-language",
+    "allow-get-close-to-tray",
+    "allow-set-close-to-tray",
+    "allow-publisher-open-oauth-browser",
+    "allow-publisher-set-tray-badge",
+    "allow-publisher-get-desktop-info"
   ]
 }

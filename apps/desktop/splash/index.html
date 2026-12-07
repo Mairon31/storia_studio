@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Storia Studio — Iniciando…</title>
+    <title>Storia Studio — Starting…</title>
     <style>
       :root {
         --bg: #0b0c10;
@@ -48,6 +48,12 @@
         flex-direction: column;
         gap: 18px;
       }
+      .top-bar {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+      }
       .brand {
         display: flex;
         align-items: center;
@@ -76,6 +82,30 @@
         font-size: 12px;
         color: var(--muted);
         margin-top: 2px;
+      }
+      .lang-switch {
+        display: flex;
+        gap: 4px;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid var(--border);
+        border-radius: 9px;
+        padding: 3px;
+        flex-shrink: 0;
+      }
+      .lang-btn {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--muted);
+        font-size: 10px;
+        font-weight: 700;
+        padding: 4px 6px;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      .lang-btn.active {
+        background: var(--pink);
+        color: #101218;
       }
       .status-row {
         display: flex;
@@ -153,7 +183,7 @@
         gap: 10px;
         flex-wrap: wrap;
       }
-      button {
+      button.action-btn {
         appearance: none;
         border: 1px solid var(--border);
         background: rgba(255, 255, 255, 0.07);
@@ -164,7 +194,7 @@
         font-weight: 600;
         cursor: pointer;
       }
-      button.primary {
+      button.action-btn.primary {
         background: var(--pink);
         color: #101218;
         border-color: transparent;
@@ -196,55 +226,135 @@
   </head>
   <body>
     <main class="card">
-      <div class="brand">
-        <div class="badge" aria-hidden="true">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-            <rect x="0" y="0" width="512" height="512" rx="108" fill="#131416" />
-            <g transform="translate(106 106) scale(0.714286)">
-              <path d="M 150.4 0 H 420 V 151 L 366 120.8 V 68 A 14 14 0 0 0 352 54 H 246.8 Z" fill="#f4f5f6" />
-              <path d="M 150.4 420 H 420 V 224 A 58 58 0 0 0 390.3 173.4 L 95.3 8.2 A 64 64 0 0 0 0 64 V 356 A 64 64 0 0 0 95.3 411.8 L 338 275.9 Q 344 272.5 344 265.5 V 247 Q 344 240 338 236.5 L 322 227.5 Q 316 224.2 310 227.6 L 68.9 364.7 A 10 10 0 0 1 54 356 V 64 A 10 10 0 0 1 68.9 55.3 L 360 218.3 A 10 10 0 0 1 366 227.2 V 352 A 14 14 0 0 1 352 366 H 246.8 Z" fill="#f4f5f6" />
-              <path d="M 108 112 L 162 142.2 V 277.8 L 108 308 V 248 L 146 210 L 108 172 Z" fill="#f4f5f6" />
-              <polygon points="102,179 133,210 102,241 71,210" fill="#e9942f" />
-            </g>
-          </svg>
+      <div class="top-bar">
+        <div class="brand">
+          <div class="badge" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+              <rect x="0" y="0" width="512" height="512" rx="108" fill="#131416" />
+              <g transform="translate(106 106) scale(0.714286)">
+                <path d="M 150.4 0 H 420 V 151 L 366 120.8 V 68 A 14 14 0 0 0 352 54 H 246.8 Z" fill="#f4f5f6" />
+                <path d="M 150.4 420 H 420 V 224 A 58 58 0 0 0 390.3 173.4 L 95.3 8.2 A 64 64 0 0 0 0 64 V 356 A 64 64 0 0 0 95.3 411.8 L 338 275.9 Q 344 272.5 344 265.5 V 247 Q 344 240 338 236.5 L 322 227.5 Q 316 224.2 310 227.6 L 68.9 364.7 A 10 10 0 0 1 54 356 V 64 A 10 10 0 0 1 68.9 55.3 L 360 218.3 A 10 10 0 0 1 366 227.2 V 352 A 14 14 0 0 1 352 366 H 246.8 Z" fill="#f4f5f6" />
+                <path d="M 108 112 L 162 142.2 V 277.8 L 108 308 V 248 L 146 210 L 108 172 Z" fill="#f4f5f6" />
+                <polygon points="102,179 133,210 102,241 71,210" fill="#e9942f" />
+              </g>
+            </svg>
+          </div>
+          <div>
+            <div class="title">Storia Studio</div>
+            <div id="subtitleText" class="subtitle">Native Rust Desktop Launcher · 2D &amp; Retro NLE</div>
+          </div>
         </div>
-        <div>
-          <div class="title">Storia Studio</div>
-          <div class="subtitle">Native Rust Desktop Launcher · 2D &amp; Retro NLE</div>
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button class="lang-btn" data-lang="en">EN</button>
+          <button class="lang-btn" data-lang="es">ES</button>
+          <button class="lang-btn" data-lang="pt">PT</button>
+          <button class="lang-btn" data-lang="fr">FR</button>
         </div>
       </div>
 
       <div class="status-row">
         <div id="spinner" class="spinner"></div>
-        <div id="statusText">Inicializando servidor local de Storia Studio…</div>
+        <div id="statusText">Initializing Storia Studio local server…</div>
       </div>
 
       <div class="pills">
         <div class="pill">
           <div class="pill-label">Node.js Runtime</div>
-          <div id="nodeVal" class="pill-value">Detectando…</div>
+          <div id="nodeVal" class="pill-value">Detecting…</div>
         </div>
         <div class="pill">
           <div class="pill-label">FFmpeg Encoder</div>
-          <div id="ffmpegVal" class="pill-value">Detectando…</div>
+          <div id="ffmpegVal" class="pill-value">Detecting…</div>
         </div>
       </div>
 
       <div id="errorBox" class="err-box"></div>
 
       <div id="actions" class="actions">
-        <button id="retryBtn" class="primary">Reintentar</button>
-        <button id="dataBtn">Abrir carpeta de proyectos</button>
-        <button id="nodeDownloadBtn">Descargar Node.js 22 LTS</button>
+        <button id="retryBtn" class="action-btn primary">Retry</button>
+        <button id="dataBtn" class="action-btn">Open projects folder</button>
+        <button id="nodeDownloadBtn" class="action-btn">Download Node.js 22 LTS</button>
       </div>
 
       <details id="logsDetails">
-        <summary>Ver registro de arranque del servidor</summary>
-        <pre id="logsPre">Esperando salida…</pre>
+        <summary id="logsSummary">View server startup logs</summary>
+        <pre id="logsPre">Waiting for output…</pre>
       </details>
     </main>
 
     <script>
+      const I18N = {
+        en: {
+          title: "Storia Studio — Starting…",
+          subtitle: "Native Rust Desktop Launcher · 2D & Retro NLE",
+          starting: "Initializing Storia Studio local server…",
+          detecting: "Detecting…",
+          installed: "Installed",
+          notFound: "Not found",
+          ready: "Ready",
+          ffmpegOptional: "Optional (needed for MP4)",
+          retry: "Retry",
+          openProjects: "Open projects folder",
+          downloadNode: "Download Node.js 22 LTS",
+          logsSummary: "View server startup logs",
+          waitingLogs: "Waiting for output…",
+        },
+        es: {
+          title: "Storia Studio — Iniciando…",
+          subtitle: "Lanzador Nativo en Rust · NLE 2D y Retro",
+          starting: "Inicializando servidor local de Storia Studio…",
+          detecting: "Detectando…",
+          installed: "Instalado",
+          notFound: "No detectado",
+          ready: "Listo",
+          ffmpegOptional: "Opcional (requerido para MP4)",
+          retry: "Reintentar",
+          openProjects: "Abrir carpeta de proyectos",
+          downloadNode: "Descargar Node.js 22 LTS",
+          logsSummary: "Ver registro de arranque del servidor",
+          waitingLogs: "Esperando salida…",
+        },
+        pt: {
+          title: "Storia Studio — Iniciando…",
+          subtitle: "Inicializador Nativo em Rust · NLE 2D e Retrô",
+          starting: "Inicializando servidor local do Storia Studio…",
+          detecting: "Detectando…",
+          installed: "Instalado",
+          notFound: "Não encontrado",
+          ready: "Pronto",
+          ffmpegOptional: "Opcional (necessário para MP4)",
+          retry: "Tentar novamente",
+          openProjects: "Abrir pasta de projetos",
+          downloadNode: "Baixar Node.js 22 LTS",
+          logsSummary: "Ver registro de inicialização do servidor",
+          waitingLogs: "Aguardando saída…",
+        },
+        fr: {
+          title: "Storia Studio — Démarrage…",
+          subtitle: "Lanceur Natif Rust · Montage 2D & Rétro",
+          starting: "Initialisation du serveur local Storia Studio…",
+          detecting: "Détection…",
+          installed: "Installé",
+          notFound: "Introuvable",
+          ready: "Prêt",
+          ffmpegOptional: "Optionnel (requis pour MP4)",
+          retry: "Réessayer",
+          openProjects: "Ouvrir le dossier des projets",
+          downloadNode: "Télécharger Node.js 22 LTS",
+          logsSummary: "Voir les journaux de démarrage du serveur",
+          waitingLogs: "En attente de sortie…",
+        },
+      };
+
+      function normalizeLang(raw) {
+        const primary = String(raw || "").trim().toLowerCase().split(/[-_]/)[0];
+        return I18N[primary] ? primary : "en";
+      }
+
+      let currentLang = normalizeLang(navigator.language || "en");
+      let userPinnedLang = false;
+
+      const subtitleText = document.getElementById("subtitleText");
       const statusText = document.getElementById("statusText");
       const spinner = document.getElementById("spinner");
       const nodeVal = document.getElementById("nodeVal");
@@ -253,42 +363,78 @@
       const actions = document.getElementById("actions");
       const logsPre = document.getElementById("logsPre");
       const logsDetails = document.getElementById("logsDetails");
+      const logsSummary = document.getElementById("logsSummary");
+      const retryBtn = document.getElementById("retryBtn");
+      const dataBtn = document.getElementById("dataBtn");
+      const nodeDownloadBtn = document.getElementById("nodeDownloadBtn");
+
+      function applyStaticTranslations(lang) {
+        currentLang = normalizeLang(lang);
+        const t = I18N[currentLang];
+        document.documentElement.lang = currentLang;
+        document.title = t.title;
+        subtitleText.textContent = t.subtitle;
+        retryBtn.textContent = t.retry;
+        dataBtn.textContent = t.openProjects;
+        nodeDownloadBtn.textContent = t.downloadNode;
+        logsSummary.textContent = t.logsSummary;
+        if (!logsPre.dataset.hasLogs) logsPre.textContent = t.waitingLogs;
+        document.querySelectorAll(".lang-btn").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.lang === currentLang);
+        });
+      }
+
+      applyStaticTranslations(currentLang);
 
       function invokeTauri(cmd, args) {
         if (window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke) {
           return window.__TAURI__.core.invoke(cmd, args || {});
         }
-        return Promise.reject(new Error("Tauri IPC no disponible"));
+        return Promise.reject(new Error("Tauri IPC unavailable"));
       }
 
-      document.getElementById("retryBtn").addEventListener("click", () => {
+      document.querySelectorAll(".lang-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          userPinnedLang = true;
+          const next = btn.dataset.lang || "en";
+          applyStaticTranslations(next);
+          invokeTauri("set_desktop_language", { language: next }).catch(() => {});
+        });
+      });
+
+      retryBtn.addEventListener("click", () => {
         spinner.classList.remove("error");
         errorBox.style.display = "none";
         invokeTauri("retry_boot").catch(() => {});
       });
 
-      document.getElementById("dataBtn").addEventListener("click", () => {
+      dataBtn.addEventListener("click", () => {
         invokeTauri("open_data_dir").catch(() => {});
       });
 
-      document.getElementById("nodeDownloadBtn").addEventListener("click", () => {
+      nodeDownloadBtn.addEventListener("click", () => {
         invokeTauri("open_external_url", { url: "https://nodejs.org/en/download" }).catch(() => {});
       });
 
       async function poll() {
         try {
           const st = await invokeTauri("get_boot_state");
-          statusText.textContent = st.message || "Iniciando…";
+          if (!userPinnedLang && st.language && normalizeLang(st.language) !== currentLang) {
+            applyStaticTranslations(st.language);
+          }
+          const t = I18N[currentLang];
+          statusText.textContent = st.message || t.starting;
 
           if (st.node) {
-            nodeVal.textContent = st.node.found ? st.node.version || "Instalado" : "No detectado";
+            nodeVal.textContent = st.node.found ? st.node.version || t.installed : t.notFound;
             nodeVal.className = "pill-value " + (st.node.found ? "ok" : "warn");
           }
           if (st.ffmpeg) {
-            ffmpegVal.textContent = st.ffmpeg.found ? "Listo" : "Opcional (requerido para MP4)";
+            ffmpegVal.textContent = st.ffmpeg.found ? t.ready : t.ffmpegOptional;
             ffmpegVal.className = "pill-value " + (st.ffmpeg.found ? "ok" : "warn");
           }
           if (Array.isArray(st.logs) && st.logs.length > 0) {
+            logsPre.dataset.hasLogs = "1";
             logsPre.textContent = st.logs.join("\n");
           }
 

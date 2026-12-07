@@ -29,6 +29,13 @@ export const VideoEncoderSchema = z.enum([
   "h264_nvenc",
   "hevc_nvenc",
   "av1_nvenc",
+  "h264_amf",
+  "hevc_amf",
+  "av1_amf",
+  "h264_videotoolbox",
+  "hevc_videotoolbox",
+  "h264_vaapi",
+  "h264_qsv",
   "libx264",
   "libx265",
 ]);

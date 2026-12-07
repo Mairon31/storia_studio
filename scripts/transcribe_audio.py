@@ -36,7 +36,10 @@ def decode_audio_to_16k_float32(audio_path: str):
             "error",
             "pipe:1",
         ]
-        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        run_kwargs = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE}
+        if sys.platform == "win32":
+            run_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        proc = subprocess.run(cmd, **run_kwargs)
         if proc.returncode == 0 and len(proc.stdout) >= 4:
             return np.frombuffer(proc.stdout, dtype=np.float32).copy()
 
@@ -95,11 +98,33 @@ def main():
         print(json.dumps({"error": f"faster_whisper not installed: {exc}"}))
         sys.exit(1)
 
-    # Prefer local cached model on CPU int8 (fast, deterministic, zero GPU VRAM contention)
-    try:
-        model = WhisperModel(model_name, device="cpu", compute_type="int8", local_files_only=True)
-    except Exception:
-        model = WhisperModel(model_name, device="cpu", compute_type="int8")
+    # Prefer local cached model with compute_type fallback across CPUs/ARM/older x86.
+    # Users may opt into GPU transcription with STORIA_WHISPER_DEVICE=cuda.
+    requested_device = (os.environ.get("STORIA_WHISPER_DEVICE") or "cpu").strip().lower()
+    if requested_device not in ("cpu", "cuda", "auto"):
+        requested_device = "cpu"
+    device_plan = (
+        [("cuda", ("float16", "int8_float16", "float32")), ("cpu", ("int8", "int8_float32", "float32"))]
+        if requested_device == "cuda"
+        else [(requested_device, ("int8", "int8_float32", "float32"))]
+    )
+    model = None
+    last_exc = None
+    for local_only in (True, False):
+        for dev, compute_types in device_plan:
+            for ctype in compute_types:
+                try:
+                    model = WhisperModel(model_name, device=dev, compute_type=ctype, local_files_only=local_only)
+                    break
+                except Exception as exc:
+                    last_exc = exc
+            if model is not None:
+                break
+        if model is not None:
+            break
+    if model is None:
+        print(json.dumps({"error": f"Failed to load Whisper model '{model_name}': {last_exc}"}))
+        sys.exit(1)
 
     audio_input = decode_audio_to_16k_float32(audio_path)
 

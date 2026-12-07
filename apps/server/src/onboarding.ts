@@ -1,6 +1,8 @@
+import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
+  atomicRenameWithRetry,
   isDesktopAppRuntime,
   resolveDefaultModelsRootDir,
   resolveDefaultOnboardingConfigPath,
@@ -10,9 +12,11 @@ import {
   resolveWritableDataRoot,
 } from "./dataPaths.js";
 
+import { DEFAULT_LOCALE, normalizeLocale, SupportedLocale } from "./i18n.js";
+
 export interface OnboardingPreferences {
   theme: "dark" | "light";
-  language: "es" | "en" | "pt" | "fr";
+  language: SupportedLocale;
   defaultAspectRatio: "9:16" | "16:9" | "1:1";
   defaultResolution: "720p" | "1080p" | "2k" | "4k";
   defaultFps: 24 | 30 | 60;
@@ -64,11 +68,16 @@ export interface OnboardingManagerOptions {
 
 const DEFAULT_PREFERENCES: OnboardingPreferences = {
   theme: "dark",
-  language: "es",
+  language: DEFAULT_LOCALE,
   defaultAspectRatio: "9:16",
   defaultResolution: "1080p",
   defaultFps: 30,
-  defaultTtsProvider: process.platform === "win32" ? "windows_sapi" : "piper",
+  defaultTtsProvider:
+    process.platform === "win32"
+      ? "windows_sapi"
+      : process.platform === "darwin"
+        ? "macos_say"
+        : "piper",
   whisperModel: "small",
 };
 
@@ -192,16 +201,23 @@ export class OnboardingManager {
     await fs.writeFile(this.configPath, JSON.stringify(state, null, 2) + "\n", "utf8");
   }
 
-  private async writeDesktopBootstrap(paths: OnboardingStoredState["paths"]): Promise<void> {
+  private async writeDesktopBootstrap(
+    paths: OnboardingStoredState["paths"],
+    language?: SupportedLocale,
+  ): Promise<void> {
     if (!this.isDesktop && !process.env.STORIA_BOOTSTRAP_CONFIG) return;
     await fs.mkdir(path.dirname(this.bootstrapConfigPath), { recursive: true });
     let existing: Record<string, unknown> = {};
     try {
       const raw = await fs.readFile(this.bootstrapConfigPath, "utf8");
       const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === "object") existing = parsed as Record<string, unknown>;
-    } catch {
-      // ignore if missing
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        existing = parsed as Record<string, unknown>;
+      }
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code !== "ENOENT") {
+        throw err;
+      }
     }
     const payload: Record<string, unknown> = {
       ...existing,
@@ -209,13 +225,36 @@ export class OnboardingManager {
       updatedAt: new Date().toISOString(),
       projectsDir: paths.projectsDir,
       modelsDir: paths.modelsDir,
+      ...(language ? { language } : {}),
     };
     if (paths.customAssetsDir) {
       payload.customAssetsDir = paths.customAssetsDir;
     } else {
       delete payload.customAssetsDir;
     }
-    await fs.writeFile(this.bootstrapConfigPath, JSON.stringify(payload, null, 2) + "\n", "utf8");
+    const tmpPath = `${this.bootstrapConfigPath}.tmp-${process.pid}-${crypto.randomBytes(6).toString("hex")}`;
+    await fs.writeFile(tmpPath, JSON.stringify(payload, null, 2) + "\n", "utf8");
+    await atomicRenameWithRetry(tmpPath, this.bootstrapConfigPath);
+  }
+
+  async getPreferredLanguage(): Promise<SupportedLocale> {
+    const { state } = await this.readState();
+    return normalizeLocale(state.preferences.language, DEFAULT_LOCALE);
+  }
+
+  async setPreferredLanguage(language: SupportedLocale): Promise<SupportedLocale> {
+    const normalized = normalizeLocale(language, DEFAULT_LOCALE);
+    const { state } = await this.readState();
+    const nextState: OnboardingStoredState = {
+      ...state,
+      preferences: {
+        ...state.preferences,
+        language: normalized,
+      },
+    };
+    await this.writeState(nextState);
+    await this.writeDesktopBootstrap(nextState.paths, normalized);
+    return normalized;
   }
 
   async getStatus(opts: { existingProjectCount: number }): Promise<OnboardingStatusPayload> {
@@ -303,7 +342,7 @@ export class OnboardingManager {
       await fs.writeFile(targetOnboardingPath, JSON.stringify(nextState, null, 2) + "\n", "utf8");
     }
 
-    await this.writeDesktopBootstrap(nextState.paths);
+    await this.writeDesktopBootstrap(nextState.paths, nextState.preferences.language);
 
     const restartRequired =
       path.resolve(nextProjectsDir) !== path.resolve(this.activeProjectsDir) ||

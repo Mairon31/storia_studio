@@ -13,7 +13,9 @@ export type OverlayVfxEffect =
   | "matrix_rain"
   | "lens_flare_sweep"
   | "fireflies"
-  | "starfield";
+  | "starfield"
+  | "volumetric_fog"
+  | "floating_embers_3d";
 
 /**
  * Shared deterministic VFX painter used both by Scene VFX layers and by timed EffectClips.
@@ -258,6 +260,128 @@ export function drawVfxEffect(
           width: Math.max(1, phase * 3),
           alpha: clamp(phase * 0.9 * strength, 0, 0.95),
         });
+      }
+      break;
+    }
+
+    case "flashlight_beam": {
+      // Documentary volumetric headlamp / flashlight cone sweeping softly across dark scenes (Video 1!)
+      const ox = w * 0.18;
+      const oy = h * (0.56 + Math.sin(t * 0.7) * 0.04);
+      const aimX = w * 1.05;
+      const aimY = h * (0.54 + Math.sin(t * 0.95) * 0.1);
+      const spread = h * 0.2;
+      for (let layerIdx = 0; layerIdx < 4; layerIdx++) {
+        const frac = (layerIdx + 1) / 4;
+        const ex = ox + (aimX - ox) * frac;
+        const ey = oy + (aimY - oy) * frac;
+        const halfH = spread * frac;
+        g.poly([ox, oy, ex, ey - halfH, ex, ey + halfH]).fill({
+          color: col,
+          alpha: (0.05 + (1 - frac) * 0.09) * Math.min(1.5, strength),
+        });
+      }
+      g.circle(ox, oy, Math.min(w, h) * 0.045).fill({ color: 0xffffff, alpha: 0.45 * Math.min(1.2, strength) });
+      // Illuminated dust motes floating inside beam
+      for (let i = 0; i < 18; i++) {
+        const u = 0.1 + rng() * 0.82;
+        const v = (rng() - 0.5) * 1.5;
+        const mx = ox + (aimX - ox) * u + Math.sin(t * 1.3 + i) * 14;
+        const my = oy + (aimY - oy) * u + v * spread * u + Math.cos(t * 1.1 + i) * 10;
+        g.circle(mx, my, 1.4 + rng() * 2.2).fill({ color: 0xfff4d4, alpha: 0.42 * Math.min(1.2, strength) });
+      }
+      break;
+    }
+
+    case "dot_matrix_overlay": {
+      // Sci-Tech micro dot-matrix technical screen overlay (Video 2!)
+      const step = Math.max(18, Math.round(Math.min(w, h) / 34));
+      const dotR = Math.max(1, Math.min(w, h) / 720);
+      const alpha = clamp(0.11 * strength, 0.02, 0.28);
+      for (let y = step * 0.5; y < h; y += step) {
+        for (let x = step * 0.5; x < w; x += step) {
+          g.circle(x, y, dotR).fill({ color: col, alpha });
+        }
+      }
+      break;
+    }
+
+    case "pyrite_sparkle": {
+      // Twinkling subterranean mineral/pyrite chamber sparkles (Video 1!)
+      const count = Math.round(72 * Math.min(2, strength));
+      for (let i = 0; i < count; i++) {
+        const sx = rng() * w;
+        const sy = rng() * h;
+        const twinkle = Math.pow(0.5 + 0.5 * Math.sin(t * (2.2 + rng() * 3.4) + i * 2.7), 3);
+        const r = (1.1 + rng() * 2.4) * (Math.min(w, h) / 720);
+        if (twinkle > 0.45) {
+          g.circle(sx, sy, r * 3.0).fill({ color: col, alpha: 0.18 * twinkle * Math.min(1.3, strength) });
+        }
+        g.circle(sx, sy, r).fill({ color: 0xffffff, alpha: 0.85 * twinkle * Math.min(1.3, strength) });
+      }
+      break;
+    }
+
+    case "onion_echo": {
+      // Evolutionary motion-echo trailing concentric rings / ghost frames (Video 2 antenna generations!)
+      const cx = w * 0.5;
+      const cy = h * 0.52;
+      const baseR = Math.min(w, h) * 0.24;
+      const rings = 5;
+      for (let i = 0; i < rings; i++) {
+        const phase = (t * 0.55 + i / rings) % 1;
+        const r = baseR * (0.45 + phase * 1.15);
+        const shiftX = -phase * w * 0.09;
+        g.circle(cx + shiftX, cy, r).stroke({
+          color: col,
+          width: Math.max(1.4, (1 - phase) * 3.2),
+          alpha: (1 - phase) * 0.36 * Math.min(1.4, strength),
+        });
+      }
+      break;
+    }
+
+    case "volumetric_fog": {
+      // Multi-depth drifting translucent atmospheric mist banks (2.5D Diorama / 3D Worlds!)
+      const bands = 6;
+      for (let i = 0; i < bands; i++) {
+        const depth = i / (bands - 1); // 0 = far, 1 = foreground
+        const baseY = h * (0.42 + depth * 0.44);
+        const driftX = Math.sin(t * (0.28 + depth * 0.32) + i * 2.1) * w * 0.14;
+        const rx = w * (0.46 + (i % 3) * 0.14);
+        const ry = h * (0.065 + depth * 0.045);
+        const cx = ((i * 0.37 + 0.15) % 1) * w + driftX;
+        const alpha = (0.045 + depth * 0.035) * clamp(strength, 0.2, 1.5);
+        g.ellipse(cx, baseY, rx, ry).fill({ color: col, alpha });
+        g.ellipse(cx - w * 0.55, baseY + ry * 0.25, rx * 0.85, ry * 0.8).fill({ color: col, alpha: alpha * 0.85 });
+      }
+      // Subtle lower horizon haze
+      g.rect(0, h * 0.72, w, h * 0.28).fill({ color: col, alpha: 0.055 * clamp(strength, 0.2, 1.4) });
+      break;
+    }
+
+    case "floating_embers_3d": {
+      // Depth-sorted 3D bokeh embers: crisp distant sparks + soft glowing foreground bokeh orbs
+      const count = Math.round(52 * clamp(strength, 0.25, 1.8));
+      const scaleF = Math.min(w, h) / 1080;
+      for (let i = 0; i < count; i++) {
+        const z = 0.25 + rng() * 0.95; // 0.25 = far background, 1.2 = close to camera lens
+        const bx = rng();
+        const by = rng();
+        const riseSpeed = (0.035 + z * 0.095);
+        const y = (((by - t * riseSpeed) % 1) + 1) % 1 * h;
+        const x = (((bx + Math.sin(t * (0.9 + z * 1.1) + i * 1.9) * (0.018 + z * 0.03)) % 1) + 1) % 1 * w;
+        const flicker = 0.55 + 0.45 * Math.sin(t * (3.2 + rng() * 4) + i * 2.3);
+        const baseR = (1.8 + Math.pow(z, 2.2) * 8.5) * scaleF;
+        if (z > 0.85) {
+          // Soft out-of-focus foreground bokeh ember
+          g.circle(x, y, baseR * 2.4).fill({ color: col, alpha: 0.12 * flicker * clamp(strength, 0.2, 1.4) });
+          g.circle(x, y, baseR * 1.15).fill({ color: 0xfff0c2, alpha: 0.24 * flicker * clamp(strength, 0.2, 1.4) });
+        } else {
+          // Crisp midground / distant floating spark
+          g.circle(x, y, baseR * 2.2).fill({ color: col, alpha: 0.24 * flicker * clamp(strength, 0.2, 1.4) });
+          g.circle(x, y, baseR).fill({ color: 0xffffff, alpha: 0.88 * flicker * clamp(strength, 0.2, 1.4) });
+        }
       }
       break;
     }

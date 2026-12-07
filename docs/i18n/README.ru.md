@@ -7,16 +7,17 @@
 **Локальная студия видеомонтажа и 2D/ретро-анимации (*local-first*) на движке WebGL2 (60 FPS) с 23 полноценными стилями анимации и живым управлением через ИИ (MCP).**
 
 <p>
-  <a href="../../README.md">Español</a> ·
-  <a href="./README.en.md">English</a> ·
+  <a href="../../README.md">English</a> ·
+  <a href="./README.es.md">Español</a> ·
+  <a href="./README.pt.md">Português</a> ·
+  <a href="./README.fr.md">Français</a> ·
   <a href="./README.zh-CN.md">简体中文</a> ·
   <strong>Русский</strong> ·
-  <a href="./README.hi.md">हिन्दी</a> ·
-  <a href="./README.pt.md">Português</a>
+  <a href="./README.hi.md">हिन्दी</a>
 </p>
 
 <p>
-  <img src="../assets/badge-version.svg" alt="v0.2.2" />
+  <img src="../assets/badge-version.svg" alt="v0.2.3" />
   <img src="../assets/badge-platforms.svg" alt="Windows · macOS · Linux" />
   <img src="../assets/badge-engine.svg" alt="WebGL2 · Rust Tauri v2" />
   <a href="https://discord.gg/ahJM3hyFWr">
@@ -32,6 +33,13 @@
   <a href="https://discord.gg/ahJM3hyFWr">Discord</a>
 </p>
 
+
+<br />
+
+<img src="../assets/screenshots/editor-workspace.png" alt="Storia Studio — полноэкранный WebGL2 видеоредактор 60 FPS" width="100%" />
+
+<p><sub><em>Полноэкранный WebGL2-редактор (60 FPS) с 2D-ригами, пословными караоке-субтитрами, инспектором и многодорожечными формами волн.</em></sub></p>
+
 </div>
 
 ---
@@ -40,6 +48,41 @@
 
 **Storia Studio** — это локальный нелинейный видеоредактор (NLE) для авторов сюжетных, образовательных роликов, Shorts/Reels и 2D/ретро-анимации. Приложение работает **на 100% локально** на Windows, macOS и Linux, хранит проекты и ключи в зашифрованном виде на вашем компьютере и позволяет ИИ-агентам работать с таймлайном в реальном времени через **Model Context Protocol (MCP)**.
 
+## Обзор интерфейса
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="../assets/screenshots/home-dashboard.png" alt="Единая панель проектов" width="100%" />
+      <br /><sub><strong>Единая панель проектов</strong> — Автоматические WebGL2-обложки, фильтры <code>9:16</code> / <code>16:9</code> / <code>1:1</code> и быстрая навигация.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="../assets/screenshots/styles-customization.png" alt="Сквозные стили анимации" width="100%" />
+      <br /><sub><strong>Сквозные стили анимации</strong> — Переключайте персонажей, фоны, субтитры и шейдеры в 1 клик (Kurzgesagt, 3D Clay, Anime Cel, PSX 1998, Paper Cutout).</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="../assets/screenshots/tts-model-hub.png" alt="TTS (12 движков) и Model Hub (BETA)" width="100%" />
+      <br /><sub><strong>TTS (12 движков) и Model Hub (BETA)</strong> — Диагностика GPU/VRAM, оценка совместимости моделей Hugging Face и установка Python-рантаймов.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="../assets/screenshots/publisher-calendar.png" alt="Календарь и AI Smart Scheduler" width="100%" />
+      <br /><sub><strong>Календарь и AI Smart Scheduler</strong> — Планирование drag-and-drop для 7 соцсетей с лучшим временем публикации.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="../assets/screenshots/publisher-analytics.png" alt="Панель аналитики" width="100%" />
+      <br /><sub><strong>Панель аналитики</strong> — Просмотры, время просмотра, удержание, CTR, вовлечённость и экспорт CSV/JSON.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="../assets/screenshots/export-modal.png" alt="1:1 FFmpeg GPU-экспорт" width="100%" />
+      <br /><sub><strong>1:1 FFmpeg GPU-экспорт</strong> — Параллельный рендер <code>NVENC</code> / <code>VideoToolbox</code> / <code>VAAPI</code>, motion blur и мастеринг <code>-16 LUFS</code>.</sub>
+    </td>
+  </tr>
+</table>
+
 ## Ключевые возможности
 
 | Возможность | Что входит |
@@ -47,7 +90,7 @@
 | **Движок WebGL2 (60 FPS)** | Детерминированный предпросмотр в `9:16`, `16:9`, `1:1` и до **4K**, магнитный многодорожечный таймлайн с формами волн Web Audio, живой редактор SVG-кода и атомарная история Undo/Redo. |
 | **23 комплексных стиля анимации** | Переключение стиля преобразует персонажей, фоны, спрайты, фигуры, типографику, субтитры и GPU-шейдеры: **3D Clay & Toon**, **Kurzgesagt Vector**, **Anime Cel**, **Retro PSX 1998**, **Paper Cutout**, **Pixel 16-bit**, **Rubber Hose 1930s**, **Noir**, **Мифология** и Stickman A1–B8. |
 | **Артикулированные 2D-риги** | Инверсная кинематика (IK), 24 комплекта одежды по ролям, более 26 причёсок, позы, эмоции и поддержка модульных спрайтов. |
-| **Субтитры, Whisper и TTS** | 36 пресетов в стиле CapCut/Reels с пословной подсветкой караоке, офлайн-транскрибация **Whisper** и синтез речи (**SAPI**, **Piper ONNX**, **Kokoro-82M**, **ElevenLabs**, **OpenAI**). |
+| **Субтитры, Whisper и TTS (12 провайдеров)** | 39 пресетов в стиле CapCut/Reels с пословной подсветкой караоке, офлайн-транскрибация **Whisper** и **12 движков TTS** (**Windows SAPI**, **macOS Say**, **Edge-TTS Neural $0**, **Hugging Face TTS Hub [BETA]**, **Google Gemini TTS**, **Google Cloud Chirp 3 HD**, **Piper ONNX**, **Kokoro-82M**, **ElevenLabs**, **VoiceStudio**, **OpenAI**, **Custom HTTP API**) с оценкой совместимости GPU/VRAM. |
 | **Экспорт 1:1 через FFmpeg** | Параллельный рендеринг на GPU (`NVENC`) или CPU (`libx264`), субкадровое размытие движения и двухпроходная нормализация громкости **`-16 LUFS`**. |
 | **Встроенные бесплатные библиотеки** | Миллионы SVG, иконок, музыки и SFX без API-ключей (**Openverse**, **Iconify**, **Wikimedia Commons**, **Internet Archive**, **OpenMoji**) с автоматическим `credits.txt`. |
 | **Живой ИИ (MCP) и Zero-Trust** | Двусторонний `stdio` и Streamable HTTP `/mcp` с **OAuth 2.1 + PKCE**, безопасный мобильный доступ через туннель (`ngrok` / `Cloudflare`), хранилище `AES-256-GCM` и нативное приложение на **Rust (Tauri v2)**. |

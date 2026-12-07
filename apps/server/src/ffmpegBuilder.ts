@@ -9,11 +9,68 @@ import {
   resolveCanvasDimensions,
   VideoEncoder,
 } from "@storia/schema";
+import { buildEnrichedChildEnv } from "./dataPaths.js";
 import type { SystemCapabilities } from "./system.js";
 
 const execFileAsync = promisify(execFile);
 
-export type ResolvedVideoCodec = "h264_nvenc" | "hevc_nvenc" | "av1_nvenc" | "libx264" | "libx265";
+const RETRYABLE_FS_RM_CODES = new Set(["EBUSY", "EPERM", "EACCES", "ENOTEMPTY", "EMFILE", "ENFILE"]);
+
+/**
+ * Escapes a filesystem path (including Windows drive letters `C:\...` and special filter characters)
+ * for safe embedding inside FFmpeg filtergraph options such as `subtitles=`, `ass=`, `movie=`, or `fontfile=`.
+ */
+export function escapeFfmpegFilterPath(filePath: string): string {
+  return filePath
+    .replace(/\\/g, "/")
+    .replace(/:/g, "\\:")
+    .replace(/'/g, "\\'")
+    .replace(/\[/g, "\\[")
+    .replace(/\]/g, "\\]")
+    .replace(/,/g, "\\,")
+    .replace(/;/g, "\\;");
+}
+
+/**
+ * Removes a file or directory with explicit retry backoff against transient Windows/antivirus
+ * file locks (`EBUSY`, `EPERM`, `EACCES`, `ENOTEMPTY`, `EMFILE`).
+ */
+export async function removePathWithRetry(
+  targetPath: string,
+  opts?: { recursive?: boolean; maxRetries?: number; baseDelayMs?: number },
+): Promise<void> {
+  const recursive = opts?.recursive ?? false;
+  const maxRetries = opts?.maxRetries ?? 6;
+  const baseDelayMs = opts?.baseDelayMs ?? 140;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      await fs.rm(targetPath, { recursive, force: true });
+      return;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException)?.code;
+      if (code === "ENOENT") return;
+      if (!code || !RETRYABLE_FS_RM_CODES.has(code) || attempt === maxRetries) {
+        throw err;
+      }
+      await new Promise((resolve) => setTimeout(resolve, baseDelayMs * (attempt + 1)));
+    }
+  }
+}
+
+export type ResolvedVideoCodec =
+  | "h264_nvenc"
+  | "hevc_nvenc"
+  | "av1_nvenc"
+  | "h264_amf"
+  | "hevc_amf"
+  | "av1_amf"
+  | "h264_videotoolbox"
+  | "hevc_videotoolbox"
+  | "h264_vaapi"
+  | "h264_qsv"
+  | "libx264"
+  | "libx265";
 
 export interface ResolvedEncoderDecision {
   codec: ResolvedVideoCodec;
@@ -22,18 +79,32 @@ export interface ResolvedEncoderDecision {
 }
 
 /**
- * Resolves the requested encoder against actual runtime FFmpeg hardware capabilities,
- * automatically falling back to CPU (`libx264` / `libx265`) when NVENC is unavailable.
+ * Resolves the requested encoder against actual runtime FFmpeg hardware capabilities
+ * (NVIDIA NVENC, Apple VideoToolbox, AMD AMF, Intel QuickSync QSV, Linux VAAPI),
+ * automatically falling back to CPU (`libx264` / `libx265`) when hardware encoding is unavailable.
  */
 export function resolveVideoEncoder(
   requested: VideoEncoder,
   caps: SystemCapabilities,
 ): ResolvedEncoderDecision {
-  if (requested === "auto") {
-    if (caps.encoders.h264_nvenc) {
-      return { codec: "h264_nvenc", isGpu: true };
+  const hevcCpuFallback = (name: string): ResolvedEncoderDecision => {
+    if (caps.encoders.libx265 !== false) {
+      return { codec: "libx265", isGpu: false, fallbackReason: `${name} unavailable; fell back to libx265` };
     }
-    return { codec: "libx264", isGpu: false, fallbackReason: "h264_nvenc unavailable; using libx264" };
+    return { codec: "libx264", isGpu: false, fallbackReason: `${name} and libx265 unavailable; fell back to libx264` };
+  };
+
+  const pickAutoHardware = (): ResolvedEncoderDecision => {
+    if (caps.encoders.h264_nvenc) return { codec: "h264_nvenc", isGpu: true };
+    if (caps.encoders.h264_videotoolbox) return { codec: "h264_videotoolbox", isGpu: true };
+    if (caps.encoders.h264_amf) return { codec: "h264_amf", isGpu: true };
+    if (caps.encoders.h264_qsv) return { codec: "h264_qsv", isGpu: true };
+    if (caps.encoders.h264_vaapi) return { codec: "h264_vaapi", isGpu: true };
+    return { codec: "libx264", isGpu: false, fallbackReason: "hardware encoder unavailable; using libx264" };
+  };
+
+  if (requested === "auto") {
+    return pickAutoHardware();
   }
 
   if (requested === "h264_nvenc") {
@@ -42,14 +113,43 @@ export function resolveVideoEncoder(
   }
   if (requested === "hevc_nvenc") {
     if (caps.encoders.hevc_nvenc) return { codec: "hevc_nvenc", isGpu: true };
-    return { codec: "libx265", isGpu: false, fallbackReason: "hevc_nvenc unavailable; fell back to libx265" };
+    return hevcCpuFallback("hevc_nvenc");
   }
   if (requested === "av1_nvenc") {
     if (caps.encoders.av1_nvenc) return { codec: "av1_nvenc", isGpu: true };
     return { codec: "libx264", isGpu: false, fallbackReason: "av1_nvenc unavailable; fell back to libx264" };
   }
+  if (requested === "h264_amf") {
+    if (caps.encoders.h264_amf) return { codec: "h264_amf", isGpu: true };
+    return { codec: "libx264", isGpu: false, fallbackReason: "h264_amf unavailable; fell back to libx264" };
+  }
+  if (requested === "hevc_amf") {
+    if (caps.encoders.hevc_amf) return { codec: "hevc_amf", isGpu: true };
+    return hevcCpuFallback("hevc_amf");
+  }
+  if (requested === "av1_amf") {
+    if (caps.encoders.av1_amf) return { codec: "av1_amf", isGpu: true };
+    return { codec: "libx264", isGpu: false, fallbackReason: "av1_amf unavailable; fell back to libx264" };
+  }
+  if (requested === "h264_videotoolbox") {
+    if (caps.encoders.h264_videotoolbox) return { codec: "h264_videotoolbox", isGpu: true };
+    return { codec: "libx264", isGpu: false, fallbackReason: "h264_videotoolbox unavailable; fell back to libx264" };
+  }
+  if (requested === "hevc_videotoolbox") {
+    if (caps.encoders.hevc_videotoolbox) return { codec: "hevc_videotoolbox", isGpu: true };
+    return hevcCpuFallback("hevc_videotoolbox");
+  }
+  if (requested === "h264_vaapi") {
+    if (caps.encoders.h264_vaapi) return { codec: "h264_vaapi", isGpu: true };
+    return { codec: "libx264", isGpu: false, fallbackReason: "h264_vaapi unavailable; fell back to libx264" };
+  }
+  if (requested === "h264_qsv") {
+    if (caps.encoders.h264_qsv) return { codec: "h264_qsv", isGpu: true };
+    return { codec: "libx264", isGpu: false, fallbackReason: "h264_qsv unavailable; fell back to libx264" };
+  }
   if (requested === "libx265") {
-    return { codec: "libx265", isGpu: false };
+    if (caps.encoders.libx265 !== false) return { codec: "libx265", isGpu: false };
+    return { codec: "libx264", isGpu: false, fallbackReason: "libx265 unavailable; fell back to libx264" };
   }
   return { codec: "libx264", isGpu: false };
 }
@@ -75,8 +175,10 @@ export function buildVideoFfmpegArgs(params: {
   caps: SystemCapabilities;
   outputMp4Path: string;
   audioWavPath?: string;
+  inputPixFmt?: "rgba" | "yuv420p";
 }): VideoEncodeCommandSpec {
   const { settings, caps, outputMp4Path, audioWavPath } = params;
+  const inputPixFmt = params.inputPixFmt ?? "rgba";
   const dims = resolveCanvasDimensions(settings);
   const decision = resolveVideoEncoder(settings.encoder, caps);
   const presetDefaults =
@@ -88,15 +190,28 @@ export function buildVideoFfmpegArgs(params: {
   const audioBitrateKbps = settings.audioBitrateKbps ?? presetDefaults.audioBitrateKbps;
   const bitrateKbps = settings.videoBitrateKbps;
 
-  const args: string[] = [
-    "-y",
-    "-v", "error",
+  const driDevice = process.env.STORIA_VAAPI_DEVICE?.trim() || caps.vaapiDevice || "/dev/dri/renderD128";
+  const args: string[] = ["-y", "-v", "error"];
+  if (decision.codec === "h264_vaapi") {
+    args.push("-vaapi_device", driDevice);
+  } else if (decision.codec === "h264_qsv" && process.platform === "linux") {
+    args.push("-init_hw_device", `vaapi=va:${driDevice}`, "-init_hw_device", "qsv=qsv@va", "-filter_hw_device", "qsv");
+  }
+  args.push(
     "-f", "rawvideo",
-    "-pix_fmt", "rgba",
+    "-pix_fmt", inputPixFmt,
     "-s", `${dims.width}x${dims.height}`,
     "-r", String(settings.fps),
-    "-i", "-",
-  ];
+  );
+  if (inputPixFmt === "yuv420p") {
+    args.push(
+      "-color_range", "tv",
+      "-colorspace", "bt709",
+      "-color_primaries", "bt709",
+      "-color_trc", "bt709",
+    );
+  }
+  args.push("-i", "-");
 
   if (audioWavPath) {
     args.push("-i", audioWavPath);
@@ -106,7 +221,29 @@ export function buildVideoFfmpegArgs(params: {
   }
 
   // Video encoder settings
-  if (decision.isGpu) {
+  const isNvenc =
+    decision.codec === "h264_nvenc" ||
+    decision.codec === "hevc_nvenc" ||
+    decision.codec === "av1_nvenc";
+  const isAmf =
+    decision.codec === "h264_amf" ||
+    decision.codec === "hevc_amf" ||
+    decision.codec === "av1_amf";
+  const isVideoToolbox =
+    decision.codec === "h264_videotoolbox" || decision.codec === "hevc_videotoolbox";
+
+  const amfQuality =
+    settings.quality === "draft"
+      ? "speed"
+      : settings.quality === "high" || settings.quality === "master"
+        ? "quality"
+        : "balanced";
+
+  if (inputPixFmt === "rgba" && decision.codec !== "h264_vaapi") {
+    args.push("-vf", "scale=out_color_matrix=bt709:out_range=tv");
+  }
+
+  if (isNvenc) {
     args.push("-c:v", decision.codec, "-preset", presetDefaults.nvencPreset);
     if (bitrateKbps) {
       args.push("-rc", "vbr", "-b:v", `${bitrateKbps}k`, "-maxrate", `${Math.round(bitrateKbps * 1.4)}k`, "-bufsize", `${bitrateKbps * 2}k`);
@@ -117,6 +254,89 @@ export function buildVideoFfmpegArgs(params: {
     if (decision.codec === "h264_nvenc" || decision.codec === "hevc_nvenc") {
       args.push("-temporal-aq", "1");
     }
+    if (decision.codec === "hevc_nvenc") {
+      args.push("-tag:v", "hvc1");
+    }
+  } else if (isAmf) {
+    // AMD Radeon AMF hardware encoder (Windows / Linux AMDGPU-PRO)
+    args.push("-c:v", decision.codec, "-usage", "transcoding", "-quality", amfQuality);
+    if (bitrateKbps) {
+      args.push(
+        "-rc", "vbr_peak",
+        "-b:v", `${bitrateKbps}k`,
+        "-maxrate", `${Math.round(bitrateKbps * 1.4)}k`,
+        "-bufsize", `${bitrateKbps * 2}k`,
+      );
+    } else if (decision.codec === "av1_amf") {
+      // av1_amf uses 0..255 QP scale (unlike H.264/HEVC 0..51)
+      const av1Qp = Math.max(32, Math.min(220, Math.round(crf * 4)));
+      args.push("-rc", "cqp", "-qp_i", String(av1Qp), "-qp_p", String(av1Qp));
+    } else {
+      const amfQp = Math.max(14, Math.min(38, crf));
+      // Omit `-qp_b` because `hevc_amf` does not support B-frame QP
+      args.push("-rc", "cqp", "-qp_i", String(amfQp), "-qp_p", String(amfQp));
+    }
+    if (decision.codec === "hevc_amf") {
+      args.push("-tag:v", "hvc1");
+    }
+  } else if (isVideoToolbox) {
+    // Apple Silicon / macOS hardware encoder (VideoToolbox).
+    // Avoid `-allow_sw 1` so genuine HW failures trigger our libx264/libx265 fallback.
+    args.push("-c:v", decision.codec);
+    const isIntelMac =
+      (process.platform === "darwin" && process.arch !== "arm64") ||
+      (caps.platform.startsWith("darwin") && !caps.platform.includes("arm64"));
+    if (bitrateKbps) {
+      args.push(
+        "-b:v", `${bitrateKbps}k`,
+        "-maxrate", `${Math.round(bitrateKbps * 1.4)}k`,
+        "-bufsize", `${bitrateKbps * 2}k`,
+      );
+    } else if (isIntelMac) {
+      // Intel macOS VideoToolbox rejects `-q:v` (`qscale not available`); compute target bitrate instead
+      const targetKbps = Math.max(
+        1800,
+        Math.min(80_000, Math.round(((dims.width * dims.height * settings.fps) / 1000) * 0.11 * Math.pow(2, (21 - crf) / 6))),
+      );
+      args.push(
+        "-b:v", `${targetKbps}k`,
+        "-maxrate", `${Math.round(targetKbps * 1.4)}k`,
+        "-bufsize", `${targetKbps * 2}k`,
+      );
+    } else {
+      const vtQuality = Math.max(35, Math.min(92, Math.round(100 - crf * 2.1)));
+      args.push("-q:v", String(vtQuality));
+    }
+    if (decision.codec === "hevc_videotoolbox") {
+      args.push("-tag:v", "hvc1");
+    }
+  } else if (decision.codec === "h264_vaapi") {
+    const vaapiFilter =
+      inputPixFmt === "rgba"
+        ? "scale=out_color_matrix=bt709:out_range=tv,format=nv12,hwupload"
+        : "format=nv12,hwupload";
+    args.push("-vf", vaapiFilter, "-c:v", "h264_vaapi");
+    if (bitrateKbps) {
+      args.push(
+        "-rc_mode", "VBR",
+        "-b:v", `${bitrateKbps}k`,
+        "-maxrate", `${Math.round(bitrateKbps * 1.4)}k`,
+        "-bufsize", `${bitrateKbps * 2}k`,
+      );
+    } else {
+      args.push("-rc_mode", "CQP", "-qp", String(Math.max(14, Math.min(36, crf))));
+    }
+  } else if (decision.codec === "h264_qsv") {
+    args.push("-c:v", "h264_qsv", "-preset", "medium");
+    if (bitrateKbps) {
+      args.push(
+        "-b:v", `${bitrateKbps}k`,
+        "-maxrate", `${Math.round(bitrateKbps * 1.4)}k`,
+        "-bufsize", `${bitrateKbps * 2}k`,
+      );
+    } else {
+      args.push("-global_quality", String(Math.max(14, Math.min(36, crf))));
+    }
   } else {
     args.push("-c:v", decision.codec, "-preset", presetDefaults.x264Preset);
     if (bitrateKbps) {
@@ -124,9 +344,17 @@ export function buildVideoFfmpegArgs(params: {
     } else {
       args.push("-crf", String(crf));
     }
+    if (decision.codec === "libx265") {
+      args.push("-tag:v", "hvc1");
+    }
   }
 
-  args.push("-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709");
+  if (decision.codec === "h264_qsv" || isAmf) {
+    args.push("-pix_fmt", "nv12");
+  } else if (decision.codec !== "h264_vaapi") {
+    args.push("-pix_fmt", "yuv420p");
+  }
+  args.push("-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709");
 
   if (audioWavPath) {
     args.push("-c:a", "aac", "-b:a", `${audioBitrateKbps}k`, "-ar", "48000", "-ac", "2", "-shortest");
@@ -178,7 +406,7 @@ export async function probeMediaFile(filePath: string): Promise<ProbeResult> {
       "-show_streams",
       filePath,
     ],
-    { timeout: 15_000 },
+    { timeout: 15_000, windowsHide: true, env: buildEnrichedChildEnv() },
   );
   const parsed = JSON.parse(stdout) as {
     format?: { duration?: string; size?: string; bit_rate?: string };
@@ -301,6 +529,41 @@ export async function renderMasteredAudioWav(params: {
     }
   }
 
+  // Also mix audio from unmuted Video B-roll layers if their source file contains an audio stream
+  let sceneStartCursor = 0;
+  for (const sc of project.scenes) {
+    for (const layer of sc.layers) {
+      if (layer.type !== "video" || !layer.visible || layer.muted || layer.volume <= 0.001) continue;
+      const asset = assetMap.get(layer.assetId);
+      if (!asset) continue;
+      const diskPath = resolveLocalAssetDiskPath(projectDir, asset.src);
+      if (!diskPath) continue;
+      try {
+        await fs.access(diskPath);
+        const probe = await probeMediaFile(diskPath);
+        if (!probe.audio) continue;
+        playable.push({
+          trackId: "track_video_broll",
+          role: "sfx",
+          duckAmountDb: 0,
+          filePath: diskPath,
+          start: sceneStartCursor + layer.start,
+          duration: Math.min(sc.duration - layer.start, layer.duration ?? sc.duration),
+          trimStart: layer.trimStart,
+          linearGain: layer.volume,
+          pan: 0,
+          fadeIn: 0.02,
+          fadeOut: 0.04,
+          fadeCurve: "smooth",
+          loop: layer.loop,
+        });
+      } catch {
+        // Video has no audio track or cannot be probed
+      }
+    }
+    sceneStartCursor += sc.duration;
+  }
+
   if (playable.length === 0) {
     await execFileAsync(
       "ffmpeg",
@@ -311,7 +574,7 @@ export async function renderMasteredAudioWav(params: {
         "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le",
         outWavPath,
       ],
-      { timeout: 30_000 },
+      { timeout: 30_000, windowsHide: true, env: buildEnrichedChildEnv() },
     );
     return { hasClips: false, loudnormApplied: false };
   }
@@ -439,69 +702,73 @@ export async function renderMasteredAudioWav(params: {
   }
 
   const preMixWav = `${outWavPath}.premix.wav`;
-  await execFileAsync(
-    "ffmpeg",
-    [
-      "-y", "-v", "error",
-      ...inputArgs,
-      "-filter_complex", filterParts.join(";"),
-      "-map", "[premix]",
-      "-ar", "48000", "-ac", "2", "-c:a", "pcm_f32le",
-      preMixWav,
-    ],
-    { timeout: 120_000 },
-  );
-
-  // Two-pass linear EBU R128 loudnorm
-  const targetI = settings.loudnessLufs;
-  const targetTp = settings.truePeakDbtp;
-  let loudnormApplied = false;
+  const ffmpegEnv = buildEnrichedChildEnv();
   try {
-    const pass1 = await execFileAsync(
-      "ffmpeg",
-      [
-        "-v", "info",
-        "-i", preMixWav,
-        "-af", `loudnorm=I=${targetI}:TP=${targetTp}:LRA=11:print_format=json`,
-        "-f", "null", "-",
-      ],
-      { timeout: 60_000 },
-    );
-    const jsonMatch = pass1.stderr.match(/\{[^{}]*"input_i"[^{}]*\}/s);
-    if (jsonMatch) {
-      const m = JSON.parse(jsonMatch[0]) as Record<string, string>;
-      if (m.input_i && m.input_i !== "-inf") {
-        const af2 =
-          `loudnorm=I=${targetI}:TP=${targetTp}:LRA=11:` +
-          `measured_I=${m.input_i}:measured_TP=${m.input_tp}:` +
-          `measured_LRA=${m.input_lra}:measured_thresh=${m.input_thresh}:` +
-          `offset=${m.target_offset}:linear=true`;
-        await execFileAsync(
-          "ffmpeg",
-          [
-            "-y", "-v", "error",
-            "-i", preMixWav,
-            "-af", af2,
-            "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le",
-            outWavPath,
-          ],
-          { timeout: 60_000 },
-        );
-        loudnormApplied = true;
-      }
-    }
-  } catch {
-    loudnormApplied = false;
-  }
-
-  if (!loudnormApplied) {
     await execFileAsync(
       "ffmpeg",
-      ["-y", "-v", "error", "-i", preMixWav, "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", outWavPath],
-      { timeout: 30_000 },
+      [
+        "-y", "-v", "error",
+        ...inputArgs,
+        "-filter_complex", filterParts.join(";"),
+        "-map", "[premix]",
+        "-ar", "48000", "-ac", "2", "-c:a", "pcm_f32le",
+        preMixWav,
+      ],
+      { timeout: 120_000, maxBuffer: 8 * 1024 * 1024, windowsHide: true, env: ffmpegEnv },
     );
-  }
 
-  await fs.rm(preMixWav, { force: true }).catch(() => {});
-  return { hasClips: true, loudnormApplied };
+    // Two-pass linear EBU R128 loudnorm
+    const targetI = settings.loudnessLufs;
+    const targetTp = settings.truePeakDbtp;
+    let loudnormApplied = false;
+    try {
+      const pass1 = await execFileAsync(
+        "ffmpeg",
+        [
+          "-v", "info",
+          "-i", preMixWav,
+          "-af", `loudnorm=I=${targetI}:TP=${targetTp}:LRA=11:print_format=json`,
+          "-f", "null", "-",
+        ],
+        { timeout: 60_000, maxBuffer: 8 * 1024 * 1024, windowsHide: true, env: ffmpegEnv },
+      );
+      const jsonMatch = pass1.stderr.match(/\{[^{}]*"input_i"[^{}]*\}/s);
+      if (jsonMatch) {
+        const m = JSON.parse(jsonMatch[0]) as Record<string, string>;
+        if (m.input_i && m.input_i !== "-inf") {
+          const af2 =
+            `loudnorm=I=${targetI}:TP=${targetTp}:LRA=11:` +
+            `measured_I=${m.input_i}:measured_TP=${m.input_tp}:` +
+            `measured_LRA=${m.input_lra}:measured_thresh=${m.input_thresh}:` +
+            `offset=${m.target_offset}:linear=true`;
+          await execFileAsync(
+            "ffmpeg",
+            [
+              "-y", "-v", "error",
+              "-i", preMixWav,
+              "-af", af2,
+              "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le",
+              outWavPath,
+            ],
+            { timeout: 60_000, maxBuffer: 8 * 1024 * 1024, windowsHide: true, env: ffmpegEnv },
+          );
+          loudnormApplied = true;
+        }
+      }
+    } catch {
+      loudnormApplied = false;
+    }
+
+    if (!loudnormApplied) {
+      await execFileAsync(
+        "ffmpeg",
+        ["-y", "-v", "error", "-i", preMixWav, "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", outWavPath],
+        { timeout: 30_000, maxBuffer: 8 * 1024 * 1024, windowsHide: true, env: ffmpegEnv },
+      );
+    }
+
+    return { hasClips: true, loudnormApplied };
+  } finally {
+    await removePathWithRetry(preMixWav).catch(() => {});
+  }
 }

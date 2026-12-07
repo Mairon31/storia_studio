@@ -8,6 +8,7 @@ import type {
   HatStyle,
   OutfitStyle,
 } from "@storia/schema";
+import { tx, useUiText } from "../i18n";
 
 type WardrobeTab = "hair" | "hat" | "facialHair" | "glasses" | "outfit";
 
@@ -49,6 +50,7 @@ const HAIR_CATALOG: { id: HairStyle; label: string; cat: Exclude<HairCat, "all">
 ];
 
 const HairMiniSvg: React.FC<{ style: HairStyle; skin: string; hair: string }> = ({ style, skin, hair }) => {
+  useUiText();
   const ink = "#11131b";
   return (
     <svg viewBox="0 0 48 48" className="w-full h-11">
@@ -205,6 +207,7 @@ const HAT_CATALOG: { id: HatStyle; label: string; cat: Exclude<HatCat, "all"> }[
 ];
 
 const HatMiniSvg: React.FC<{ hat: HatStyle; skin: string; hatColor: string }> = ({ hat, skin, hatColor }) => {
+  useUiText();
   const ink = "#11131b";
   return (
     <svg viewBox="0 0 48 48" className="w-full h-11">
@@ -405,6 +408,7 @@ const FACIAL_HAIR_CATALOG: { id: FacialHairStyle; label: string }[] = [
 ];
 
 const FacialHairMiniSvg: React.FC<{ style: FacialHairStyle; skin: string; hair: string }> = ({ style, skin, hair }) => {
+  useUiText();
   const ink = "#11131b";
   return (
     <svg viewBox="0 0 48 48" className="w-full h-11">
@@ -472,6 +476,7 @@ const GLASSES_CATALOG: { id: GlassesStyle; label: string }[] = [
 ];
 
 const GlassesMiniSvg: React.FC<{ style: GlassesStyle; skin: string }> = ({ style, skin }) => {
+  useUiText();
   const ink = "#11131b";
   return (
     <svg viewBox="0 0 48 48" className="w-full h-11">
@@ -546,6 +551,7 @@ const OUTFIT_CATALOG: { id: OutfitStyle; label: string }[] = [
 ];
 
 const OutfitMiniSvg: React.FC<{ style: OutfitStyle; palette?: CharacterDefinition["palette"] }> = ({ style, palette }) => {
+  useUiText();
   const ink = "#11131b";
   const shirt = palette?.shirt || "#eceef2";
   const jacket = palette?.jacket || "#334155";
@@ -662,6 +668,7 @@ export const CharacterWardrobeVisualPanel: React.FC<{
   character: CharacterDefinition;
   onUpdateCharacter: (next: CharacterDefinition) => void;
 }> = ({ character, onUpdateCharacter }) => {
+  useUiText();
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<WardrobeTab>("hair");
   const [hairCat, setHairCat] = useState<HairCat>("all");
@@ -731,10 +738,9 @@ export const CharacterWardrobeVisualPanel: React.FC<{
       >
         <div className="min-w-0">
           <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--accent-primary)" }}>
-            Apariencia y Vestuario (Vista previa)
-          </div>
+            {tx("Apariencia y Vestuario (Vista previa)")}{" "}</div>
           <div className="text-[9.5px] truncate" style={{ color: "var(--text-muted)" }}>
-            {tabs.map((t) => t.activeLabel).join(" · ")}
+            {tabs.map((t) => tx(t.activeLabel)).join(" · ")}
           </div>
         </div>
         {open ? <ChevronUp size={14} className="shrink-0" /> : <ChevronDown size={14} className="shrink-0" />}
@@ -758,7 +764,7 @@ export const CharacterWardrobeVisualPanel: React.FC<{
                   }}
                 >
                   {t.icon}
-                  <span className="truncate max-w-full">{t.label}</span>
+                  <span className="truncate max-w-full">{tx(t.label)}</span>
                 </button>
               );
             })}
@@ -786,7 +792,7 @@ export const CharacterWardrobeVisualPanel: React.FC<{
                       color: hairCat === c.id ? "var(--accent-ink)" : "var(--text-secondary)",
                     }}
                   >
-                    {c.label}
+                    {tx(c.label)}
                   </button>
                 ))}
               </div>
@@ -808,7 +814,7 @@ export const CharacterWardrobeVisualPanel: React.FC<{
                         <HairMiniSvg style={item.id} skin={skin} hair={hairColor} />
                       </div>
                       <div className="flex items-center justify-between gap-0.5 px-0.5">
-                        <span className="text-[9.5px] font-medium truncate">{item.label}</span>
+                        <span className="text-[9.5px] font-medium truncate">{tx(item.label)}</span>
                         {isCurrent && <Check size={9} className="shrink-0" style={{ color: "var(--accent-primary)" }} />}
                       </div>
                     </button>
@@ -841,7 +847,7 @@ export const CharacterWardrobeVisualPanel: React.FC<{
                       color: hatCat === c.id ? "var(--accent-ink)" : "var(--text-secondary)",
                     }}
                   >
-                    {c.label}
+                    {tx(c.label)}
                   </button>
                 ))}
               </div>
@@ -868,7 +874,7 @@ export const CharacterWardrobeVisualPanel: React.FC<{
                         <HatMiniSvg hat={item.id} skin={skin} hatColor={hatColor} />
                       </div>
                       <div className="flex items-center justify-between gap-0.5 px-0.5">
-                        <span className="text-[9.5px] font-medium truncate">{item.label}</span>
+                        <span className="text-[9.5px] font-medium truncate">{tx(item.label)}</span>
                         {isCurrent && <Check size={9} className="shrink-0" style={{ color: "var(--accent-primary)" }} />}
                       </div>
                     </button>
@@ -903,7 +909,7 @@ export const CharacterWardrobeVisualPanel: React.FC<{
                       <FacialHairMiniSvg style={item.id} skin={skin} hair={hairColor} />
                     </div>
                     <div className="flex items-center justify-between gap-0.5 px-0.5">
-                      <span className="text-[9.5px] font-medium truncate">{item.label}</span>
+                      <span className="text-[9.5px] font-medium truncate">{tx(item.label)}</span>
                       {isCurrent && <Check size={9} className="shrink-0" style={{ color: "var(--accent-primary)" }} />}
                     </div>
                   </button>
@@ -937,7 +943,7 @@ export const CharacterWardrobeVisualPanel: React.FC<{
                       <GlassesMiniSvg style={item.id} skin={skin} />
                     </div>
                     <div className="flex items-center justify-between gap-0.5 px-0.5">
-                      <span className="text-[9.5px] font-medium truncate">{item.label}</span>
+                      <span className="text-[9.5px] font-medium truncate">{tx(item.label)}</span>
                       {isCurrent && <Check size={9} className="shrink-0" style={{ color: "var(--accent-primary)" }} />}
                     </div>
                   </button>
@@ -974,7 +980,7 @@ export const CharacterWardrobeVisualPanel: React.FC<{
                       <OutfitMiniSvg style={item.id} palette={character.palette} />
                     </div>
                     <div className="flex items-center justify-between gap-0.5 px-0.5">
-                      <span className="text-[9.5px] font-medium truncate">{item.label}</span>
+                      <span className="text-[9.5px] font-medium truncate">{tx(item.label)}</span>
                       {isCurrent && <Check size={9} className="shrink-0" style={{ color: "var(--accent-primary)" }} />}
                     </div>
                   </button>

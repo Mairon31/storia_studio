@@ -21,6 +21,7 @@ import {
 } from "@storia/schema";
 import { studioApi } from "../lib/api";
 import { useStudioStore } from "../store/useStudioStore";
+import { tx, useUiText } from "../i18n";
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -29,6 +30,7 @@ function formatBytes(bytes: number): string {
 }
 
 export const ExportModal: React.FC = () => {
+  useUiText();
   const open = useStudioStore((s) => s.exportModalOpen);
   const setOpen = useStudioStore((s) => s.setExportModalOpen);
   const project = useStudioStore((s) => s.project);
@@ -102,9 +104,9 @@ export const ExportModal: React.FC = () => {
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-[15px] font-semibold">Exportar Video (FFmpeg 1:1)</h2>
+            <h2 className="text-[15px] font-semibold">{tx("Exportar Video (FFmpeg 1:1)")}</h2>
             <p className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
-              Paridad exacta con el viewport · Salida {dims.width}×{dims.height} @ {cfg.fps} FPS
+              {tx("Paridad exacta con el viewport · Salida")}{" "}{dims.width}×{dims.height} @ {cfg.fps} FPS
             </p>
           </div>
           <button className="studio-btn !p-1.5" onClick={() => setOpen(false)}>
@@ -115,34 +117,32 @@ export const ExportModal: React.FC = () => {
         {/* Aspect / Resolution / FPS */}
         <div className="grid grid-cols-3 gap-2.5">
           <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-            Aspecto
-            <select
+            {tx("Aspecto")}{" "}<select
               className="studio-input"
               disabled={isRunning}
               value={cfg.aspectRatio}
               onChange={(e) => updateExport({ aspectRatio: e.target.value as AspectRatio })}
             >
-              <option value="9:16" style={{ background: "#14161c", color: "#f3f4f6" }}>9:16 Vertical</option>
-              <option value="16:9" style={{ background: "#14161c", color: "#f3f4f6" }}>16:9 YouTube</option>
-              <option value="1:1" style={{ background: "#14161c", color: "#f3f4f6" }}>1:1 Cuadrado</option>
-              <option value="custom" style={{ background: "#14161c", color: "#f3f4f6" }}>Personalizado</option>
+              <option value="9:16" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("9:16 Vertical")}</option>
+              <option value="16:9" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("16:9 YouTube")}</option>
+              <option value="1:1" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("1:1 Cuadrado")}</option>
+              <option value="custom" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Personalizado")}</option>
             </select>
           </label>
 
           <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-            Resolución
-            <select
+            {tx("Resolución")}{" "}<select
               className="studio-input"
               disabled={isRunning}
               value={cfg.resolution}
               onChange={(e) => updateExport({ resolution: e.target.value as ResolutionPreset })}
             >
-              <option value="360p" style={{ background: "#14161c", color: "#f3f4f6" }}>360p Borrador</option>
-              <option value="720p" style={{ background: "#14161c", color: "#f3f4f6" }}>720p HD</option>
-              <option value="1080p" style={{ background: "#14161c", color: "#f3f4f6" }}>1080p Full HD</option>
-              <option value="2k" style={{ background: "#14161c", color: "#f3f4f6" }}>2K (1440p)</option>
-              <option value="4k" style={{ background: "#14161c", color: "#f3f4f6" }}>4K (2160p)</option>
-              <option value="custom" style={{ background: "#14161c", color: "#f3f4f6" }}>Personalizada</option>
+              <option value="360p" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("360p Borrador")}</option>
+              <option value="720p" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("720p HD")}</option>
+              <option value="1080p" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("1080p Full HD")}</option>
+              <option value="2k" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("2K (1440p)")}</option>
+              <option value="4k" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("4K (2160p)")}</option>
+              <option value="custom" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Personalizada")}</option>
             </select>
           </label>
 
@@ -154,9 +154,9 @@ export const ExportModal: React.FC = () => {
               value={cfg.fps}
               onChange={(e) => updateExport({ fps: Number(e.target.value) as Fps })}
             >
-              <option value={24} style={{ background: "#14161c", color: "#f3f4f6" }}>24 FPS Cine</option>
-              <option value={30} style={{ background: "#14161c", color: "#f3f4f6" }}>30 FPS Estándar</option>
-              <option value={60} style={{ background: "#14161c", color: "#f3f4f6" }}>60 FPS Fluido</option>
+              <option value={24} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("24 FPS Cine")}</option>
+              <option value={30} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("30 FPS Estándar")}</option>
+              <option value={60} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("60 FPS Fluido")}</option>
             </select>
           </label>
         </div>
@@ -165,8 +165,7 @@ export const ExportModal: React.FC = () => {
         {(cfg.aspectRatio === "custom" || cfg.resolution === "custom") && (
           <div className="grid grid-cols-2 gap-2.5">
             <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-              Ancho (px)
-              <input
+              {tx("Ancho (px)")}{" "}<input
                 type="number"
                 min={128}
                 max={7680}
@@ -178,8 +177,7 @@ export const ExportModal: React.FC = () => {
               />
             </label>
             <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-              Alto (px)
-              <input
+              {tx("Alto (px)")}{" "}<input
                 type="number"
                 min={128}
                 max={7680}
@@ -196,8 +194,7 @@ export const ExportModal: React.FC = () => {
         {/* Quality & Encoder */}
         <div className="grid grid-cols-2 gap-2.5">
           <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-            Perfil de Calidad
-            <select
+            {tx("Perfil de Calidad")}{" "}<select
               className="studio-input"
               disabled={isRunning}
               value={cfg.quality}
@@ -210,30 +207,36 @@ export const ExportModal: React.FC = () => {
                 });
               }}
             >
-              <option value="draft" style={{ background: "#14161c", color: "#f3f4f6" }}>Borrador rápido (CRF 27)</option>
-              <option value="standard" style={{ background: "#14161c", color: "#f3f4f6" }}>Estándar (CRF 21)</option>
-              <option value="high" style={{ background: "#14161c", color: "#f3f4f6" }}>Alta (CRF 17)</option>
-              <option value="master" style={{ background: "#14161c", color: "#f3f4f6" }}>Master (CRF 13)</option>
-              <option value="custom" style={{ background: "#14161c", color: "#f3f4f6" }}>Personalizado (CRF / Bitrate)</option>
+              <option value="draft" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Borrador rápido (CRF 27)")}</option>
+              <option value="standard" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Estándar (CRF 21)")}</option>
+              <option value="high" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Alta (CRF 17)")}</option>
+              <option value="master" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Master (CRF 13)")}</option>
+              <option value="custom" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Personalizado (CRF / Bitrate)")}</option>
             </select>
           </label>
 
           <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-            Codificador GPU / CPU
-            <select
+            {tx("Codificador GPU / CPU")}{" "}<select
               className="studio-input"
               disabled={isRunning}
               value={cfg.encoder}
               onChange={(e) => updateExport({ encoder: e.target.value as VideoEncoder })}
             >
               <option value="auto" style={{ background: "#14161c", color: "#f3f4f6" }}>
-                Auto ({capabilities?.recommendedEncoder ?? "h264_nvenc"})
+                {tx("Auto (")}{capabilities?.recommendedEncoder ?? "libx264"})
               </option>
-              <option value="h264_nvenc" style={{ background: "#14161c", color: "#f3f4f6" }}>NVIDIA H.264 (NVENC)</option>
-              <option value="hevc_nvenc" style={{ background: "#14161c", color: "#f3f4f6" }}>NVIDIA H.265 / HEVC (NVENC)</option>
-              <option value="av1_nvenc" style={{ background: "#14161c", color: "#f3f4f6" }}>NVIDIA AV1 (NVENC)</option>
-              <option value="libx264" style={{ background: "#14161c", color: "#f3f4f6" }}>CPU libx264 (Fallback)</option>
-              <option value="libx265" style={{ background: "#14161c", color: "#f3f4f6" }}>CPU libx265</option>
+              <option value="h264_nvenc" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("NVIDIA H.264 (NVENC)")}</option>
+              <option value="hevc_nvenc" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("NVIDIA H.265 / HEVC (NVENC)")}</option>
+              <option value="av1_nvenc" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("NVIDIA AV1 (NVENC)")}</option>
+              <option value="h264_amf" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("AMD H.264 (AMF)")}</option>
+              <option value="hevc_amf" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("AMD H.265 / HEVC (AMF)")}</option>
+              <option value="av1_amf" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("AMD AV1 (AMF)")}</option>
+              <option value="h264_videotoolbox" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Apple VideoToolbox H.264 (macOS GPU)")}</option>
+              <option value="hevc_videotoolbox" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Apple VideoToolbox HEVC (macOS GPU)")}</option>
+              <option value="h264_vaapi" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Linux VA-API H.264 (AMD / Intel GPU)")}</option>
+              <option value="h264_qsv" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Intel QuickSync H.264 (QSV)")}</option>
+              <option value="libx264" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("CPU libx264 (Universal)")}</option>
+              <option value="libx265" style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("CPU libx265")}</option>
             </select>
           </label>
         </div>
@@ -242,7 +245,7 @@ export const ExportModal: React.FC = () => {
         {cfg.quality === "custom" && (
           <div className="grid grid-cols-2 gap-2.5">
             <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-              CRF / CQ ({cfg.crf ?? 17})
+              {tx("CRF / CQ (")}{cfg.crf ?? 17})
               <input
                 type="range"
                 min={8}
@@ -253,10 +256,9 @@ export const ExportModal: React.FC = () => {
               />
             </label>
             <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-              Bitrate Video opcional (kbps)
-              <input
+              {tx("Bitrate Video opcional (kbps)")}{" "}<input
                 type="number"
-                placeholder="Vacío = usar CRF/CQ"
+                placeholder={tx("Vacío = usar CRF/CQ")}
                 min={500}
                 max={120000}
                 disabled={isRunning}
@@ -276,43 +278,40 @@ export const ExportModal: React.FC = () => {
           style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
         >
           <div className="text-[10.5px] font-semibold uppercase tracking-wider" style={{ color: "var(--accent-teal)" }}>
-            Aceleración Paralela y Motion Blur Cinematográfico
-          </div>
+            {tx("Aceleración Paralela y Motion Blur Cinematográfico")}{" "}</div>
           <div className="grid grid-cols-3 gap-2">
             <label className="flex flex-col gap-1 text-[10.5px]" style={{ color: "var(--text-secondary)" }}>
-              Workers paralelos
-              <select
+              {tx("Workers paralelos")}{" "}<select
                 className="studio-input"
                 disabled={isRunning}
                 value={cfg.concurrency ?? 0}
                 onChange={(e) => updateExport({ concurrency: Number(e.target.value) })}
               >
-                <option value={0} style={{ background: "#14161c", color: "#f3f4f6" }}>Auto (CPU óptimo)</option>
-                <option value={1} style={{ background: "#14161c", color: "#f3f4f6" }}>1× Secuencial</option>
-                <option value={2} style={{ background: "#14161c", color: "#f3f4f6" }}>2× Workers</option>
-                <option value={4} style={{ background: "#14161c", color: "#f3f4f6" }}>4× Workers</option>
-                <option value={6} style={{ background: "#14161c", color: "#f3f4f6" }}>6× Workers</option>
-                <option value={8} style={{ background: "#14161c", color: "#f3f4f6" }}>8× Workers (Max)</option>
+                <option value={0} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Auto (CPU óptimo)")}</option>
+                <option value={1} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("1× Secuencial")}</option>
+                <option value={2} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("2× Workers")}</option>
+                <option value={4} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("4× Workers")}</option>
+                <option value={6} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("6× Workers")}</option>
+                <option value={8} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("8× Workers (Max)")}</option>
               </select>
             </label>
 
             <label className="flex flex-col gap-1 text-[10.5px]" style={{ color: "var(--text-secondary)" }}>
-              Motion Blur (Sub-frames)
-              <select
+              {tx("Motion Blur (Sub-frames)")}{" "}<select
                 className="studio-input"
                 disabled={isRunning}
                 value={cfg.motionBlurSamples ?? 1}
                 onChange={(e) => updateExport({ motionBlurSamples: Number(e.target.value) })}
               >
-                <option value={1} style={{ background: "#14161c", color: "#f3f4f6" }}>Desactivado (1×)</option>
-                <option value={2} style={{ background: "#14161c", color: "#f3f4f6" }}>Ligero (2× muestras)</option>
-                <option value={4} style={{ background: "#14161c", color: "#f3f4f6" }}>Cine Estándar (4×)</option>
-                <option value={8} style={{ background: "#14161c", color: "#f3f4f6" }}>Ultra Suave (8×)</option>
+                <option value={1} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Desactivado (1×)")}</option>
+                <option value={2} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Ligero (2× muestras)")}</option>
+                <option value={4} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Cine Estándar (4×)")}</option>
+                <option value={8} style={{ background: "#14161c", color: "#f3f4f6" }}>{tx("Ultra Suave (8×)")}</option>
               </select>
             </label>
 
             <label className="flex flex-col gap-1 text-[10.5px]" style={{ color: "var(--text-secondary)" }}>
-              Obturador ({cfg.shutterAngle ?? 180}°)
+              {tx("Obturador (")}{cfg.shutterAngle ?? 180}°)
               <input
                 type="range"
                 min={0}
@@ -327,13 +326,12 @@ export const ExportModal: React.FC = () => {
 
           <div className="grid grid-cols-2 gap-2">
             <label className="flex flex-col gap-0.5 text-[10.5px]" style={{ color: "var(--text-secondary)" }}>
-              Rango inicio opcional (seg)
-              <input
+              {tx("Rango inicio opcional (seg)")}{" "}<input
                 type="number"
                 min={0}
                 step={0.1}
                 disabled={isRunning}
-                placeholder="0.0 (todo el video)"
+                placeholder={tx("0.0 (todo el video)")}
                 className="studio-input font-mono-code"
                 value={cfg.startTimeSec ?? ""}
                 onChange={(e) =>
@@ -342,13 +340,12 @@ export const ExportModal: React.FC = () => {
               />
             </label>
             <label className="flex flex-col gap-0.5 text-[10.5px]" style={{ color: "var(--text-secondary)" }}>
-              Rango fin opcional (seg)
-              <input
+              {tx("Rango fin opcional (seg)")}{" "}<input
                 type="number"
                 min={0.1}
                 step={0.1}
                 disabled={isRunning}
-                placeholder="Fin del proyecto"
+                placeholder={tx("Fin del proyecto")}
                 className="studio-input font-mono-code"
                 value={cfg.endTimeSec ?? ""}
                 onChange={(e) =>
@@ -362,8 +359,7 @@ export const ExportModal: React.FC = () => {
         {/* Output Name & Subtitle Options */}
         <div className="grid grid-cols-2 gap-2.5 items-end">
           <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-            Nombre del archivo (opcional)
-            <input
+            {tx("Nombre del archivo (opcional)")}{" "}<input
               type="text"
               disabled={isRunning}
               placeholder={`${project.id}_${dims.width}x${dims.height}`}
@@ -381,8 +377,7 @@ export const ExportModal: React.FC = () => {
                 checked={cfg.burnSubtitles}
                 onChange={(e) => updateExport({ burnSubtitles: e.target.checked })}
               />
-              Quemar subtítulos en video
-            </label>
+              {tx("Quemar subtítulos en video")}{" "}</label>
             <label className="flex items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"
@@ -390,8 +385,7 @@ export const ExportModal: React.FC = () => {
                 checked={cfg.exportSrt}
                 onChange={(e) => updateExport({ exportSrt: e.target.checked })}
               />
-              Exportar archivo .SRT adjunto
-            </label>
+              {tx("Exportar archivo .SRT adjunto")}{" "}</label>
           </div>
         </div>
 
@@ -403,9 +397,20 @@ export const ExportModal: React.FC = () => {
           <div className="flex items-center gap-2">
             <Cpu size={14} style={{ color: "var(--accent-teal)" }} />
             <span>
-              {capabilities?.encoders.h264_nvenc
-                ? "GPU NVIDIA NVENC lista (H.264 / HEVC / AV1) con fallback automático"
-                : "Modo CPU libx264 activo"}
+              {capabilities && capabilities.recommendedEncoder !== "libx264"
+                ? capabilities.recommendedEncoder === "h264_nvenc"
+                  ? tx("GPU NVIDIA NVENC lista (H.264 / HEVC / AV1) con fallback automático")
+                  : tx("GPU {{v0}} lista con fallback automático a CPU", {
+                      v0:
+                        capabilities.recommendedEncoder === "h264_amf"
+                          ? "AMD AMF"
+                          : capabilities.recommendedEncoder === "h264_videotoolbox"
+                            ? "Apple VideoToolbox"
+                            : capabilities.recommendedEncoder === "h264_qsv"
+                              ? "Intel QuickSync (QSV)"
+                              : "VA-API",
+                    })
+                : tx("Modo CPU libx264 activo")}
             </span>
           </div>
           <span className="font-mono-code" style={{ color: "var(--text-muted)" }}>
@@ -452,12 +457,12 @@ export const ExportModal: React.FC = () => {
 
             <div className="flex items-center justify-between text-[10px] font-mono-code" style={{ color: "var(--text-muted)" }}>
               <span>
-                {activeJob.width}×{activeJob.height} · {activeJob.fps}fps · {activeJob.codec}
+                {activeJob.width}×{activeJob.height} · {activeJob.fps}{tx("fps ·")}{" "}{activeJob.codec}
                 {activeJob.isGpu ? " (GPU)" : " (CPU)"}
               </span>
               <span>
                 {isRunning && activeJob.etaSec !== null
-                  ? `ETA ~${activeJob.etaSec}s`
+                  ? tx("ETA ~{{v0}}s", { v0: activeJob.etaSec })
                   : activeJob.probe
                     ? `${activeJob.probe.durationSec.toFixed(2)}s · ${formatBytes(activeJob.probe.sizeBytes)}`
                     : activeJob.status}
@@ -471,8 +476,7 @@ export const ExportModal: React.FC = () => {
                   download={activeJob.outputFilename}
                   className="studio-btn studio-btn-accent !text-[11px] !py-1.5"
                 >
-                  <Download size={12} /> Descargar MP4
-                </a>
+                  <Download size={12} /> {tx("Descargar MP4")}{" "}</a>
                 {activeJob.srtDownloadUrl && (
                   <a
                     href={activeJob.srtDownloadUrl}
@@ -480,8 +484,7 @@ export const ExportModal: React.FC = () => {
                     className="studio-btn !text-[11px] !py-1.5"
                     style={{ borderColor: "var(--border-strong)" }}
                   >
-                    <FileText size={12} /> Descargar SRT
-                  </a>
+                    <FileText size={12} /> {tx("Descargar SRT")}{" "}</a>
                 )}
               </div>
             )}
@@ -492,10 +495,9 @@ export const ExportModal: React.FC = () => {
         {exportFiles.length > 0 && (
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
-              <span>Exportaciones en disco ({exportFiles.length})</span>
+              <span>{tx("Exportaciones en disco (")}{exportFiles.length})</span>
               <button className="hover:underline cursor-pointer" onClick={() => void refreshExports()}>
-                Actualizar
-              </button>
+                {tx("Actualizar")}{" "}</button>
             </div>
             <div className="max-h-28 overflow-y-auto flex flex-col gap-1">
               {exportFiles.slice(0, 6).map((f) => (
@@ -522,7 +524,7 @@ export const ExportModal: React.FC = () => {
         {/* Footer Action Bar */}
         <div className="flex items-center justify-between pt-2 border-t" style={{ borderColor: "var(--border-subtle)" }}>
           <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-            Se guarda en <span className="font-mono-code">projects/{project.id}/exports/</span>
+            {tx("Se guarda en")}{" "}<span className="font-mono-code">{tx("projects/")}{project.id}/exports/</span>
           </span>
 
           {isRunning && activeJob ? (
@@ -535,8 +537,7 @@ export const ExportModal: React.FC = () => {
               }}
               onClick={() => void cancelExport(activeJob.id)}
             >
-              <Square size={12} /> Cancelar
-            </button>
+              <Square size={12} /> {tx("Cancelar")}{" "}</button>
           ) : (
             <button
               disabled={starting}
@@ -544,8 +545,7 @@ export const ExportModal: React.FC = () => {
               onClick={() => void handleStartExport()}
             >
               {starting ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
-              Iniciar Exportación MP4
-            </button>
+              {tx("Iniciar Exportación MP4")}{" "}</button>
           )}
         </div>
       </div>

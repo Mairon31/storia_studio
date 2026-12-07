@@ -1,6 +1,6 @@
 {
   "name": "@storia/studio",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,10 +12,12 @@
   "dependencies": {
     "@storia/renderer": "workspace:*",
     "@storia/schema": "workspace:*",
+    "i18next": "^27.2.10",
     "lucide-react": "^0.469.0",
     "pixi.js": "^8.6.6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "react-i18next": "^18.0.3",
     "zundo": "^2.3.0",
     "zustand": "^5.0.2"
   },

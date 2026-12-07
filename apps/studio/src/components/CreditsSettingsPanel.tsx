@@ -1,5 +1,6 @@
 import React from "react";
 import { Award, AudioLines, BookOpen, Shapes, Type } from "lucide-react";
+import { tx, useUiText } from "../i18n";
 
 interface CreditEntry {
   name: string;
@@ -149,16 +150,15 @@ const VOICE_MODEL_CREDITS: CreditEntry[] = [
 ];
 
 export const CreditsSettingsPanel: React.FC = () => {
+  useUiText();
   return (
     <div className="flex flex-col gap-4">
       <div>
         <h3 className="text-[14px] font-bold flex items-center gap-2 mb-1">
           <Award size={15} style={{ color: "var(--accent-primary)" }} />
-          Créditos, Tipografías y Atribuciones
-        </h3>
+          {tx("Créditos, Tipografías y Atribuciones")}{" "}</h3>
         <p className="text-[11px] leading-relaxed" style={{ color: "var(--text-muted)" }}>
-          Storia Studio reconoce y agradece a los autores, fundiciones tipográficas, colecciones multimedia y creadores de modelos de voz cuyos recursos se integran o enlazan desde la aplicación. Todos los recursos con licencia <strong>CC-BY / CC-BY-SA</strong> importados en un proyecto también se registran automáticamente en el archivo <code className="font-mono-code">credits.txt</code> del proyecto.
-        </p>
+          {tx("Storia Studio reconoce y agradece a los autores, fundiciones tipográficas, colecciones multimedia y creadores de modelos de voz cuyos recursos se integran o enlazan desde la aplicación. Todos los recursos con licencia")}{" "}<strong>{tx("CC-BY / CC-BY-SA")}</strong> {tx("importados en un proyecto también se registran automáticamente en el archivo")}{" "}<code className="font-mono-code">credits.txt</code> {tx("del proyecto.")}{" "}</p>
       </div>
 
       {/* 1. Tipografías incluidas offline */}
@@ -169,14 +169,13 @@ export const CreditsSettingsPanel: React.FC = () => {
         <div className="flex items-center justify-between gap-2">
           <h4 className="text-[12px] font-bold flex items-center gap-1.5">
             <Type size={13} style={{ color: "var(--accent-primary)" }} />
-            Tipografías incluidas offline ({BUNDLED_FONT_CREDITS.length})
+            {tx("Tipografías incluidas offline (")}{BUNDLED_FONT_CREDITS.length})
           </h4>
           <span
             className="text-[9.5px] font-mono-code px-2 py-0.5 rounded-full"
             style={{ background: "rgba(255,255,255,0.06)", color: "var(--text-secondary)" }}
           >
-            SIL OFL 1.1
-          </span>
+            {tx("SIL OFL 1.1")}{" "}</span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {BUNDLED_FONT_CREDITS.map((item) => (
@@ -186,16 +185,16 @@ export const CreditsSettingsPanel: React.FC = () => {
               style={{ borderColor: "var(--border-subtle)" }}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11.5px] font-bold">{item.name}</span>
+                <span className="text-[11.5px] font-bold">{tx(item.name)}</span>
                 <span className="text-[9.5px] font-mono-code" style={{ color: "var(--accent-teal)" }}>
-                  {item.license}
+                  {tx(item.license)}
                 </span>
               </div>
               <div className="text-[10.5px] mt-0.5" style={{ color: "var(--text-secondary)" }}>
-                Autor: {item.creator}
+                {tx("Autor:")}{" "}{tx(item.creator)}
               </div>
               <div className="text-[10px] mt-0.5" style={{ color: "var(--text-muted)" }}>
-                {item.usage}
+                {tx(item.usage)}
               </div>
             </div>
           ))}
@@ -210,18 +209,15 @@ export const CreditsSettingsPanel: React.FC = () => {
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <h4 className="text-[12px] font-bold flex items-center gap-1.5">
             <BookOpen size={13} style={{ color: "var(--accent-teal)" }} />
-            Catálogo de Google Fonts integrado ({GOOGLE_FONT_FAMILIES.length} familias)
-          </h4>
+            {tx("Catálogo de Google Fonts integrado (")}{GOOGLE_FONT_FAMILIES.length} {tx("familias)")}{" "}</h4>
           <span
             className="text-[9.5px] font-mono-code px-2 py-0.5 rounded-full"
             style={{ background: "rgba(255,255,255,0.06)", color: "var(--text-secondary)" }}
           >
-            SIL OFL 1.1 · Apache 2.0
-          </span>
+            {tx("SIL OFL 1.1 · Apache 2.0")}{" "}</span>
         </div>
         <p className="text-[10.5px] leading-snug" style={{ color: "var(--text-muted)" }}>
-          Las siguientes familias tipográficas se cargan bajo demanda a través de <strong>Google Fonts</strong> respetando los derechos de sus respectivas fundiciones y diseñadores:
-        </p>
+          {tx("Las siguientes familias tipográficas se cargan bajo demanda a través de")}{" "}<strong>{tx("Google Fonts")}</strong> {tx("respetando los derechos de sus respectivas fundiciones y diseñadores:")}{" "}</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
           {GOOGLE_FONT_FAMILIES.map((f) => (
             <div
@@ -249,8 +245,7 @@ export const CreditsSettingsPanel: React.FC = () => {
       >
         <h4 className="text-[12px] font-bold flex items-center gap-1.5">
           <Shapes size={13} style={{ color: "var(--accent-gold)" }} />
-          Bibliotecas de vectores, íconos, emojis y audio
-        </h4>
+          {tx("Bibliotecas de vectores, íconos, emojis y audio")}{" "}</h4>
         <div className="flex flex-col gap-2">
           {MEDIA_LIBRARY_CREDITS.map((item) => (
             <div
@@ -259,16 +254,16 @@ export const CreditsSettingsPanel: React.FC = () => {
               style={{ borderColor: "var(--border-subtle)" }}
             >
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-[11.5px] font-bold">{item.name}</span>
+                <span className="text-[11.5px] font-bold">{tx(item.name)}</span>
                 <span className="text-[9.5px] font-mono-code" style={{ color: "var(--accent-teal)" }}>
-                  {item.license}
+                  {tx(item.license)}
                 </span>
               </div>
               <div className="text-[10.5px] mt-0.5" style={{ color: "var(--text-secondary)" }}>
-                Crédito: {item.creator}
+                {tx("Crédito:")}{" "}{tx(item.creator)}
               </div>
               <div className="text-[10px] mt-0.5" style={{ color: "var(--text-muted)" }}>
-                {item.usage}
+                {tx(item.usage)}
               </div>
             </div>
           ))}
@@ -282,8 +277,7 @@ export const CreditsSettingsPanel: React.FC = () => {
       >
         <h4 className="text-[12px] font-bold flex items-center gap-1.5">
           <AudioLines size={13} style={{ color: "var(--accent-primary)" }} />
-          Modelos de voz (TTS) y transcripción (ASR)
-        </h4>
+          {tx("Modelos de voz (TTS) y transcripción (ASR)")}{" "}</h4>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {VOICE_MODEL_CREDITS.map((item) => (
             <div
@@ -292,16 +286,16 @@ export const CreditsSettingsPanel: React.FC = () => {
               style={{ borderColor: "var(--border-subtle)" }}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11.5px] font-bold">{item.name}</span>
+                <span className="text-[11.5px] font-bold">{tx(item.name)}</span>
                 <span className="text-[9.5px] font-mono-code" style={{ color: "var(--accent-teal)" }}>
-                  {item.license}
+                  {tx(item.license)}
                 </span>
               </div>
               <div className="text-[10.5px] mt-0.5" style={{ color: "var(--text-secondary)" }}>
-                {item.creator}
+                {tx(item.creator)}
               </div>
               <div className="text-[10px] mt-0.5" style={{ color: "var(--text-muted)" }}>
-                {item.usage}
+                {tx(item.usage)}
               </div>
             </div>
           ))}
@@ -316,8 +310,7 @@ export const CreditsSettingsPanel: React.FC = () => {
           color: "var(--text-muted)",
         }}
       >
-        <strong>Nota de atribución para creadores:</strong> Al publicar videos que incluyan recursos importados bajo licencias <strong>CC-BY</strong> o <strong>CC-BY-SA</strong> (por ejemplo de Openverse, Game-Icons, OpenMoji, Wikimedia Commons o Internet Archive), conserva la atribución listada en el archivo <code className="font-mono-code">credits.txt</code> generado automáticamente dentro de la carpeta de tu proyecto.
-      </div>
+        <strong>{tx("Nota de atribución para creadores:")}</strong> {tx("Al publicar videos que incluyan recursos importados bajo licencias")}{" "}<strong>CC-BY</strong>{" "}{tx("o")}{" "}<strong>CC-BY-SA</strong> {tx("(por ejemplo de Openverse, Game-Icons, OpenMoji, Wikimedia Commons o Internet Archive), conserva la atribución listada en el archivo")}{" "}<code className="font-mono-code">credits.txt</code> {tx("generado automáticamente dentro de la carpeta de tu proyecto.")}{" "}</div>
     </div>
   );
 };

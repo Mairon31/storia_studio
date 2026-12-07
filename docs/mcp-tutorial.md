@@ -1,54 +1,53 @@
-# Tutorial paso a paso: Crea un video completo con IA vía MCP
+# Step-by-Step Tutorial: Create a Full Video with AI via MCP
 
-Con **Storia Studio MCP** puedes darle un guion y una dirección visual a tu agente de IA favorito (**Gemini Web**, **ChatGPT Web**, **Claude Web / Desktop**, **Claude Code CLI**, **OpenAI Codex CLI**, **OpenCode**, **Google Antigravity** o **Cursor**) para que **monte todo el video en vivo dentro de tu editor**: escenas, personajes articulados, encuadres de cámara, narración TTS, subtítulos sincronizados, música con *ducking*, efectos de sonido, auditoría visual fotograma a fotograma y exportación final a MP4.
+With **Storia Studio MCP**, you can give a script and creative direction to your favorite AI agent (**Gemini Web**, **ChatGPT Web**, **Claude Web / Desktop**, **Claude Code CLI**, **OpenAI Codex CLI**, **OpenCode**, **Google Antigravity**, or **Cursor**) and watch it **assemble the entire video live inside your editor**: scenes, articulated characters, camera framing, TTS voiceover, synchronized subtitles, ducked background music, sound effects, frame-by-frame visual auditing, and final MP4 export.
 
 ---
 
-## Resultado real de una prueba
+## Real Test Output
 
-Este video vertical (`9:16`, 1m 22s) fue montado con el flujo de producción de **Storia Studio** a partir de un guion narrativo:
+This vertical short (`9:16`, 1m 22s) was assembled with the **Storia Studio** workflow from a narrative script:
 
 <ShortsDemoCard
   video-id="z7JmIlhiaOs"
-  title="La máquina del tiempo que te impide regresar"
-  subtitle="Prueba real ensamblada en Storia Studio — narrativa animada 9:16 con subtítulos dinámicos, ritmo visual, música y SFX."
+  title="The time machine that won't let you return"
+  subtitle="Real test assembled in Storia Studio — 9:16 animated storytelling with dynamic subtitles, visual pacing, music, and SFX."
 />
 
 ---
 
-## Paso 1 — Prepara Storia Studio en tu equipo
+## Step 1 — Prepare Storia Studio on Your Machine
 
-1. Abre **Storia Studio Desktop** (o ejecuta `pnpm dev` si trabajas desde código fuente).
-2. Abre **Ajustes › Red Local (LAN)** y confirma que:
-   - **Habilitar endpoint remoto `/mcp` (Streamable HTTP)** esté activado.
-   - **Exigir Bearer Token para conexiones remotas MCP** esté activado (recomendado).
-3. Copia o mantén a mano tu **Token de seguridad MCP** (`storia_mcp_...`) desde esa misma pantalla: lo necesitarás para autorizar a tu IA.
+1. Launch **Storia Studio Desktop** (or run `pnpm dev` from source).
+2. Open **Settings › Local Network (LAN)** and confirm:
+   - **Enable remote `/mcp` endpoint (Streamable HTTP)** is enabled.
+   - **Require Bearer Token for remote MCP connections** is enabled (recommended).
+3. Copy or keep handy your **MCP Security Token** (`storia_mcp_...`) from the same screen.
+
+![Settings — Local Network LAN and MCP Bearer token configuration](./assets/screenshots/settings-network.png)
+*Enable **Streamable HTTP (`/mcp`)**, toggle Bearer token enforcement, inspect active local/LAN addresses, and copy or rotate your masked **MCP Security Token** in **Settings › Local Network (LAN)**.*
+
+![AI Automation and MCP Control Center config generator](./assets/screenshots/ai-mcp-workspace.png)
+*Use **AI & MCP** (or **Settings › MCP for AIs**) to pick your AI client, switch between Optimized (`37` tools) and Full profiles, and copy ready-to-paste JSON/TOML snippets or the full setup prompt.*
 
 ---
 
-## Paso 2 — Conecta tu agente de IA (Elige SIN túnel o CON túnel)
+## Step 2 — Connect Your AI Agent (Choose WITHOUT or WITH Tunnel)
 
-Decide según dónde corre tu asistente de IA:
-
-| Escenario | Opción recomendada | Clientes ideales |
+| Scenario | Recommended Option | Best For |
 |---|---|---|
-| **Tu IA corre en el mismo PC que Storia Studio** | **Opción A — Sin túnel (Local)** | Claude Code CLI, Claude Desktop, Codex CLI, OpenCode, Google Antigravity, Cursor / VS Code |
-| **Tu IA está en la web o en otro dispositivo** | **Opción B — Con túnel HTTPS (Remoto)** | Gemini Web, ChatGPT Web, Claude Web, o CLI remoto desde otra máquina |
+| **Your AI runs on the same PC as Storia Studio** | **Option A — No Tunnel (Local)** | Claude Code CLI, Claude Desktop, Codex CLI, OpenCode, Google Antigravity, Cursor / VS Code |
+| **Your AI is on the web or another device** | **Option B — HTTPS Tunnel (Remote)** | Gemini Web, ChatGPT Web, Claude Web, or remote CLI |
 
----
+### Option A — No Tunnel (Local Machine)
 
-### Opción A — Sin túnel (Conexión local en el mismo equipo)
-
-No necesitas internet ni túneles externos. Tienes dos formas equivalentes:
-
-#### A1. Por HTTP local (`http://localhost:4310/mcp`) — Más rápida y sin rutas de archivos
-Solo necesitas el endpoint local `http://localhost:4310/mcp` y tu Bearer Token (`storia_mcp_...`).
+#### A1. Local HTTP (`http://localhost:4310/mcp`) — Fastest setup
 
 ::: code-group
 
 ```bash [Claude Code CLI]
 claude mcp add --transport http storia-studio "http://localhost:4310/mcp" \
-  --header "Authorization: Bearer TU_TOKEN_MCP"
+  --header "Authorization: Bearer YOUR_MCP_TOKEN"
 ```
 
 ```toml [Codex CLI (~/.codex/config.toml)]
@@ -56,7 +55,7 @@ claude mcp add --transport http storia-studio "http://localhost:4310/mcp" \
 url = "http://localhost:4310/mcp"
 
 [mcp_servers.storia_studio.http_headers]
-Authorization = "Bearer TU_TOKEN_MCP"
+Authorization = "Bearer YOUR_MCP_TOKEN"
 ```
 
 ```json [OpenCode (opencode.json)]
@@ -67,7 +66,7 @@ Authorization = "Bearer TU_TOKEN_MCP"
       "type": "remote",
       "url": "http://localhost:4310/mcp",
       "headers": {
-        "Authorization": "Bearer TU_TOKEN_MCP"
+        "Authorization": "Bearer YOUR_MCP_TOKEN"
       },
       "enabled": true
     }
@@ -81,7 +80,7 @@ Authorization = "Bearer TU_TOKEN_MCP"
     "storia_studio": {
       "serverUrl": "http://localhost:4310/mcp",
       "headers": {
-        "Authorization": "Bearer TU_TOKEN_MCP"
+        "Authorization": "Bearer YOUR_MCP_TOKEN"
       }
     }
   }
@@ -90,15 +89,15 @@ Authorization = "Bearer TU_TOKEN_MCP"
 
 :::
 
-#### A2. Por `stdio` local (acceso directo por proceso hijo)
-Ideal para **Claude Desktop**, **Cursor**, **Codex** u **OpenCode** si trabajas desde el repositorio compilado (`pnpm build`). Copia la configuración exacta generada automáticamente para tu equipo en **Ajustes › MCP para IAs › Modo: Local stdio**.
+#### A2. Local `stdio`
+Copy the exact ready-to-paste config from **Settings › MCP for AIs › Mode: Local stdio**:
 
 ```json
 {
   "mcpServers": {
     "storia_studio": {
       "command": "node",
-      "args": ["/ruta/a/storia_studio/apps/mcp/dist/index.js"],
+      "args": ["/path/to/storia_studio/apps/mcp/dist/index.js"],
       "env": {
         "STORIA_SERVER_URL": "http://localhost:4310"
       }
@@ -107,95 +106,83 @@ Ideal para **Claude Desktop**, **Cursor**, **Codex** u **OpenCode** si trabajas 
 }
 ```
 
----
+### Option B — With HTTPS Tunnel (Gemini Web, ChatGPT Web, Claude Web, or Remote CLI)
 
-### Opción B — Con túnel HTTPS (Gemini Web, ChatGPT Web, Claude Web o CLI remoto)
+1. Open **Settings › Remote (Tunnel)** in Storia Studio.
+2. Select **Cloudflare Tunnel (Recommended for AI)**:
+   - Click **Install cloudflared** if not installed yet.
+   - Choose **Free Quick Tunnel** (`https://xxxx.trycloudflare.com`) or **Persistent URL (Zero Trust Named Tunnel Token)**.
+3. Click **Start tunnel now** and copy the **AI MCP URL** (`https://<your-tunnel>/mcp`).
 
-1. En Storia Studio abre **Ajustes › Remoto (Túnel)**.
-2. Selecciona **Cloudflare Tunnel (Recomendado IA)**:
-   - Si no está instalado, pulsa **Instalar cloudflared** (se descarga automáticamente en `models/bin/`).
-   - Elige **Quick Tunnel gratis** (URL temporal instantánea `https://xxxx.trycloudflare.com`) o **URL Persistente (Zero Trust Named Tunnel Token)** si quieres siempre el mismo dominio.
-3. Pulsa **Activar túnel ahora** y copia la **URL MCP para IA** (`https://<tu-tunel>/mcp`).
+![Settings — Remote Connection Cloudflare Tunnel and ngrok panel](./assets/screenshots/settings-remote-tunnel.png)
+*Configure **Cloudflare Tunnel** (Quick Tunnel or Persistent Zero Trust Named Token) or **ngrok** in **Settings › Remote (Tunnel)** and copy the exact HTTP **Service URL** (default `http://127.0.0.1:4310`).*
 
-> **Importante sobre ngrok gratuito:** los dominios `*.ngrok-free.*` inyectan una pantalla HTML de advertencia que bloquea el descubrimiento OAuth 2.1 en **ChatGPT Web** y **Claude Web**. Usa **Cloudflare Tunnel** para conectores web. Si usas ngrok con clientes CLI, añade `--header "ngrok-skip-browser-warning: true"` (Storia lo añade automáticamente en sus snippets).
+> **Note about free ngrok:** `*.ngrok-free.*` domains inject an HTML warning page that blocks OAuth 2.1 discovery in **ChatGPT Web** and **Claude Web**. Use **Cloudflare Tunnel** for web connectors. For CLI clients over ngrok, Storia automatically includes `--header "ngrok-skip-browser-warning: true"`.
 
-#### Conectar según tu plataforma
+#### Connect by Platform
 
-- **Gemini Web:** agrega un nuevo servidor MCP personalizado pegando `https://<tu-tunel>/mcp`. Al abrirse la pantalla de autorización **Storia Studio · OAuth 2.1**, pega tu **Token de seguridad MCP** y pulsa **Autorizar acceso**.
-- **ChatGPT Web:** activa *Developer Mode* en **Settings › Apps & Connectors**, crea un conector con `https://<tu-tunel>/mcp` en modo **OAuth**, y aprueba con tu Token MCP en la pantalla de consentimiento.
-- **Claude Web / Claude Desktop:** ve a **Settings › Connectors › Add custom connector**, pega `https://<tu-tunel>/mcp` y completa el login OAuth 2.1 con tu Token MCP.
-- **Claude Code CLI (remoto con OAuth 2.1 automático):**
+- **Gemini Web:** add a custom MCP server using `https://<your-tunnel>/mcp`. When the **Storia Studio · OAuth 2.1** screen opens, paste your **MCP Security Token** and click **Authorize access**.
+- **ChatGPT Web:** enable *Developer Mode* in **Settings › Apps & Connectors**, add `https://<your-tunnel>/mcp` with **OAuth**, and approve with your MCP token.
+- **Claude Web / Desktop:** open **Settings › Connectors › Add custom connector**, paste `https://<your-tunnel>/mcp`, and complete OAuth 2.1 login.
+- **Claude Code CLI (remote with automatic OAuth 2.1):**
   ```bash
-  claude mcp add --transport http storia-studio "https://<tu-tunel>/mcp"
+  claude mcp add --transport http storia-studio "https://<your-tunnel>/mcp"
   ```
-- **Codex CLI / OpenCode / Antigravity (remoto):** abre **Ajustes › MCP para IAs**, selecciona tu cliente + **Modo: Túnel HTTPS** y pulsa **Copiar Config**.
+- **Codex CLI / OpenCode / Antigravity (remote):** open **Settings › MCP for AIs**, pick your client + **HTTPS Tunnel**, and click **Copy Config**.
 
 ---
 
-## Paso 3 — Verifica la conexión con un mensaje rápido
+## Step 3 — Verify the Connection
 
-Antes de enviar el guion completo, confirma que el agente ve tus herramientas MCP escribiendo:
+Send a quick probe before pasting your full script:
 
 ```text
-Verifica la conexión con el servidor MCP storia_studio llamando a list_animation_styles y list_projects.
-Dime cuántos estilos visuales y proyectos ves disponibles.
+Verify the connection to the storia_studio MCP server by calling list_animation_styles, list_tts_providers, inspect_tts_hub, and list_projects.
+Tell me how many visual styles, TTS providers, installed Hugging Face models, and projects you can see.
 ```
-
-Si responde listando los **23 estilos** y tus proyectos actuales, el puente en vivo está listo.
 
 ---
 
-## Paso 4 — Prompt maestro con tu guion (listo para copiar y pegar)
-
-> **Truco profesional:** en **Ajustes › MCP para IAs** puedes copiar primero el **Prompt estructurado completo** (que enseña a la IA todas las herramientas disponibles) y luego pegar el siguiente prompt con tu guion y preferencias:
+## Step 4 — Master Prompt with Your Script (Copy & Paste)
 
 ```markdown
-Quiero que produzcas y montes un video completo en Storia Studio usando las herramientas MCP de `storia_studio`.
+Produce and assemble a complete video in Storia Studio using the `storia_studio` MCP tools.
 
-## Configuración del proyecto
-- **Nombre del proyecto:** [Ej: paradoja_maquina_del_tiempo]
-- **Formato y calidad:** 9:16 vertical (1080p, 30 FPS) — [cambia a 16:9 si es horizontal]
-- **Estilo visual:** [Elige uno: storia_editorial | c5_paper_cutout | c2_kurzgesagt | c3_anime_cel | c4_retro_psx | b7_pixel_theater | b8_greek_mythology | a7_rubber_hose]
-- **Narración (TTS):** [Ej: windows_sapi / piper / kokoro / elevenlabs, idioma español, velocidad 1.0]
-- **Subtítulos:** Estilo dinámico palabra por palabra (karaoke legible dentro de zonas seguras de Reels/Shorts)
-- **Música y SFX:** Música de fondo acorde al tono con auto-ducking bajo la voz + SFX sutiles en transiciones y golpes narrativos
+## Project Settings
+- **Project name:** [e.g. time_machine_paradox]
+- **Format & quality:** 9:16 vertical (1080p, 30 FPS) — [change to 16:9 for widescreen]
+- **Visual style:** [Pick one: storia_editorial | c5_paper_cutout | c2_kurzgesagt | c3_anime_cel | c4_retro_psx | b7_pixel_theater | b8_greek_mythology | a7_rubber_hose]
+- **Narration (TTS):** [e.g. edge_tts / huggingface / gemini_tts / google_cloud_tts / windows_sapi / macos_say / piper / kokoro / elevenlabs, English, speed 1.0]
+- **Subtitles:** Dynamic word-by-word karaoke preset inside Reels/Shorts safe zones
+- **Music & SFX:** Mood-matched background music with auto-ducking under voice + subtle transition and beat SFX
 
-## Guion completo
+## Full Script
 """
-[PEGA AQUÍ TU GUION COMPLETO, DIVIDIDO POR IDEAS O PÁRRAFOS]
+[PASTE YOUR FULL SCRIPT HERE, SPLIT BY BEATS OR PARAGRAPHS]
 """
 
-## Instrucciones de dirección obligatorias
-1. Primero llama a `list_animation_styles` y `get_style_direction_guide` del estilo elegido para respetar su estética.
-2. Consulta `recommend_style_audio` (o `search_audio_library`) para elegir música y efectos coherentes con el tono del guion.
-3. Divide el guion en escenas con buen ritmo (2.5s a 5s por plano), variando encuadres (`wide`, `medium`, `closeup`), personajes articulados con poses/expresiones acordes a cada frase, props visuales claros y transiciones limpias.
-4. Genera o inserta la narración, sincroniza los subtítulos y aplica ducking automático a la música.
-5. **Control de calidad visual obligatorio:**
-   - Ejecuta `audit_project` y corrige cualquier advertencia de solapamiento, zonas seguras o audio.
-   - Llama a `capture_frame` en al menos 3 momentos clave (inicio, desarrollo y cierre) para inspeccionar visualmente los fotogramas reales y pulir composición, tamaño de texto o contraste si algo no se ve profesional.
-6. Avísame cuando el montaje esté listo en el editor para revisarlo en vivo (no exportes todavía hasta que te dé luz verde, o exporta MP4 si te lo pido).
+## Mandatory Direction Rules
+1. First call `list_animation_styles` and `get_style_direction_guide` for the chosen style so every scene respects its aesthetic.
+2. Call `list_tts_providers` and `list_tts_voices` (or `inspect_tts_hub` if using Hugging Face models) to verify which voices are installed and ready.
+3. Query `recommend_style_audio` (or `search_audio_library`) for cohesive BGM and SFX.
+4. Break the script into well-paced scenes (2.5s–5s per shot), alternating camera framing (`wide`, `medium`, `closeup`), articulated characters with matching poses/expressions, clear props, and clean transitions.
+5. Generate or insert the voiceover, synchronize subtitles, and apply music auto-ducking.
+6. **Mandatory visual QA:**
+   - Run `audit_project` and fix any overlap, safe-zone, or audio warnings.
+   - Call `capture_frame` on at least 3 key timestamps (opening, midpoint, ending) to inspect real rendered frames and polish layout, text size, or contrast.
+7. Let me know when the timeline is ready so I can review it live before exporting (or run `start_export` if requested).
 ```
 
 ---
 
-## Paso 5 — Itera y pule el video en vivo
+## Step 5 — Iterate Live in Real Time
 
-Como Storia Studio sincroniza los cambios por **WebSocket en tiempo real**, puedes ver el resultado al instante en el viewport y pedir ajustes conversacionales:
+Every MCP edit syncs live via WebSocket into Storia Studio (and shows in the **AI Agent HUD** with 1-click undo):
 
-- *"Haz un `capture_frame` en el segundo 14 y dime si el personaje tapa los subtítulos."*
-- *"Cambia el estilo global del proyecto a `c5_paper_cutout` y baja la música a -12 dB."*
-- *"En la escena 3 cambia el encuadre a `closeup`, agrega un efecto de zoom lento y pon un SFX de reloj."*
-- *"Ya me gusta como quedó: ejecuta `start_export` en 1080p a 30 FPS."*
-
----
-
-## Resumen rápido de seguridad
-
-Al conectar una IA por túnel remoto (`/mcp`), Storia Studio mantiene activo su modelo **Zero-Trust**:
-- La IA **nunca** puede leer tus API Keys ni la bóveda cifrada (`AES-256-GCM`).
-- Las herramientas de lectura/escritura directa del disco del host están bloqueadas sobre HTTP `/mcp`.
-- Puedes revocar todas las sesiones OAuth 2.1 o rotar el Bearer Token en 1 clic desde **Ajustes › Red Local (LAN)**.
+- *"Run `capture_frame` at 14s and check if the character overlaps the subtitles."*
+- *"Switch the global project style to `c5_paper_cutout` and lower music volume to -12 dB."*
+- *"Looks great — run `start_export` at 1080p 30 FPS."*
 
 ---
 
-[← Guía del editor](./editor-guide.md) · [Referencia técnica MCP y túneles →](./mcp-and-remote.md)
+[← Editor Quick Guide](./editor-guide.md) · [MCP Technical Reference & Tunnels →](./mcp-and-remote.md)

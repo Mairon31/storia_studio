@@ -3,6 +3,7 @@ import { Eye, EyeOff, Plus, Search, Sparkles, Trash2 } from "lucide-react";
 import type { EffectClipCategory, EffectClipType } from "@storia/schema";
 import { resolveSceneAtTime } from "@storia/schema";
 import { useStudioStore } from "../store/useStudioStore";
+import { tx, useUiText } from "../i18n";
 
 interface EffectCatalogItem {
   type: EffectClipType;
@@ -37,6 +38,10 @@ export const EFFECT_CATALOG: EffectCatalogItem[] = [
   { type: "cold_cinema", label: "Cine Frío", category: "video", desc: "Atmósfera thriller azul", defaultColor: "#38bdf8", defaultIntensity: 0.9, defaultDuration: 4.0 },
   { type: "prism_refract", label: "Prisma Óptico", category: "video", desc: "Refracción RGB + halo", defaultColor: "#a855f7", defaultIntensity: 0.9, defaultDuration: 2.0 },
   { type: "strobe_flash", label: "Strobe Club", category: "video", desc: "Destellos rítmicos flash", defaultColor: "#ffffff", defaultIntensity: 0.85, defaultDuration: 1.5 },
+  { type: "tilt_shift_dof", label: "Tilt-Shift DoF", category: "video", desc: "Bokeh óptico estilo maqueta 2.5D", defaultColor: "#fbbf24", defaultIntensity: 0.9, defaultDuration: 4.0 },
+  { type: "anamorphic_bloom", label: "Bloom Anamórfico", category: "video", desc: "Destellos horizontales cine 3D", defaultColor: "#38bdf8", defaultIntensity: 0.9, defaultDuration: 4.0 },
+  { type: "spiderverse_halftone", label: "Halftone 2D×3D", category: "video", desc: "Trama Ben-Day + tinta Spider-Verse", defaultColor: "#ff5c8a", defaultIntensity: 0.9, defaultDuration: 4.0 },
+  { type: "filmic_teal_orange", label: "ACES Filmic T&O", category: "video", desc: "Grading cine ACES Teal & Orange", defaultColor: "#f97316", defaultIntensity: 0.95, defaultDuration: 4.0 },
 
   { type: "camera_shake", label: "Terremoto", category: "motion", desc: "Sacudida de impacto", defaultColor: "#ff5c5c", defaultIntensity: 0.9, defaultDuration: 0.8 },
   { type: "handheld_drift", label: "Cámara Mano", category: "motion", desc: "Flotación documental", defaultColor: "#ffd447", defaultIntensity: 0.85, defaultDuration: 4.0 },
@@ -50,6 +55,13 @@ export const EFFECT_CATALOG: EffectCatalogItem[] = [
   { type: "earthquake_heavy", label: "Sismo Intenso", category: "motion", desc: "Sacudida extrema + RGB", defaultColor: "#ff3b5c", defaultIntensity: 1.0, defaultDuration: 1.2 },
   { type: "orbit_drift", label: "Órbita 360", category: "motion", desc: "Cámara orbital suave", defaultColor: "#a78bfa", defaultIntensity: 0.85, defaultDuration: 4.0 },
   { type: "vertigo_tilt", label: "Vértigo Cine", category: "motion", desc: "Zoom + inclinación épica", defaultColor: "#f59e0b", defaultIntensity: 0.9, defaultDuration: 3.0 },
+  { type: "vertical_pan_dive", label: "Descenso Corte", category: "motion", desc: "Paneo vertical al subsuelo", defaultColor: "#f5c24b", defaultIntensity: 0.9, defaultDuration: 4.0 },
+  { type: "camera_orbit_3d", label: "Órbita 3D Real", category: "motion", desc: "Giro cámara en perspectiva 3D", defaultColor: "#38bdf8", defaultIntensity: 0.9, defaultDuration: 4.0 },
+  { type: "crane_reveal", label: "Grúa Cine 3D", category: "motion", desc: "Elevación de grúa panorámica", defaultColor: "#fbbf24", defaultIntensity: 0.9, defaultDuration: 3.5 },
+  { type: "dolly_push_3d", label: "Dolly 3D Z", category: "motion", desc: "Empuje profundo eje Z + blur", defaultColor: "#4ce6c8", defaultIntensity: 0.9, defaultDuration: 3.0 },
+  { type: "rack_focus_dof", label: "Rack Focus DoF", category: "motion", desc: "Cambio de plano focal cine", defaultColor: "#ff5c8a", defaultIntensity: 0.9, defaultDuration: 3.0 },
+  { type: "parallax_sway_25d", label: "Paralaje 2.5D", category: "motion", desc: "Vaivén multi-profundidad HD-2D", defaultColor: "#fbbf24", defaultIntensity: 0.9, defaultDuration: 4.0 },
+  { type: "cinematic_tracking", label: "Tracking Cine", category: "motion", desc: "Travelling lateral con motion blur", defaultColor: "#60a5fa", defaultIntensity: 0.9, defaultDuration: 3.5 },
 
   { type: "speed_lines", label: "Speed Lines", category: "overlay", desc: "Líneas anime/acción", defaultColor: "#ffd447", defaultIntensity: 0.9, defaultDuration: 2.0 },
   { type: "light_leaks", label: "Light Leaks", category: "overlay", desc: "Destellos flotantes", defaultColor: "#ffae42", defaultIntensity: 0.85, defaultDuration: 3.0 },
@@ -66,6 +78,12 @@ export const EFFECT_CATALOG: EffectCatalogItem[] = [
   { type: "lens_flare_sweep", label: "Lens Flare", category: "overlay", desc: "Destello anamórfico móvil", defaultColor: "#38bdf8", defaultIntensity: 0.95, defaultDuration: 2.5 },
   { type: "fireflies", label: "Luciérnagas", category: "overlay", desc: "Destellos nocturnos vivos", defaultColor: "#fde047", defaultIntensity: 0.9, defaultDuration: 4.0 },
   { type: "starfield", label: "Warp Estrellas", category: "overlay", desc: "Viaje espacial estelar", defaultColor: "#93c5fd", defaultIntensity: 0.95, defaultDuration: 4.0 },
+  { type: "flashlight_beam", label: "Haz Linterna", category: "overlay", desc: "Cono de luz volumétrico", defaultColor: "#ffd98a", defaultIntensity: 0.95, defaultDuration: 4.0 },
+  { type: "dot_matrix_overlay", label: "Trama Dot-Matrix", category: "overlay", desc: "Rejilla técnica sci-tech", defaultColor: "#ffffff", defaultIntensity: 0.85, defaultDuration: 4.0 },
+  { type: "pyrite_sparkle", label: "Brillo Pirita", category: "overlay", desc: "Chispas minerales oscuras", defaultColor: "#ffe8a3", defaultIntensity: 0.95, defaultDuration: 4.0 },
+  { type: "onion_echo", label: "Eco Evolutivo", category: "overlay", desc: "Estela fantasma tech", defaultColor: "#ccff00", defaultIntensity: 0.9, defaultDuration: 3.0 },
+  { type: "volumetric_fog", label: "Niebla 3D", category: "overlay", desc: "Bancos de niebla volumétrica", defaultColor: "#94b8e8", defaultIntensity: 0.9, defaultDuration: 5.0 },
+  { type: "floating_embers_3d", label: "Brasas Bokeh 3D", category: "overlay", desc: "Chispas con profundidad 3D", defaultColor: "#ff9d42", defaultIntensity: 0.95, defaultDuration: 4.5 },
 ];
 
 const CAT_FILTERS: { id: "all" | EffectClipCategory; label: string }[] = [
@@ -80,6 +98,7 @@ const CAT_FILTERS: { id: "all" | EffectClipCategory; label: string }[] = [
  * Live animated miniature card preview (TikTok / CapCut effects grid style).
  */
 const EffectThumb: React.FC<{ item: EffectCatalogItem; animate: boolean }> = ({ item, animate }) => {
+  useUiText();
   const t = item.type;
   const baseFilter =
     t === "noir"
@@ -94,11 +113,15 @@ const EffectThumb: React.FC<{ item: EffectCatalogItem; animate: boolean }> = ({ 
               ? "sepia(0.45) saturate(1.6) brightness(1.12)"
               : t === "cold_cinema"
                 ? "saturate(1.2) hue-rotate(180deg) brightness(0.95)"
-                : t === "dream_blur"
-                  ? "blur(1.8px) brightness(1.18)"
-                  : t === "halation"
-                    ? "brightness(1.12) contrast(1.1)"
-                    : undefined;
+                : t === "dream_blur" || t === "tilt_shift_dof" || t === "rack_focus_dof"
+                  ? "blur(1.4px) brightness(1.12)"
+                  : t === "halation" || t === "anamorphic_bloom"
+                    ? "brightness(1.14) contrast(1.12)"
+                    : t === "filmic_teal_orange"
+                      ? "contrast(1.24) saturate(1.28)"
+                      : t === "spiderverse_halftone"
+                        ? "contrast(1.38) saturate(1.42)"
+                        : undefined;
 
   const animClass = !animate
     ? ""
@@ -106,11 +129,11 @@ const EffectThumb: React.FC<{ item: EffectCatalogItem; animate: boolean }> = ({ 
       ? "st-anim-glitch"
       : t === "camera_shake" || t === "earthquake_heavy"
         ? "st-anim-shake"
-        : t === "punch_zoom" || t === "dolly_zoom" || t === "beat_pulse" || t === "ken_burns" || t === "zoom_breathe"
+        : t === "punch_zoom" || t === "dolly_zoom" || t === "beat_pulse" || t === "ken_burns" || t === "zoom_breathe" || t === "dolly_push_3d" || t === "crane_reveal"
           ? "st-anim-pulse"
-          : t === "dutch_sway" || t === "handheld_drift" || t === "vertigo_tilt" || t === "orbit_drift"
+          : t === "dutch_sway" || t === "handheld_drift" || t === "vertigo_tilt" || t === "orbit_drift" || t === "camera_orbit_3d" || t === "parallax_sway_25d"
             ? "st-anim-sway"
-            : t === "whip_pan_loop"
+            : t === "whip_pan_loop" || t === "cinematic_tracking"
               ? "st-anim-whip-l"
               : "";
 
@@ -176,12 +199,12 @@ const EffectThumb: React.FC<{ item: EffectCatalogItem; animate: boolean }> = ({ 
         />
       )}
 
-      {(t === "embers" || t === "dust" || t === "fireflies" || t === "bokeh_lights") && (
+      {(t === "embers" || t === "dust" || t === "fireflies" || t === "bokeh_lights" || t === "pyrite_sparkle" || t === "floating_embers_3d") && (
         <div className="absolute inset-0 pointer-events-none flex items-center justify-around">
           {[0, 1, 2, 3].map((i) => (
             <span
               key={i}
-              className={`${t === "bokeh_lights" ? "w-3 h-3 opacity-60" : "w-1.5 h-1.5"} rounded-full ${animate ? "st-anim-embers" : ""}`}
+              className={`${t === "bokeh_lights" || (t === "floating_embers_3d" && i % 2 === 0) ? "w-3 h-3 opacity-65" : "w-1.5 h-1.5"} rounded-full ${animate ? "st-anim-embers" : ""}`}
               style={{
                 background: item.defaultColor,
                 animationDelay: `${i * 0.3}s`,
@@ -192,14 +215,33 @@ const EffectThumb: React.FC<{ item: EffectCatalogItem; animate: boolean }> = ({ 
         </div>
       )}
 
-      {(t === "speed_lines" || t === "impact_burst" || t === "god_rays" || t === "starfield") && (
+      {t === "volumetric_fog" && (
+        <div
+          className="absolute inset-x-0 bottom-0 h-8 pointer-events-none"
+          style={{ background: "linear-gradient(180deg, transparent, rgba(148,184,232,0.52))" }}
+        />
+      )}
+
+      {t === "anamorphic_bloom" && (
+        <div
+          className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[3px] pointer-events-none"
+          style={{
+            background: `linear-gradient(90deg, transparent, ${item.defaultColor} 45%, #ffffff 50%, ${item.defaultColor} 55%, transparent)`,
+            boxShadow: `0 0 10px ${item.defaultColor}`,
+          }}
+        />
+      )}
+
+      {(t === "speed_lines" || t === "impact_burst" || t === "god_rays" || t === "starfield" || t === "flashlight_beam") && (
         <div
           className={`absolute inset-0 pointer-events-none ${animate ? "st-anim-pulse" : ""}`}
           style={{
             background:
-              t === "god_rays"
-                ? "conic-gradient(from 160deg at 50% -10%, transparent 0deg, rgba(255,212,120,0.45) 18deg, transparent 36deg, rgba(255,212,120,0.35) 55deg, transparent 78deg)"
-                : `repeating-conic-gradient(from 0deg at 50% 50%, ${item.defaultColor}55 0deg 6deg, transparent 6deg 24deg)`,
+              t === "flashlight_beam"
+                ? "conic-gradient(from 65deg at 12% 52%, transparent 0deg, rgba(255,217,138,0.52) 22deg, rgba(255,217,138,0.22) 48deg, transparent 62deg)"
+                : t === "god_rays"
+                  ? "conic-gradient(from 160deg at 50% -10%, transparent 0deg, rgba(255,212,120,0.45) 18deg, transparent 36deg, rgba(255,212,120,0.35) 55deg, transparent 78deg)"
+                  : `repeating-conic-gradient(from 0deg at 50% 50%, ${item.defaultColor}55 0deg 6deg, transparent 6deg 24deg)`,
           }}
         />
       )}
@@ -218,12 +260,20 @@ const EffectThumb: React.FC<{ item: EffectCatalogItem; animate: boolean }> = ({ 
         />
       )}
 
-      {t === "film_grain" && (
+      {t === "onion_echo" && (
+        <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
+          <div className="w-7 h-7 rounded-full border border-[#ccff00]/30 -translate-x-2" />
+          <div className="w-7 h-7 rounded-full border border-[#ccff00]/65 -ml-5" />
+          <div className="w-7 h-7 rounded-full border-2 border-[#ccff00] -ml-5" />
+        </div>
+      )}
+
+      {(t === "film_grain" || t === "dot_matrix_overlay") && (
         <div
-          className="absolute inset-0 pointer-events-none opacity-45"
+          className="absolute inset-0 pointer-events-none opacity-65"
           style={{
-            backgroundImage: "radial-gradient(rgba(255,255,255,0.45) 0.7px, transparent 0.7px)",
-            backgroundSize: "5px 5px",
+            backgroundImage: "radial-gradient(rgba(255,255,255,0.45) 0.9px, transparent 0.9px)",
+            backgroundSize: t === "dot_matrix_overlay" ? "7px 7px" : "5px 5px",
           }}
         />
       )}
@@ -232,6 +282,7 @@ const EffectThumb: React.FC<{ item: EffectCatalogItem; animate: boolean }> = ({ 
 };
 
 export const EffectsLibraryPanel: React.FC = () => {
+  useUiText();
   const project = useStudioStore((s) => s.project);
   const currentTime = useStudioStore((s) => s.currentTime);
   const selectedEffectClipId = useStudioStore((s) => s.selectedEffectClipId);
@@ -298,16 +349,14 @@ export const EffectsLibraryPanel: React.FC = () => {
       <div className="flex items-center justify-between gap-1">
         <div>
           <div className="text-[11px] font-semibold uppercase tracking-wider flex items-center gap-1.5" style={{ color: "var(--text-secondary)" }}>
-            <Sparkles size={12} /> Efectos ({EFFECT_CATALOG.length})
+            <Sparkles size={12} /> {tx("Efectos (")}{EFFECT_CATALOG.length})
           </div>
           <div className="text-[10px] font-mono-code" style={{ color: "var(--text-muted)" }}>
-            Vista previa en vivo · Por segundos
-          </div>
+            {tx("Vista previa en vivo · Por segundos")}{" "}</div>
         </div>
         <label className="flex items-center gap-1 text-[9.5px] cursor-pointer shrink-0" style={{ color: "var(--text-muted)" }}>
           <input type="checkbox" checked={alwaysAnimate} onChange={(e) => setAlwaysAnimate(e.target.checked)} />
-          Animar
-        </label>
+          {tx("Animar")}{" "}</label>
       </div>
 
       {/* Search */}
@@ -316,7 +365,7 @@ export const EffectsLibraryPanel: React.FC = () => {
         <input
           type="text"
           className="studio-input w-full !pl-8"
-          placeholder="Buscar efecto (glitch, lluvia, shake…)"
+          placeholder={tx("Buscar efecto (glitch, lluvia, shake…)")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -337,7 +386,7 @@ export const EffectsLibraryPanel: React.FC = () => {
                 border: `1px solid ${active ? "transparent" : "var(--border-subtle)"}`,
               }}
             >
-              {f.label}
+              {tx(f.label)}
             </button>
           );
         })}
@@ -346,11 +395,11 @@ export const EffectsLibraryPanel: React.FC = () => {
       {/* Duration & Intensity defaults */}
       <div className="rounded-xl p-2 grid grid-cols-2 gap-2" style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}>
         <label className="flex flex-col gap-0.5 text-[9.5px]" style={{ color: "var(--text-muted)" }}>
-          Duración ({durationSec.toFixed(1)}s)
+          {tx("Duración (")}{durationSec.toFixed(1)}s)
           <input type="range" min={0.3} max={12} step={0.1} value={durationSec} onChange={(e) => setDurationSec(Number(e.target.value))} />
         </label>
         <label className="flex flex-col gap-0.5 text-[9.5px]" style={{ color: "var(--text-muted)" }}>
-          Intensidad ({Math.round(intensity * 100)}%)
+          {tx("Intensidad (")}{Math.round(intensity * 100)}%)
           <input type="range" min={0.15} max={1.8} step={0.05} value={intensity} onChange={(e) => setIntensity(Number(e.target.value))} />
         </label>
       </div>
@@ -359,7 +408,7 @@ export const EffectsLibraryPanel: React.FC = () => {
       {activeClips.length > 0 && (
         <div className="flex flex-col gap-1">
           <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: "var(--accent-gold)" }}>
-            En Timeline ({activeClips.length})
+            {tx("En Timeline (")}{activeClips.length})
           </div>
           {activeClips.map((ec) => {
             const isSel = selectedEffectClipId === ec.id;
@@ -377,7 +426,7 @@ export const EffectsLibraryPanel: React.FC = () => {
                 }}
               >
                 <div className="min-w-0">
-                  <div className="font-medium truncate">{ec.name}</div>
+                  <div className="font-medium truncate">{tx(ec.name)}</div>
                   <div className="font-mono-code text-[9px]" style={{ color: "var(--text-muted)" }}>
                     {ec.start.toFixed(1)}s → {(ec.start + ec.duration).toFixed(1)}s
                   </div>
@@ -421,26 +470,24 @@ export const EffectsLibraryPanel: React.FC = () => {
               className="rounded-xl p-1.5 flex flex-col gap-1"
               style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
             >
-              <div className="cursor-pointer" onClick={() => addEffect(item, "playhead")} title={item.desc}>
+              <div className="cursor-pointer" onClick={() => addEffect(item, "playhead")} title={tx(item.desc)}>
                 <EffectThumb item={item} animate={animate} />
               </div>
-              <div className="px-0.5 text-[10.5px] font-semibold truncate">{item.label}</div>
+              <div className="px-0.5 text-[10.5px] font-semibold truncate">{tx(item.label)}</div>
               <div className="flex gap-1">
                 <button
                   onClick={() => addEffect(item, "playhead")}
                   className="studio-btn studio-btn-accent flex-1 !py-0.5 !px-1 !text-[9.5px]"
-                  title={`Añadir en ${currentTime.toFixed(1)}s por ${durationSec.toFixed(1)}s`}
+                  title={tx("Añadir en {{v0}}s por {{v1}}s", { v0: currentTime.toFixed(1), v1: durationSec.toFixed(1) })}
                 >
-                  <Plus size={9} /> Aquí
-                </button>
+                  <Plus size={9} /> {tx("Aquí")}{" "}</button>
                 <button
                   onClick={() => addEffect(item, "scene")}
                   className="studio-btn !py-0.5 !px-1.5 !text-[9.5px] border"
                   style={{ borderColor: "var(--border-subtle)" }}
-                  title="Cubrir toda la escena activa"
+                  title={tx("Cubrir toda la escena activa")}
                 >
-                  Escena
-                </button>
+                  {tx("Escena")}{" "}</button>
               </div>
             </div>
           );

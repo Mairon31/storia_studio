@@ -5,7 +5,7 @@ use std::thread;
 use std::time::Duration;
 use storia_studio_desktop_lib::runtime::{
     current_platform_label, local_server_url, open_in_system, probe_ffmpeg, probe_node,
-    read_bind_config, resolve_storia_paths, ServerSupervisor,
+    read_bind_config, resolve_available_bind, resolve_storia_paths, ServerSupervisor,
 };
 
 fn print_help() {
@@ -83,9 +83,16 @@ fn main() {
         }
     };
 
-    let bind = read_bind_config(&paths.models_dir, port_override);
+    let preferred_bind = read_bind_config(&paths.models_dir, port_override);
+    let (bind, occupied_port) = resolve_available_bind(preferred_bind);
+    if let Some(prev_port) = occupied_port {
+        eprintln!(
+            "[AVISO] El puerto {} está ocupado por otro proceso; usando puerto disponible {}.",
+            prev_port, bind.port
+        );
+    }
     let node = probe_node(&paths.runtime_root);
-    let ffmpeg = probe_ffmpeg(&paths.runtime_root);
+    let ffmpeg = probe_ffmpeg(&paths.runtime_root, Some(&paths.models_dir));
 
     println!("  Runtime  : {}", paths.runtime_root.display());
     println!("  Datos    : {}", paths.data_dir.display());
@@ -127,7 +134,7 @@ fn main() {
     };
 
     let supervisor = ServerSupervisor::new();
-    let spawned = match supervisor.start(&paths, &bind, &node_bin, true) {
+    let spawned = match supervisor.start_with_options(&paths, &bind, &node_bin, true, false) {
         Ok(s) => s,
         Err(err) => {
             eprintln!("[ERROR] {}", err);
@@ -160,6 +167,10 @@ fn main() {
 
     println!("Presiona Ctrl+C para detener el servidor de Storia Studio.");
     loop {
+        if !supervisor.is_running() {
+            eprintln!("[AVISO] El servidor de Storia Studio finalizó.");
+            break;
+        }
         thread::sleep(Duration::from_secs(1));
     }
 }

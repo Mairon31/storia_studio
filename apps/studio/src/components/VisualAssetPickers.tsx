@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Check, ChevronDown, ChevronUp } from "lucide-react";
 import type { ShapeKind, TransitionType } from "@storia/schema";
 import { TRANSITION_CATALOG, TransitionThumb } from "./TransitionsLibraryPanel";
+import { tx, useUiText } from "../i18n";
 
 // ============================================================================
 // 1. VISUAL PROCEDURAL SHAPE GRID (13 Remotion Shapes with crisp live SVG icons)
@@ -88,6 +89,132 @@ const SHAPE_ITEMS: { id: ShapeKind; label: string; svg: (fill: string, stroke: s
       <path d="M20 33 C11 26 6 20 6 14 C6 9.5 9.5 6.5 13.5 6.5 C16.5 6.5 18.8 8.2 20 10.4 C21.2 8.2 23.5 6.5 26.5 6.5 C30.5 6.5 34 9.5 34 14 C34 20 29 26 20 33 Z" fill={f} stroke={s} strokeWidth="1.6" />
     ),
   },
+  {
+    id: "dimension_ruler",
+    label: "Cota / Regla",
+    svg: (f, s) => (
+      <path d="M20 7 V33 M13 7 H27 M13 33 H27" fill="none" stroke={f || s} strokeWidth="2.8" strokeLinecap="round" />
+    ),
+  },
+  {
+    id: "chip_grid",
+    label: "Chip FPGA",
+    svg: (f, s) => (
+      <>
+        <rect x="10" y="10" width="20" height="20" rx="3" fill="#11141c" stroke={s} strokeWidth="1.6" />
+        <rect x="13" y="13" width="5" height="5" rx="1" fill={f} />
+        <rect x="22" y="13" width="5" height="5" rx="1" fill="#ff4824" />
+        <rect x="13" y="22" width="5" height="5" rx="1" fill="#374151" />
+        <rect x="22" y="22" width="5" height="5" rx="1" fill={f} />
+      </>
+    ),
+  },
+  {
+    id: "halftone_disc",
+    label: "Disco Halftone",
+    svg: (_f, s) => (
+      <>
+        <ellipse cx="20" cy="22" rx="14" ry="7" fill="rgba(255,255,255,0.14)" stroke={s} strokeWidth="1.6" strokeDasharray="2 2" />
+        <ellipse cx="18" cy="21" rx="7" ry="3.5" fill="rgba(255,255,255,0.45)" />
+      </>
+    ),
+  },
+  {
+    id: "radar_cone",
+    label: "Haz / Radar",
+    svg: (f, s) => (
+      <>
+        <polygon points="20,7 7,33 33,33" fill={f} fillOpacity="0.32" />
+        <path d="M13 24 Q20 28 27 24 M10 30 Q20 35 30 30" fill="none" stroke={s} strokeWidth="1.8" />
+      </>
+    ),
+  },
+  {
+    id: "oscilloscope",
+    label: "Osciloscopio",
+    svg: (f, s) => (
+      <>
+        <rect x="5" y="9" width="30" height="22" rx="4" fill="#0d1117" stroke={s} strokeWidth="1.6" />
+        <path d="M8 20 Q12 11 16 20 T24 20 T32 20" fill="none" stroke={f} strokeWidth="2.4" strokeLinecap="round" />
+      </>
+    ),
+  },
+  {
+    id: "battery_gauge",
+    label: "Batería / Nivel",
+    svg: (f, s) => (
+      <>
+        <rect x="5" y="12" width="26" height="16" rx="3" fill="#0e1118" stroke={s} strokeWidth="2" />
+        <rect x="32" y="16" width="3" height="8" rx="1" fill={s} />
+        <rect x="8" y="15" width="16" height="10" rx="1.5" fill={f} />
+      </>
+    ),
+  },
+  {
+    id: "force_arrow",
+    label: "Vector Fuerza",
+    svg: (f, s) => (
+      <>
+        <line x1="6" y1="20" x2="26" y2="20" stroke={f} strokeWidth="5" strokeLinecap="round" />
+        <polygon points="35,20 22,11 22,29" fill={f} stroke={s} strokeWidth="1" />
+      </>
+    ),
+  },
+  {
+    id: "bar_chart",
+    label: "Barras",
+    svg: (f, s) => (
+      <>
+        <line x1="6" y1="32" x2="34" y2="32" stroke={s} strokeWidth="2" strokeLinecap="round" />
+        <rect x="8" y="20" width="6" height="11" rx="1.5" fill="#4facfe" />
+        <rect x="17" y="13" width="6" height="18" rx="1.5" fill={f} />
+        <rect x="26" y="8" width="6" height="23" rx="1.5" fill="#e94560" />
+      </>
+    ),
+  },
+  {
+    id: "line_chart",
+    label: "Curva",
+    svg: (f, s) => (
+      <>
+        <polyline points="6,30 14,22 22,25 33,10" fill="none" stroke={f} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="14" cy="22" r="2.3" fill={s} />
+        <circle cx="22" cy="25" r="2.3" fill={s} />
+        <circle cx="33" cy="10" r="2.8" fill="#f9ed69" />
+      </>
+    ),
+  },
+  {
+    id: "progress_bar",
+    label: "Progreso",
+    svg: (f, s) => (
+      <>
+        <rect x="5" y="15" width="30" height="10" rx="5" fill="#0f3460" stroke={s} strokeWidth="1.5" />
+        <rect x="6.5" y="16.5" width="19" height="7" rx="3.5" fill={f} />
+      </>
+    ),
+  },
+  {
+    id: "zoom_circle",
+    label: "Lupa Zoom",
+    svg: (f, s) => (
+      <>
+        <circle cx="18" cy="18" r="10.5" fill="rgba(79,172,254,0.18)" stroke={f} strokeWidth="2.5" />
+        <line x1="25.5" y1="25.5" x2="34" y2="34" stroke={s} strokeWidth="3.2" strokeLinecap="round" />
+      </>
+    ),
+  },
+  {
+    id: "leader_callout",
+    label: "Anotación",
+    svg: (f, s) => (
+      <>
+        <circle cx="8" cy="29" r="3" fill={f} />
+        <polyline points="10,27 16,16 21,16" fill="none" stroke={f} strokeWidth="2" strokeLinecap="round" />
+        <rect x="20" y="10" width="15" height="11" rx="3" fill="#0f3460" stroke={s} strokeWidth="1.4" />
+      </>
+    ),
+  },
 ];
 
 export const VisualShapeGrid: React.FC<{
@@ -96,6 +223,7 @@ export const VisualShapeGrid: React.FC<{
   strokeColor?: string;
   onChange: (shape: ShapeKind) => void;
 }> = ({ value, fillColor, strokeColor, onChange }) => {
+  useUiText();
   const fill = fillColor || "#4ce6c8";
   const stroke = strokeColor || "#ffffff";
   return (
@@ -112,7 +240,7 @@ export const VisualShapeGrid: React.FC<{
               background: isSel ? "var(--glass-active)" : "rgba(0,0,0,0.22)",
               border: `1px solid ${isSel ? "var(--accent-primary)" : "var(--border-subtle)"}`,
             }}
-            title={item.label}
+            title={tx(item.label)}
           >
             <svg viewBox="0 0 40 40" className="w-7 h-7">
               {item.svg(fill, stroke)}
@@ -121,7 +249,7 @@ export const VisualShapeGrid: React.FC<{
               className="text-[8.5px] truncate max-w-full leading-none"
               style={{ color: isSel ? "var(--accent-primary)" : "var(--text-secondary)" }}
             >
-              {item.label}
+              {tx(item.label)}
             </span>
           </button>
         );
@@ -150,17 +278,28 @@ const PROCEDURAL_BG_CARDS: { id: string; label: string; bg: string; accent: stri
   { id: "hospital", label: "Clínica", bg: "linear-gradient(180deg, #0f766e, #cbd5e1)", accent: "#ffffff", horizon: "#334155" },
   { id: "forest", label: "Bosque", bg: "linear-gradient(180deg, #064e3b, #047857 65%, #022c22)", accent: "#a7f3d0", horizon: "#052e16" },
   { id: "stylized_3d_stage", label: "Estudio 3D", bg: "linear-gradient(180deg, #2b3b68, #101629)", accent: "#38bdf8", horizon: "#161f3b" },
-  { id: "kurzgesagt_cosmos", label: "Kurzgesagt", bg: "linear-gradient(180deg, #132257, #070b21)", accent: "#00e5ff", horizon: "#0c143a" },
+  { id: "kurzgesagt_cosmos", label: "Kurzgesagt Cosmos", bg: "linear-gradient(180deg, #1a1a2e, #16213e 60%, #0f3460)", accent: "#00b8a9", horizon: "#0f3460" },
+  { id: "kurzgesagt_ocean", label: "Kurzgesagt Océano", bg: "linear-gradient(180deg, #0a1628, #132743 60%, #1e3a5f)", accent: "#4facfe", horizon: "#0d2138" },
+  { id: "kurzgesagt_biology", label: "Kurzgesagt Biología", bg: "linear-gradient(180deg, #1a2e1a, #264d26 65%, #132a1b)", accent: "#00b894", horizon: "#132a1b" },
+  { id: "kurzgesagt_energy", label: "Kurzgesagt Energía", bg: "linear-gradient(180deg, #2d1b2e, #3d2a3e 60%, #4d3a4e)", accent: "#f9ed69", horizon: "#241326" },
   { id: "anime_sky_cel", label: "Cielo Anime", bg: "linear-gradient(180deg, #1d6fe2, #f7c59f)", accent: "#ffffff", horizon: "#216b43" },
   { id: "retro_psx_arena", label: "Arena PSX", bg: "linear-gradient(180deg, #271b4a, #5c2459)", accent: "#22d3ee", horizon: "#0b0e21" },
   { id: "paper_cutout_stage", label: "Papel Craft", bg: "linear-gradient(180deg, #f7efe0, #e7dac2)", accent: "#f2b149", horizon: "#3b7a72" },
   { id: "pixel_stage_b7", label: "Pixel 16-bit", bg: "linear-gradient(180deg, #161c3d, #29366b)", accent: "#4ce6c8", horizon: "#232d52" },
+  { id: "scitech_dotgrid", label: "Dot-Matrix Lab", bg: "linear-gradient(180deg, #0b0d12, #12151f)", accent: "#ccff00", horizon: "#181d29" },
+  { id: "cutaway_strata", label: "Corte Estratos", bg: "linear-gradient(180deg, #1d1836, #76507d 54%, #593c23 55%, #191009)", accent: "#f5c24b", horizon: "#3d2715" },
+  { id: "contour_chamber", label: "Cámara Relieve", bg: "linear-gradient(180deg, #070609, #2b1d12 65%, #5c3d22)", accent: "#d8a972", horizon: "#3a2515" },
+  { id: "diorama_25d_stage", label: "Diorama 2.5D", bg: "linear-gradient(180deg, #0b1226, #3b385c 62%, #242d3e)", accent: "#fbbf24", horizon: "#1b2230" },
+  { id: "studio_3d_world", label: "Mundo 3D Cine", bg: "linear-gradient(180deg, #050914, #193159 60%, #070d1c)", accent: "#38bdf8", horizon: "#0f1d3a" },
+  { id: "hybrid_2d3d_world", label: "3D Azotea 2D×3D", bg: "linear-gradient(180deg, #0b1026, #6b3564 56%, #e87b5a 70%, #161d30)", accent: "#ff5c8a", horizon: "#1d2336" },
+  { id: "hybrid_3d_cyberstreet", label: "3D Calle Neón", bg: "linear-gradient(180deg, #050712, #25143b 58%, #090b14)", accent: "#00e5ff", horizon: "#1d1330" },
+  { id: "hybrid_3d_sanctuary", label: "3D Santuario", bg: "linear-gradient(180deg, #1f4e8c, #f7dca8 62%, #d6c7b2)", accent: "#ffe49e", horizon: "#8f7758" },
 ];
 
 export const VisualProceduralBgGrid: React.FC<{
   value: string;
   onChange: (setId: string) => void;
-}> = ({ value, onChange }) => (
+}> = ({ value, onChange }) => { useUiText(); return ((
   <div className="grid grid-cols-3 gap-1.5 max-h-[168px] overflow-y-auto pr-0.5">
     {PROCEDURAL_BG_CARDS.map((card) => {
       const isSel = value === card.id;
@@ -200,13 +339,13 @@ export const VisualProceduralBgGrid: React.FC<{
             className="text-[9px] font-medium truncate w-full text-center leading-tight"
             style={{ color: isSel ? "var(--accent-primary)" : "var(--text-secondary)" }}
           >
-            {card.label}
+            {tx(card.label)}
           </span>
         </button>
       );
     })}
   </div>
-);
+)); };
 
 // ============================================================================
 // 3. VISUAL TRANSITION PICKER FOR INSPECTOR (Replaces blind <select> lists)
@@ -219,6 +358,7 @@ export const VisualTransitionPicker: React.FC<{
   accentColor?: string;
   onChange: (next: TransitionType) => void;
 }> = ({ label, badge, value, accentColor = "#ffd447", onChange }) => {
+  useUiText();
   const [open, setOpen] = useState(false);
   const [hovered, setHovered] = useState<string | null>(null);
   const currentDef = TRANSITION_CATALOG.find((t) => t.id === value) ?? TRANSITION_CATALOG[0]!;
@@ -243,7 +383,7 @@ export const VisualTransitionPicker: React.FC<{
             {badge && <span className="font-mono-code opacity-80">{badge}</span>}
           </div>
           <div className="text-[11px] font-semibold truncate" style={{ color: "var(--text-primary)" }}>
-            {currentDef.label}
+            {tx(currentDef.label)}
           </div>
         </div>
         <span className="shrink-0" style={{ color: "var(--text-secondary)" }}>
@@ -273,7 +413,7 @@ export const VisualTransitionPicker: React.FC<{
                   background: isSel ? "var(--glass-active)" : "rgba(0,0,0,0.22)",
                   border: `1px solid ${isSel ? "var(--accent-primary)" : "var(--border-subtle)"}`,
                 }}
-                title={item.desc}
+                title={tx(item.desc)}
               >
                 <TransitionThumb
                   type={item.id}
@@ -284,7 +424,7 @@ export const VisualTransitionPicker: React.FC<{
                   className="text-[9px] font-medium truncate w-full text-center leading-tight"
                   style={{ color: isSel ? "var(--accent-primary)" : "var(--text-secondary)" }}
                 >
-                  {item.label}
+                  {tx(item.label)}
                 </span>
               </button>
             );

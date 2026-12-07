@@ -1,72 +1,121 @@
-# Guía rápida del editor y flujos de trabajo
+# Editor Quick Guide & Workflows
 
-Esta guía resume las herramientas principales dentro de **Storia Studio** para editar proyectos manualmente o refinar los videos que ensambla tu asistente IA por MCP.
+This guide covers the unified workspace, project covers, and core editing tools inside **Storia Studio** — whether you are creating manually or refining videos assembled live by your AI assistant via MCP.
 
 ---
 
-## 1. Paneles del espacio de trabajo
+## 1. Unified Workspace & Distraction-Free Editor
 
-| Pestaña lateral | Qué puedes hacer |
+Storia Studio separates workspace management from full-screen video editing:
+
+- **Workspace Shell Sidebar** — clean minimalist rail giving instant 1-click access to **Projects**, **Editor**, **Assets**, **AI & MCP**, **Publisher**, **Calendar**, **Analytics**, and **Accounts**.
+- **Distraction-Free Full-Screen Editor** — whenever you open a project in the **Editor**, the Workspace sidebar **automatically hides**, giving 100% of your display to the 60 FPS WebGL2 viewport, inspector, and multi-track timeline (click **Projects** in the top bar anytime to return).
+- **Automatic Project Cover Previews** — every project card displays a real visual preview captured automatically from the WebGL2 viewport when you work in the Editor (or rendered on demand via **Thumbnail / Cover**).
+- **100% Multi-Language UI** — switch seamlessly between **English**, **Español**, **Português**, and **Français** from the top bar without losing unsaved work.
+
+![Unified Projects Home Dashboard with automatic WebGL2 cover previews](./assets/screenshots/home-dashboard.png)
+*Unified Workspace Shell: quick access to **Projects**, **Assets**, **AI & MCP**, **Publisher**, **Calendar**, **Analytics**, and **Accounts**, with auto-captured WebGL2 cover thumbnails.*
+
+![Distraction-free full-screen WebGL2 Editor workspace](./assets/screenshots/editor-workspace.png)
+*Full-screen distraction-free Editor: left tool sidebar, 60 FPS WebGL2 preview viewport, right **Inspector** parameters (transform, timing, easing, typography), and multi-track timeline with audio waveforms.*
+
+---
+
+## 2. Editor Left Sidebar Panels
+
+| Sidebar Tab | What You Can Do |
 |---|---|
-| **Escenas** | Crear, reordenar, duplicar y ajustar duración, ambiente (*mood*), transiciones y encuadre de cámara por escena. |
-| **Assets** | Importar archivos propios (`SVG`, `PNG`, `JPG`, `WebP`, `GIF`, audio y fuentes `.ttf`/`.otf`/`.woff2`), activar escalado *Pixel-Art* (`nearest`) y abrir el **Editor de Código SVG en vivo**. |
-| **Vectores** | Buscar e importar millones de recursos gratuitos (`Openverse`, `Iconify`, `Game & Pixel Art Sprites`, `OpenMoji`, `Wikimedia Commons` y fondos SVG incluidos). |
-| **Audio** | Importar tus propios **Audios, SFX y Música** (con selector nativo o arrastrar y soltar) y buscar en librerías gratuitas o en **Mis Audios / Local**. |
-| **Voz TTS** | Sintetizar narración desde texto o directamente desde tus subtítulos (en bloque agrupado o clip individual sincronizado) con voces offline o en la nube. |
-| **Transic.** | Aplicar 40 transiciones estilo CapCut con efectos de sonido procedimentales sincronizados. |
-| **Efectos** | Añadir 49 efectos temporales sobre la línea de tiempo (zooms, flashes, sacudidas, glitches, enfoque). |
-| **Elenco** | Crear personajes 2D articulados con vestuarios por rol, peinados, sombreros, gafas, poses e IK. |
-| **Subs** | Editar subtítulos, importar `.srt`/`.vtt`, transcribir audio offline con **Whisper** y elegir entre 36 presets estilo Reels/CapCut con karaoke palabra por palabra. |
-| **Look** | Activar shaders GPU WebGL2 (`PSX 1998`, `Pixel Art`, `Cinematic`, `Noir`, halation, grano, viñeta) y restaurar snapshots desde los recibos de edición. |
-| **Estilos** | Cambiar entre los **23 estilos de animación integrales** transformando todo el proyecto al instante. |
+| **Scenes** | Create, reorder, duplicate, and adjust duration, mood, transitions, and camera framing per scene. |
+| **Assets** | Import your own files (`SVG`, `PNG`, `JPG`, `WebP`, `GIF`, `MP4`/`WebM` video B-roll, audio, and `.ttf`/`.otf`/`.woff2` fonts), enable Pixel-Art (`nearest`) scaling, and open the **Live SVG Code Editor**. |
+| **Stock & Wiki** | Search & insert **real photos, HD MP4 stock B-roll videos, portraits of real historical/public figures, Fandom wiki characters, and SFW image boards**: **Pexels** (free API key), **Pixabay** (free API key), **Wikipedia** (`ES`/`EN`/`PT`/`FR`), **Wikimedia Commons Photos**, **Fandom Wikis** (`*.fandom.com`), **Safebooru (SFW)**, and **Wallhaven (SFW)** — insert as **Polaroid/PiP card**, **Sprite**, **Background**, or **Video B-roll** with automatic `credits.txt` attribution. |
+| **Vectors** | Search and import millions of free assets (`Openverse`, `Iconify`, `Game & Pixel Art Sprites`, `OpenMoji`, `Wikimedia Commons`, and bundled SVG backgrounds). |
+| **Audio** | Import your own **Audio, SFX, and Music** (via native OS picker or drag-and-drop) and browse free libraries or **My Audio / Local**. |
+| **TTS Voice** | Synthesize narration from text or directly from subtitles (grouped or per-cue synced) using **12 TTS providers** (**Windows SAPI**, **macOS Say**, **Edge-TTS Neural $0**, **Hugging Face TTS Hub `BETA`** — showing installed models only, **Google Gemini TTS** with style direction, **Google Cloud Chirp 3 HD**, **Piper ONNX**, **Kokoro-82M**, **ElevenLabs**, **VoiceStudio**, **OpenAI**, **Custom HTTP API**). See **[TTS Suite & Model Hub](./tts-and-model-hub.md)**. |
+| **Transit.** | Apply **48** CapCut & 3D transitions (including `depth_zoom_3d`, `card_flip_3d`, `cube_rotate_3d`, `dof_blur_cross`, `anamorphic_flare_wipe`, `parallax_wipe_25d`, `ink_brush_wipe`, `portal_vortex`) with synchronized procedural sound effects. |
+| **Effects** | Add **66** timed timeline effects including real 3D camera moves (`camera_orbit_3d`, `crane_reveal`, `dolly_push_3d`, `rack_focus_dof`, `parallax_sway_25d`, `cinematic_tracking`), GPU shaders (`tilt_shift_dof`, `anamorphic_bloom`, `spiderverse_halftone`, `filmic_teal_orange`), and volumetric overlays (`volumetric_fog`, `floating_embers_3d`). |
+| **Cast** | Build articulated 2D characters with role wardrobes, hairstyles, hats, glasses, poses, auto-blink/breathing, IK, perspective 3D cast floor shadows, and GPU silhouette rim-lighting. |
+| **Subs** | Edit subtitles, import `.srt`/`.vtt`, transcribe offline with **Whisper**, and pick from 39 CapCut/Reels & Explainer presets (including **Kurzgesagt Explainer**, **Editorial Selection Box**, and **Sci-Tech Acid Lime**). |
+| **Look** | Toggle WebGL2 GPU shaders (`PSX 1998`, `Pixel Art`, `Cinematic`, `Noir`, Tilt-Shift DoF, ACES Filmic, anamorphic bloom, halation, film grain, vignette) and roll back snapshots from edit receipts. |
+| **Styles** | Switch between **28 full-pipeline animation styles** — including full-parity **Kurzgesagt Science Vector (`c2`)** (4 topic worlds Cosmos/Ocean/Biology/Energy, 8 vector science sprites including the Kurzgesagt bird, 6 data-viz shapes, `kurzgesagt_card`, and built-in `c2-kurzgesagt.md` direction guide), **HD-2D / 2.5D Diorama (`c8`)**, **True 3D Volumetric Cinema (`c9`)**, and **2D Characters in 3D World (`c10`)**. |
+
+![Animation Styles customization panel with 3D, Kurzgesagt, Anime, PSX, and Paper Cutout presets](./assets/screenshots/styles-customization.png)
+*The **Styles** panel (`3D · Kurz · Anime` filter) transforms characters, procedural backgrounds, typography, subtitles, and shaders across the entire project in one click.*
+
+![Character Cast panel and Inspector rig parameters](./assets/screenshots/editor-inspector-cast.png)
+*The **Cast** panel paired with the right **Inspector** lets you customize character rigs, poses, facial expressions, role outfits, normalized transform coordinates (`X`/`Y`/`Scale`/`Rotation`), parallax depth, and keyframes.*
+
+![Subtitles panel with 39 CapCut and Reels karaoke presets](./assets/screenshots/editor-subtitles.png)
+*The **Subs** panel offers 39 word-level karaoke and explainer presets, `.srt`/`.vtt` import, TikTok pacing re-chunking, and direct Subtitle-to-TTS voice generation.*
 
 ---
 
-## 2. Importar tus propios audios, SFX y música
+## 3. Importing Your Own Audio, SFX & Music
 
-Desde la pestaña **Audio** (panel izquierdo):
+Open the **Audio** tab in the left sidebar:
 
-1. Selecciona la pista destino: **SFX**, **Música**, **Voz** o **Ambiente**.
-2. Pulsa **Elegir archivos o arrastrar aquí** o arrastra uno o varios archivos directamente sobre la tarjeta.
-3. Formatos compatibles: `MP3`, `WAV`, `M4A`, `AAC`, `AIFF`, `CAF`, `OGG`, `OPUS`, `FLAC` y `WebM`.
-4. Storia Studio detecta la **duración real**, crea automáticamente la pista correspondiente si no existe e inserta los clips en la posición actual del cursor.
-5. Si dejas marcada la casilla **Guardar en Mis Audios**, el archivo queda guardado en `<modelsDir>/user-audio/` para reutilizarlo desde cualquier proyecto bajo el filtro **Mis Audios / Local**.
+1. Pick the destination track role: **SFX**, **Music**, **Voice**, or **Ambience**.
+2. Click **Choose files or drag here** or drop one or more audio files directly onto the card.
+3. Supported formats: `MP3`, `WAV`, `M4A`, `AAC`, `AIFF`, `CAF`, `OGG`, `OPUS`, `FLAC`, and `WebM`.
+4. Storia Studio probes the **exact duration**, creates the matching track automatically if needed, and inserts clips at the current playhead.
+5. Keep **Save to My Audio** checked to store a reusable copy in `<modelsDir>/user-audio/` accessible across all projects.
 
-> **Compatibilidad garantizada en macOS:** los formatos que WebKit/Safari no decodifica de forma nativa (como `.ogg`, `.opus`, `.aiff` o `.caf`) se convierten automáticamente a `WAV 48 kHz estéreo` al importarse.
+> **macOS compatibility:** formats WebKit/Safari cannot decode natively (`.ogg`, `.opus`, `.aiff`, `.caf`) are automatically transcoded to `48 kHz stereo WAV` on import.
 
----
+![Audio, SFX, and Music library panel with drag-and-drop user import](./assets/screenshots/editor-audio-library.png)
+*Import personal audio files (`SFX`, `Music`, `Voice`, `Ambience`) with **Save to My Audios**, or search CC0/CC-BY sounds directly from **Openverse** and **Wikimedia Commons**.*
 
-## 3. Línea de tiempo y mezcla de audio
-
-- **Imán (*Snap*):** alinea clips, escenas, capas, marcadores y subtítulos automáticamente con precisión de fotograma.
-- **Curvas de Fade In / Fade Out:** arrastra las esquinas superiores de cualquier clip de audio para ajustar desvanecimientos suaves (`smooth`, `linear`, `exp`, `log`).
-- **Auto-Ducking:** reduce automáticamente el volumen de la música cuando entra la pista de voz principal.
-- **Procesamiento DSP en 1 clic:** selecciona un clip en el Inspector para aplicar reducción de ruido (*denoise*), mejora de voz, recorte de silencios o normalización a `-16 LUFS`.
+![Settings — Free media and vector libraries configuration](./assets/screenshots/settings-libraries.png)
+*Toggle built-in zero-API-key libraries (**Openverse**, **Iconify Vector Hub**, **Wallhaven**, **Safebooru**, **Wikimedia**) and configure optional keys in **Settings › Libraries**.*
 
 ---
 
-## 4. Atajos de teclado esenciales
+## 4. Timeline, Video B-Roll & Audio Mixing
 
-| Atajo | Acción |
+- **Magnetic Snap:** aligns clips, scenes, layers, markers, and subtitles to exact frames.
+- **MP4 / WebM Video B-Roll & Chroma Key:** add video layers with real-time WebGL2 green/blue-screen chroma key removal.
+- **Auto Jump-Cut & Beat Grid:** remove dead silences automatically with FFmpeg `silencedetect` and detect BPM beat markers for rhythmic scene cuts.
+- **Graph Curve Editor:** adjust easing/spring velocity curves directly on the timeline.
+- **Auto-Ducking & 1-Click DSP:** automatically ducks music under voice and runs denoise, voice enhance, or `-16 LUFS` normalization.
+- **Brand Kits & Portable `.storia` Packages:** save channel identities (palette, fonts, style, subtitle preset) and export/import self-contained `.storia` archives.
+
+![Brand Kits modal for saving reusable channel palettes, fonts, and styles](./assets/screenshots/brand-kits-modal.png)
+*Save and apply channel visual identities (background/primary/accent colors, animation style, headline fonts, subtitle preset, format, and optional watermark) in one click via **Brand Kits**.*
+
+![Settings — WebGL2 and PixiJS Rendering Engine parameters](./assets/screenshots/settings-render.png)
+*Fine-tune live preview quality, default sub-frame motion blur samples, shutter angle (`180°`), GPU texture cache limit, antialiasing, and Pixel Snap in **Settings › Rendering**.*
+
+![Settings — Interface and Language customization parameters](./assets/screenshots/settings-interface.png)
+*Customize UI language (`English`, `Español`, `Português`, `Français`), visual theme (Dark/Light), density, shortcut preset, timeline waveforms, and Reels/TikTok/YouTube safe zones in **Settings › Interface & Language**.*
+
+---
+
+## 5. Essential Keyboard Shortcuts
+
+| Shortcut | Action |
 |---|---|
-| `Espacio` | Reproducir / Pausar vista previa a 60 FPS |
-| `←` / `→` | Avanzar o retroceder 1 fotograma exacto |
-| `Shift + ←` / `→` | Saltar 5 fotogramas |
-| `Ctrl + Z` / `Ctrl + Shift + Z` | Deshacer / Rehacer operación atómica |
-| `Ctrl + S` | Guardar proyecto inmediatamente en disco |
-| `Ctrl + E` | Abrir ventana de exportación MP4 |
-| `Ctrl + Rueda` | Acercar / alejar zoom de la vista previa |
+| `Space` | Play / Pause 60 FPS preview |
+| `Ctrl + K` / `Cmd + K` | Open Command Palette |
+| `←` / `→` | Step 1 exact frame backward / forward |
+| `Shift + ←` / `→` | Jump 5 frames |
+| `Ctrl + Z` / `Ctrl + Shift + Z` | Atomic Undo / Redo |
+| `Ctrl + S` | Save project immediately to disk |
+| `Ctrl + E` | Open MP4 Export modal |
+| `Ctrl + Scroll` | Zoom viewport preview in / out |
 
 ---
 
-## 5. Exportación 1:1 a MP4
+## 6. 1:1 MP4 Export, Covers & Auto Publishing
 
-1. Pulsa `Ctrl + E` o haz clic en **Exportar** en la barra superior.
-2. Elige resolución (`720p`, `1080p`, `2K` o `4K`), FPS (`24`, `30`, `60`) y calidad.
-3. Deja el codificador en **Auto**: usará **NVIDIA NVENC** si tu GPU lo soporta o **CPU (`libx264`)** automáticamente.
-4. Opcionalmente activa *Motion Blur* sub-fotograma y la exportación simultánea del archivo `.srt`.
-5. Al terminar, el MP4 queda en `<projectsDir>/<proyecto>/exports/` masterizado en dos pasadas a **`-16 LUFS` (EBU R128)**.
+1. Press `Ctrl + E` or click **Export MP4** in the top bar.
+2. Choose resolution (`720p`, `1080p`, `2K`, or `4K`), FPS (`24`, `30`, `60`), and quality.
+3. Leave Encoder on **Auto** to use **NVIDIA NVENC**, **macOS VideoToolbox**, **Linux VAAPI/QSV**, or **CPU (`libx264`)** automatically.
+4. Optionally enable sub-frame *Motion Blur* and `.srt` export, or generate `16:9` / `9:16` / `1:1` covers from **Thumbnail / Cover** in the top bar.
+5. Finished MP4 files are saved in `<projectsDir>/<project>/exports/` with 2-pass **`-16 LUFS` (EBU R128)** audio mastering.
+6. Ready to distribute? Switch to **Publisher** to auto-generate AI titles/captions/hashtags and publish directly to **YouTube Shorts, TikTok, Instagram Reels, Facebook Reels, X, LinkedIn, and Pinterest** — see the **[Auto Publisher Guide](./auto-publisher.md)**.
+
+![Export Video FFmpeg 1:1 modal with NVENC GPU detection and -16 LUFS mastering](./assets/screenshots/export-modal.png)
+*The **Export Video (`FFmpeg 1:1`)** dialog exposes aspect ratio, resolution, FPS, CRF quality profile, hardware GPU/CPU encoder (`h264_nvenc` / auto fallback), parallel workers, sub-frame motion blur, shutter angle, range trimming, subtitle burning, `.srt` export, and `-16 LUFS` loudness mastering.*
 
 ---
 
-[← Primeros pasos](./getting-started.md) · [Siguiente: Tutorial paso a paso con IA (MCP) →](./mcp-tutorial.md)
+[← Getting Started](./getting-started.md) · [Next: TTS Suite & Model Hub →](./tts-and-model-hub.md)

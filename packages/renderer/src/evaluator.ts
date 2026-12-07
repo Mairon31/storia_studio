@@ -133,6 +133,70 @@ function evalLayerTransformAt(
           opacity *= p < 0.25 ? (Math.sin(p * 90) > 0 ? 0.9 : 0.2) : 1;
           x += (1 - p) * Math.sin(p * 75) * 0.03;
           break;
+        case "draw_reveal": {
+          // Snappy Sci-Tech exponential ease-out (Video 2 exact feel!)
+          const expOut = p >= 1 ? 1 : 1 - Math.pow(2, -10 * p);
+          opacity *= clamp(p * 4.5, 0, 1);
+          scaleX *= 0.88 + 0.12 * expOut;
+          scaleY *= 0.88 + 0.12 * expOut;
+          break;
+        }
+        case "depth_rise": {
+          // Smooth geological / editorial vertical glide from depth
+          const smooth = evaluateEasing(p, "easeOutCubic");
+          opacity *= clamp(p * 2.4, 0, 1);
+          y += (1 - smooth) * 0.12;
+          break;
+        }
+        case "perspective_drop_3d": {
+          // 2.5D Diorama / 3D stage landing with elastic ground squash-and-stretch settle
+          opacity *= clamp(p * 3.8, 0, 1);
+          const fall = p < 0.65 ? evaluateEasing(p / 0.65, "easeIn") : 1;
+          y -= (1 - fall) * 0.34;
+          const landP = p >= 0.65 ? (p - 0.65) / 0.35 : 0;
+          const squash = landP > 0 ? Math.sin(landP * Math.PI * 2) * (1 - landP) * 0.18 : 0;
+          const depthScale = 0.78 + 0.22 * fall;
+          scaleX *= depthScale * (1 + squash);
+          scaleY *= depthScale * Math.max(0.65, 1 - squash * 0.9);
+          rotationDeg += (1 - fall) * -6;
+          break;
+        }
+        case "anticipate_pop": {
+          // Classic Disney/ArcSys anticipation squash -> explosive spring overshoot -> crisp settle
+          opacity *= clamp(p * 5, 0, 1);
+          if (p < 0.22) {
+            const a = p / 0.22;
+            scaleX *= 0.85 + 0.22 * a;
+            scaleY *= 0.85 - 0.2 * a;
+            y += 0.025 * a;
+          } else {
+            const sp = evaluateEasing((p - 0.22) / 0.78, "spring");
+            scaleX *= 0.68 + 0.32 * sp;
+            scaleY *= 0.68 + 0.32 * sp;
+            y += (1 - sp) * 0.03;
+          }
+          break;
+        }
+        case "hologram_materialize": {
+          // Sci-fi 3D projection scan-in with subtle horizontal phase flicker & vertical expand
+          const scan = evaluateEasing(p, "easeOutCubic");
+          const flicker = p < 0.65 ? (Math.sin(p * 82) > -0.35 ? 1 : 0.28) : 1;
+          opacity *= clamp(p * 3.2, 0, 1) * flicker;
+          scaleX *= 1.18 - 0.18 * scan;
+          scaleY *= 0.22 + 0.78 * scan;
+          x += (1 - scan) * Math.sin(p * 55) * 0.015;
+          break;
+        }
+        case "depth_zoom_in": {
+          // Dramatic Z-plane push out of distant focal plane with gentle tilt settle
+          const ez = evaluateEasing(p, "easeOutCubic");
+          opacity *= clamp(p * 2.6, 0, 1);
+          const s = 0.32 + 0.68 * ez;
+          scaleX *= s;
+          scaleY *= s;
+          y += (1 - ez) * 0.06;
+          break;
+        }
       }
     }
 
@@ -291,6 +355,47 @@ function evalLayerTransformAt(
           scaleY *= Math.max(0.5, 1 - s);
           break;
         }
+        case "signal_pulse": {
+          const pulse = Math.pow(0.5 + 0.5 * Math.sin(t * Math.PI * 2.2), 3);
+          const s = 1 + pulse * 0.055 * amp;
+          scaleX *= s;
+          scaleY *= s;
+          opacity *= 0.86 + 0.14 * pulse;
+          break;
+        }
+        case "parallax_glide": {
+          const progress = clamp(localTime / Math.max(0.5, layerDuration), 0, 1);
+          y -= (progress - 0.5) * 0.06 * amp;
+          break;
+        }
+        case "levitate_3d": {
+          // Weightless 3D float with synchronized micro perspective breathing & tilt
+          const wave = Math.sin(t * Math.PI * 0.9);
+          const depthScale = 1 + Math.cos(t * Math.PI * 0.9) * 0.045 * amp;
+          y += wave * 0.024 * amp;
+          scaleX *= depthScale;
+          scaleY *= depthScale;
+          rotationDeg += Math.sin(t * Math.PI * 0.45) * 3.2 * amp;
+          break;
+        }
+        case "cinematic_drift_25d": {
+          // Smooth multi-axis HD-2D / 2.5D figure-8 depth sway
+          x += Math.sin(t * Math.PI * 0.55) * 0.024 * amp;
+          y += Math.sin(t * Math.PI * 1.1) * 0.011 * amp;
+          const depthS = 1 + Math.cos(t * Math.PI * 0.55) * 0.032 * amp;
+          scaleX *= depthS;
+          scaleY *= depthS;
+          break;
+        }
+        case "turntable_3d": {
+          // Smooth 3D showcase turntable illusion (foreshortening horizontal scale + slight arc bob)
+          const cosA = Math.cos(t * Math.PI * 0.75);
+          const sign = cosA >= 0 ? 1 : -1;
+          const foreshorten = Math.max(0.24, Math.abs(cosA));
+          scaleX *= sign * (1 - (1 - foreshorten) * clamp(amp, 0.2, 1));
+          y += Math.sin(t * Math.PI * 1.5) * 0.012 * amp;
+          break;
+        }
       }
     }
   }
@@ -389,6 +494,13 @@ function evaluateCamera(
   let shakeX = 0;
   let shakeY = 0;
   let chromaticBurst = 0;
+  let orbitYawDeg = 0;
+  let cranePitchDeg = 0;
+  let dollyZ = 0;
+  let dofStrength = 0;
+  let dofFocusY = 0.6;
+  let motionBlurX = 0;
+  let motionBlurY = 0;
 
   if (cam.handheld.enabled && cam.handheld.intensity > 0) {
     const f = cam.handheld.frequency;
@@ -488,6 +600,62 @@ function evaluateCamera(
         rotationDeg += Math.sin(eff.localTime * 1.6 * spd) * 8.5 * w;
         break;
       }
+      case "vertical_pan_dive": {
+        // Documentary continuous downward dive into subterranean cutaway (Video 1 camera!)
+        const smooth = evaluateEasing(eff.progress, "easeInOut");
+        y += (smooth - 0.5) * 0.26 * w;
+        zoom = clamp(zoom * (1 + smooth * 0.14 * w), 0.25, 6);
+        break;
+      }
+      case "camera_orbit_3d": {
+        // True 3D perspective orbital camera sweep around the stage
+        const sweep = Math.sin(eff.localTime * 0.72 * spd);
+        orbitYawDeg += sweep * 19 * w;
+        x += sweep * 0.045 * w;
+        zoom = clamp(zoom * (1 + (0.04 + 0.04 * Math.cos(eff.localTime * 0.72 * spd)) * w), 0.25, 6);
+        break;
+      }
+      case "crane_reveal": {
+        // Sweeping cinema jib/crane rising from ground level to hero vista
+        const ez = evaluateEasing(eff.progress, "easeInOut");
+        cranePitchDeg += (1 - ez) * 18 * w - 4 * w;
+        y += (0.5 - ez) * 0.11 * w;
+        dollyZ += (ez - 0.4) * 1.4 * w;
+        zoom = clamp(zoom * (1 + (1 - ez) * 0.12 * w), 0.25, 6);
+        break;
+      }
+      case "dolly_push_3d": {
+        // True Z-axis 3D dolly-in with subtle velocity motion blur
+        const ez = evaluateEasing(eff.progress, "easeOutCubic");
+        dollyZ += ez * 2.8 * w;
+        zoom = clamp(zoom * (1 + ez * 0.2 * w), 0.25, 6);
+        const vel = (1 - eff.progress) * 4.5 * w;
+        motionBlurY += vel * 0.4;
+        break;
+      }
+      case "rack_focus_dof": {
+        // Cinema lens rack-focus sweeping optical focal plane smoothly from foreground to hero subject
+        const wave = 0.5 + 0.5 * Math.sin(eff.progress * Math.PI * 2 - Math.PI * 0.5);
+        dofStrength = Math.max(dofStrength, clamp((0.65 + 0.45 * wave) * w, 0, 1.5));
+        dofFocusY = lerp(0.84, 0.54, evaluateEasing(eff.progress, "easeInOut"));
+        break;
+      }
+      case "parallax_sway_25d": {
+        // Smooth HD-2D / 2.5D breathing lateral parallax sway that reveals depth planes
+        const sway = Math.sin(eff.localTime * 1.05 * spd);
+        orbitYawDeg += sway * 11.5 * w;
+        x += sway * 0.032 * w;
+        y += Math.cos(eff.localTime * 0.85 * spd) * 0.012 * w;
+        break;
+      }
+      case "cinematic_tracking": {
+        // Lateral Steadicam tracking dolly with organic micro-drift & gentle velocity blur
+        const ez = evaluateEasing(eff.progress, "easeInOut");
+        x += (ez - 0.5) * 0.16 * w;
+        orbitYawDeg += (ez - 0.5) * 10 * w;
+        motionBlurX += Math.sin(eff.progress * Math.PI) * 5.2 * w;
+        break;
+      }
     }
   }
 
@@ -500,6 +668,13 @@ function evaluateCamera(
     shakeY,
     chromaticBurst,
     parallaxStrength: cam.parallaxStrength,
+    orbitYawDeg,
+    cranePitchDeg,
+    dollyZ,
+    dofStrength,
+    dofFocusY,
+    motionBlurX,
+    motionBlurY,
   };
 }
 

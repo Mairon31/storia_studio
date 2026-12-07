@@ -92,6 +92,7 @@ describe("@storia/server — Remote Access, Anti-SSRF, Stored-XSS & HTTP MCP Fil
 
     for (const reqSpec of [
       { method: "POST" as const, url: "/api/libraries/config", payload: { enabled: { openverse: false } } },
+      { method: "POST" as const, url: "/api/libraries/credentials", payload: { provider: "pexels", apiKey: "px-remote-evil" } },
       { method: "POST" as const, url: "/api/libraries/cache/clear" },
       { method: "POST" as const, url: "/api/tts/config", payload: { openaiApiKey: "sk-evil-1234567890" } },
       { method: "POST" as const, url: "/api/connectivity/token/rotate" },

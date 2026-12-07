@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   ArrowLeft,
   ArrowRight,
@@ -29,6 +30,7 @@ import {
   TtsProviderStatus,
   TunnelProvider,
 } from "../lib/api";
+import { getCurrentLocale, setStudioLanguage, tx, useUiText } from "../i18n";
 import { useStudioStore } from "../store/useStudioStore";
 
 const STEPS = [
@@ -53,6 +55,8 @@ function getTauriInvoke(): (<T = unknown>(cmd: string, args?: Record<string, unk
 }
 
 export const OnboardingWizard: React.FC = () => {
+  useUiText();
+  const { t } = useTranslation();
   const open = useStudioStore((s) => s.onboardingOpen);
   const status = useStudioStore((s) => s.onboardingStatus);
   const setOnboardingOpen = useStudioStore((s) => s.setOnboardingOpen);
@@ -73,7 +77,7 @@ export const OnboardingWizard: React.FC = () => {
 
   // Step 1: General Preferences
   const [theme, setTheme] = useState<"dark" | "light">("dark");
-  const [language, setLanguage] = useState<OnboardingPreferences["language"]>("es");
+  const [language, setLanguage] = useState<OnboardingPreferences["language"]>(() => getCurrentLocale());
   const [aspectRatio, setAspectRatio] = useState<OnboardingPreferences["defaultAspectRatio"]>("9:16");
   const [resolution, setResolution] = useState<OnboardingPreferences["defaultResolution"]>("1080p");
   const [fps, setFps] = useState<OnboardingPreferences["defaultFps"]>(30);
@@ -110,6 +114,7 @@ export const OnboardingWizard: React.FC = () => {
   const [tunnelProvider, setTunnelProvider] = useState<TunnelProvider>("none");
   const [tunnelAutoStart, setTunnelAutoStart] = useState(false);
   const [installingTunnel, setInstallingTunnel] = useState<"ngrok" | "cloudflare" | null>(null);
+  const [installingFfmpeg, setInstallingFfmpeg] = useState(false);
 
   // Step 6: Starter project
   const [createStarterProject, setCreateStarterProject] = useState(true);
@@ -185,20 +190,36 @@ export const OnboardingWizard: React.FC = () => {
     }
   };
 
+  const handleInstallFfmpeg = async () => {
+    setInstallingFfmpeg(true);
+    setErrorMsg(null);
+    setInfoMsg(tx("Descargando e instalando FFmpeg portátil en Storia Studio (puede tardar 30–60 s)…"));
+    try {
+      const res = await studioApi.installManagedFfmpeg();
+      setInfoMsg(tx("FFmpeg instalado correctamente ({{v0}}).", { v0: res.capabilities.ffmpegVersion ?? "listo" }));
+      const fresh = await studioApi.getOnboardingStatus();
+      setOnboardingStatus(fresh);
+    } catch (err) {
+      setErrorMsg(tx("No se pudo instalar FFmpeg: {{v0}}", { v0: err instanceof Error ? err.message : String(err) }));
+    } finally {
+      setInstallingFfmpeg(false);
+    }
+  };
+
   const handleInstallTtsModel = async (provider: "piper" | "kokoro", modelId: string) => {
     const key = `${provider}:${modelId}`;
     setInstallingTtsKey(key);
     setErrorMsg(null);
-    setInfoMsg(`Descargando modelo de voz ${modelId} (${provider})…`);
+    setInfoMsg(tx("Descargando modelo de voz {{v0}} ({{v1}})…", { v0: modelId, v1: provider }));
     try {
       const res = await studioApi.installTtsModel(provider, modelId);
       setInfoMsg(
-        `Modelo ${res.modelId} instalado correctamente (${(res.totalBytes / (1024 * 1024)).toFixed(1)} MB).`,
+        tx("Modelo {{v0}} instalado correctamente ({{v1}} MB).", { v0: res.modelId, v1: (res.totalBytes / (1024 * 1024)).toFixed(1) }),
       );
       const refreshed = await studioApi.getTtsProviders(true);
       setTtsProviders(refreshed.providers);
     } catch (err) {
-      setErrorMsg(`No se pudo instalar ${modelId}: ${err instanceof Error ? err.message : String(err)}`);
+      setErrorMsg(tx("No se pudo instalar {{v0}}: {{v1}}", { v0: modelId, v1: err instanceof Error ? err.message : String(err) }));
     } finally {
       setInstallingTtsKey(null);
     }
@@ -207,14 +228,14 @@ export const OnboardingWizard: React.FC = () => {
   const handleInstallTunnel = async (provider: "ngrok" | "cloudflare") => {
     setInstallingTunnel(provider);
     setErrorMsg(null);
-    setInfoMsg(`Instalando binario oficial de ${provider}…`);
+    setInfoMsg(tx("Instalando binario oficial de {{v0}}…", { v0: provider }));
     try {
       const updated = await studioApi.installTunnelBinary(provider);
       setConnStatus(updated);
       setTunnelProvider(provider);
-      setInfoMsg(`${provider === "ngrok" ? "ngrok" : "cloudflared"} instalado correctamente.`);
+      setInfoMsg(tx("{{v0}} instalado correctamente.", { v0: provider === "ngrok" ? "ngrok" : "cloudflared" }));
     } catch (err) {
-      setErrorMsg(`No se pudo instalar ${provider}: ${err instanceof Error ? err.message : String(err)}`);
+      setErrorMsg(tx("No se pudo instalar {{v0}}: {{v1}}", { v0: provider, v1: err instanceof Error ? err.message : String(err) }));
     } finally {
       setInstallingTunnel(null);
     }
@@ -288,17 +309,17 @@ export const OnboardingWizard: React.FC = () => {
       if (res.restartRequired) {
         const invoke = getTauriInvoke();
         if (invoke) {
-          setBusyNotice("Aplicando nuevas carpetas de almacenamiento y reiniciando servidor local…");
+          setBusyNotice(tx("Aplicando nuevas carpetas de almacenamiento y reiniciando servidor local…"));
+          // The Tauri supervisor navigates the main window once the restarted server passes its healthcheck.
           await invoke("restart_server").catch(() => {});
-          window.setTimeout(() => window.location.reload(), 1600);
           return;
         }
         setBusyNotice(
-          "Configuración guardada. Reinicia el servidor de Storia Studio para aplicar las nuevas rutas de carpetas.",
+          tx("Configuración guardada. Reinicia el servidor de Storia Studio para aplicar las nuevas rutas de carpetas."),
         );
         window.setTimeout(() => setBusyNotice(null), 5000);
       } else {
-        setBusyNotice("¡Storia Studio configurado y listo para crear!");
+        setBusyNotice(tx("¡Storia Studio configurado y listo para crear!"));
         window.setTimeout(() => setBusyNotice(null), 3200);
       }
 
@@ -346,17 +367,14 @@ export const OnboardingWizard: React.FC = () => {
             />
             <div className="min-w-0">
               <div className="text-[15px] font-bold tracking-tight flex items-center gap-2">
-                Configuración Inicial de Storia Studio
-                <span
+                {tx("Configuración Inicial de Storia Studio")}{" "}<span
                   className="text-[9.5px] font-mono-code px-2 py-0.5 rounded-full"
                   style={{ background: "rgba(76, 230, 200, 0.14)", color: "var(--accent-teal)" }}
                 >
-                  PRIMER INICIO
-                </span>
+                  {tx("PRIMER INICIO")}{" "}</span>
               </div>
               <div className="text-[11px] truncate" style={{ color: "var(--text-muted)" }}>
-                Ajusta tus carpetas, librerías gratuitas, voces offline y acceso remoto una sola vez.
-              </div>
+                {tx("Ajusta tus carpetas, librerías gratuitas, voces offline y acceso remoto una sola vez.")}{" "}</div>
             </div>
           </div>
 
@@ -365,9 +383,9 @@ export const OnboardingWizard: React.FC = () => {
             disabled={skipping || finishing}
             onClick={() => void handleSkip()}
             className="studio-btn !py-1.5 !px-3 !text-[11px] shrink-0"
-            title="Usar valores recomendados por defecto y no volver a mostrar este asistente"
+            title={tx("Usar valores recomendados por defecto y no volver a mostrar este asistente")}
           >
-            {skipping ? "Omitiendo…" : "Usar defaults"}
+            {skipping ? tx("Omitiendo…") : tx("Usar defaults")}
           </button>
         </div>
 
@@ -404,7 +422,7 @@ export const OnboardingWizard: React.FC = () => {
               >
                 {done ? <Check size={12} /> : <Icon size={12} />}
                 <span>
-                  {idx + 1}. {st.label}
+                  {idx + 1}. {tx(st.label)}
                 </span>
               </button>
             );
@@ -443,9 +461,9 @@ export const OnboardingWizard: React.FC = () => {
           {step === 0 && (
             <div className="flex flex-col gap-4">
               <div>
-                <h3 className="text-[14px] font-bold">Bienvenido a Storia Studio</h3>
+                <h3 className="text-[14px] font-bold">{tx("Bienvenido a Storia Studio")}</h3>
                 <p className="text-[11.5px] mt-1 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-                  Este asistente aparece únicamente la primera vez que inicias la aplicación. Todos los campos ya traen valores óptimos listos para usar; puedes personalizarlos ahora o cambiarlos después en <strong>Ajustes</strong>.
+                  {tx("Este asistente aparece únicamente la primera vez que inicias la aplicación. Todos los campos ya traen valores óptimos listos para usar; puedes personalizarlos ahora o cambiarlos después en")}{" "}<strong>{tx("Ajustes")}</strong>.
                 </p>
               </div>
 
@@ -456,10 +474,9 @@ export const OnboardingWizard: React.FC = () => {
                   style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
                 >
                   <span className="text-[9.5px] uppercase flex items-center gap-1" style={{ color: "var(--text-muted)" }}>
-                    <Cpu size={10} /> Equipo
-                  </span>
+                    <Cpu size={10} /> {tx("Equipo")}{" "}</span>
                   <span className="text-[11.5px] font-semibold font-mono-code">
-                    {status.system ? `${status.system.cpus} CPU · ${status.system.totalMemGb} GB` : "Detectado"}
+                    {status.system ? tx("{{v0}} CPU · {{v1}} GB", { v0: status.system.cpus, v1: status.system.totalMemGb }) : tx("Detectado")}
                   </span>
                 </div>
                 <div
@@ -473,18 +490,28 @@ export const OnboardingWizard: React.FC = () => {
                     className="text-[11.5px] font-semibold"
                     style={{ color: status.system?.ffmpegAvailable ? "var(--accent-teal)" : "#fbbf24" }}
                   >
-                    {status.system?.ffmpegAvailable ? "Listo" : "No detectado"}
+                    {status.system?.ffmpegAvailable ? tx("Listo") : tx("No detectado")}
                   </span>
+                  {!status.system?.ffmpegAvailable && (
+                    <button
+                      type="button"
+                      disabled={installingFfmpeg}
+                      onClick={() => void handleInstallFfmpeg()}
+                      className="mt-1 studio-btn studio-btn-accent !py-0.5 !px-2 !text-[10px] w-fit"
+                    >
+                      {installingFfmpeg ? <Loader2 size={10} className="animate-spin" /> : <Download size={10} />}
+                      {installingFfmpeg ? tx("Instalando…") : tx("Instalar FFmpeg")}
+                    </button>
+                  )}
                 </div>
                 <div
                   className="rounded-xl p-2.5 flex flex-col gap-0.5"
                   style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
                 >
                   <span className="text-[9.5px] uppercase" style={{ color: "var(--text-muted)" }}>
-                    Codificador
-                  </span>
+                    {tx("Codificador")}{" "}</span>
                   <span className="text-[11.5px] font-semibold font-mono-code" style={{ color: "var(--accent-primary)" }}>
-                    {status.system?.recommendedEncoder ?? "libx264"}
+                    {status.system?.recommendedEncoder ?? tx("libx264")}
                   </span>
                 </div>
                 <div
@@ -492,13 +519,12 @@ export const OnboardingWizard: React.FC = () => {
                   style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
                 >
                   <span className="text-[9.5px] uppercase" style={{ color: "var(--text-muted)" }}>
-                    Python IA
-                  </span>
+                    {tx("Python IA")}{" "}</span>
                   <span
                     className="text-[11.5px] font-semibold"
                     style={{ color: status.system?.pythonAvailable ? "var(--accent-teal)" : "var(--text-secondary)" }}
                   >
-                    {status.system?.pythonAvailable ? "Disponible" : "Opcional"}
+                    {status.system?.pythonAvailable ? tx("Disponible") : tx("Opcional")}
                   </span>
                 </div>
               </div>
@@ -507,8 +533,7 @@ export const OnboardingWizard: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1.5">
                   <span className="text-[11px] font-medium" style={{ color: "var(--text-secondary)" }}>
-                    Tema visual preferido
-                  </span>
+                    {tx("Tema visual preferido")}{" "}</span>
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
@@ -519,8 +544,7 @@ export const OnboardingWizard: React.FC = () => {
                         border: `1.5px solid ${theme === "dark" ? "var(--accent-primary)" : "var(--border-subtle)"}`,
                       }}
                     >
-                      <Moon size={13} /> Oscuro
-                    </button>
+                      <Moon size={13} /> {tx("Oscuro")}{" "}</button>
                     <button
                       type="button"
                       onClick={() => setTheme("light")}
@@ -530,30 +554,29 @@ export const OnboardingWizard: React.FC = () => {
                         border: `1.5px solid ${theme === "light" ? "var(--accent-primary)" : "var(--border-subtle)"}`,
                       }}
                     >
-                      <Sun size={13} /> Claro
-                    </button>
+                      <Sun size={13} /> {tx("Claro")}{" "}</button>
                   </div>
                 </div>
 
                 <label className="flex flex-col gap-1.5 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                  Idioma por defecto (Voz TTS y Subtítulos)
+                  {t("onboarding.languageLabel")}
                   <select
                     className="studio-input !py-2"
                     value={language}
-                    onChange={(e) => setLanguage(e.target.value as OnboardingPreferences["language"])}
+                    onChange={(e) => {
+                      const nextLang = e.target.value as OnboardingPreferences["language"];
+                      setLanguage(nextLang);
+                      void setStudioLanguage(nextLang);
+                    }}
                   >
-                    <option value="es" style={{ background: "#14161c", color: "#f3f4f6" }}>
-                      Español (es)
-                    </option>
                     <option value="en" style={{ background: "#14161c", color: "#f3f4f6" }}>
-                      English (en)
-                    </option>
+                      {tx("English (en)")}{" "}</option>
+                    <option value="es" style={{ background: "#14161c", color: "#f3f4f6" }}>
+                      {tx("Español (es)")}{" "}</option>
                     <option value="pt" style={{ background: "#14161c", color: "#f3f4f6" }}>
-                      Português (pt)
-                    </option>
+                      {tx("Português (pt)")}{" "}</option>
                     <option value="fr" style={{ background: "#14161c", color: "#f3f4f6" }}>
-                      Français (fr)
-                    </option>
+                      {tx("Français (fr)")}{" "}</option>
                   </select>
                 </label>
               </div>
@@ -561,60 +584,47 @@ export const OnboardingWizard: React.FC = () => {
               {/* Default Video Format */}
               <div className="grid grid-cols-3 gap-2.5">
                 <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                  Formato por defecto
-                  <select
+                  {tx("Formato por defecto")}{" "}<select
                     className="studio-input font-mono-code"
                     value={aspectRatio}
                     onChange={(e) => setAspectRatio(e.target.value as OnboardingPreferences["defaultAspectRatio"])}
                   >
                     <option value="9:16" style={{ background: "#14161c", color: "#f3f4f6" }}>
-                      9:16 Vertical (Reels/Shorts)
-                    </option>
+                      {tx("9:16 Vertical (Reels/Shorts)")}{" "}</option>
                     <option value="16:9" style={{ background: "#14161c", color: "#f3f4f6" }}>
-                      16:9 Horizontal (YouTube)
-                    </option>
+                      {tx("16:9 Horizontal (YouTube)")}{" "}</option>
                     <option value="1:1" style={{ background: "#14161c", color: "#f3f4f6" }}>
-                      1:1 Cuadrado
-                    </option>
+                      {tx("1:1 Cuadrado")}{" "}</option>
                   </select>
                 </label>
                 <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                  Resolución
-                  <select
+                  {tx("Resolución")}{" "}<select
                     className="studio-input font-mono-code"
                     value={resolution}
                     onChange={(e) => setResolution(e.target.value as OnboardingPreferences["defaultResolution"])}
                   >
                     <option value="720p" style={{ background: "#14161c", color: "#f3f4f6" }}>
-                      720p HD
-                    </option>
+                      {tx("720p HD")}{" "}</option>
                     <option value="1080p" style={{ background: "#14161c", color: "#f3f4f6" }}>
-                      1080p Full HD
-                    </option>
+                      {tx("1080p Full HD")}{" "}</option>
                     <option value="2k" style={{ background: "#14161c", color: "#f3f4f6" }}>
-                      2K QHD
-                    </option>
+                      {tx("2K QHD")}{" "}</option>
                     <option value="4k" style={{ background: "#14161c", color: "#f3f4f6" }}>
-                      4K UHD
-                    </option>
+                      {tx("4K UHD")}{" "}</option>
                   </select>
                 </label>
                 <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                  Fotogramas (FPS)
-                  <select
+                  {tx("Fotogramas (FPS)")}{" "}<select
                     className="studio-input font-mono-code"
                     value={fps}
                     onChange={(e) => setFps(Number(e.target.value) as OnboardingPreferences["defaultFps"])}
                   >
                     <option value={24} style={{ background: "#14161c", color: "#f3f4f6" }}>
-                      24 FPS (Cine)
-                    </option>
+                      {tx("24 FPS (Cine)")}{" "}</option>
                     <option value={30} style={{ background: "#14161c", color: "#f3f4f6" }}>
-                      30 FPS (Estándar)
-                    </option>
+                      {tx("30 FPS (Estándar)")}{" "}</option>
                     <option value={60} style={{ background: "#14161c", color: "#f3f4f6" }}>
-                      60 FPS (Fluido)
-                    </option>
+                      {tx("60 FPS (Fluido)")}{" "}</option>
                   </select>
                 </label>
               </div>
@@ -627,11 +637,9 @@ export const OnboardingWizard: React.FC = () => {
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <h3 className="text-[14px] font-bold flex items-center gap-1.5">
-                    <HardDrive size={14} style={{ color: "var(--accent-primary)" }} /> Carpetas de Instalación y Datos
-                  </h3>
+                    <HardDrive size={14} style={{ color: "var(--accent-primary)" }} /> {tx("Carpetas de Instalación y Datos")}{" "}</h3>
                   <p className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>
-                    Ya vienen configuradas las rutas recomendadas para tu sistema operativo. Puedes dejarlas así o elegir otro disco.
-                  </p>
+                    {tx("Ya vienen configuradas las rutas recomendadas para tu sistema operativo. Puedes dejarlas así o elegir otro disco.")}{" "}</p>
                 </div>
                 <button
                   type="button"
@@ -642,8 +650,7 @@ export const OnboardingWizard: React.FC = () => {
                     setCustomAssetsDir("");
                   }}
                 >
-                  <RotateCcw size={11} /> Restaurar rutas default
-                </button>
+                  <RotateCcw size={11} /> {tx("Restaurar rutas default")}{" "}</button>
               </div>
 
               <div
@@ -651,8 +658,7 @@ export const OnboardingWizard: React.FC = () => {
                 style={{ background: "rgba(0,0,0,0.22)", border: "1px solid var(--border-subtle)" }}
               >
                 <span className="text-[10px] uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
-                  Carpeta de instalación de la aplicación (solo lectura)
-                </span>
+                  {tx("Carpeta de instalación de la aplicación (solo lectura)")}{" "}</span>
                 <div className="font-mono-code text-[11px] truncate" style={{ color: "var(--text-secondary)" }}>
                   {status.paths.installDir}
                 </div>
@@ -660,8 +666,7 @@ export const OnboardingWizard: React.FC = () => {
 
               <div className="flex flex-col gap-3">
                 <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                  Carpeta de Proyectos y Exportaciones MP4
-                  <div className="flex items-center gap-2">
+                  {tx("Carpeta de Proyectos y Exportaciones MP4")}{" "}<div className="flex items-center gap-2">
                     <input
                       className="studio-input font-mono-code flex-1"
                       value={projectsDir}
@@ -676,20 +681,18 @@ export const OnboardingWizard: React.FC = () => {
                         onClick={() =>
                           void handleBrowseFolder(
                             "projects",
-                            "Selecciona la carpeta de proyectos de Storia Studio",
+                            tx("Selecciona la carpeta de proyectos de Storia Studio"),
                             setProjectsDir,
                           )
                         }
                       >
-                        <FolderOpen size={12} /> Explorar…
-                      </button>
+                        <FolderOpen size={12} /> {tx("Explorar…")}{" "}</button>
                     )}
                   </div>
                 </label>
 
                 <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                  Carpeta de Modelos IA, Caché y Configuración (TTS Piper/Kokoro, túneles, caché)
-                  <div className="flex items-center gap-2">
+                  {tx("Carpeta de Modelos IA, Caché y Configuración (TTS Piper/Kokoro, túneles, caché)")}{" "}<div className="flex items-center gap-2">
                     <input
                       className="studio-input font-mono-code flex-1"
                       value={modelsDir}
@@ -704,25 +707,23 @@ export const OnboardingWizard: React.FC = () => {
                         onClick={() =>
                           void handleBrowseFolder(
                             "models",
-                            "Selecciona la carpeta para modelos IA y caché de Storia Studio",
+                            tx("Selecciona la carpeta para modelos IA y caché de Storia Studio"),
                             setModelsDir,
                           )
                         }
                       >
-                        <FolderOpen size={12} /> Explorar…
-                      </button>
+                        <FolderOpen size={12} /> {tx("Explorar…")}{" "}</button>
                     )}
                   </div>
                 </label>
 
                 <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                  Carpeta personal de Assets locales (opcional — déjalo vacío si solo usarás librerías online)
-                  <div className="flex items-center gap-2">
+                  {tx("Carpeta personal de Assets locales (opcional — déjalo vacío si solo usarás librerías online)")}{" "}<div className="flex items-center gap-2">
                     <input
                       className="studio-input font-mono-code flex-1"
                       value={customAssetsDir}
                       onChange={(e) => setCustomAssetsDir(e.target.value)}
-                      placeholder="Opcional: ruta a tu carpeta propia de SVGs, SFX o música"
+                      placeholder={tx("Opcional: ruta a tu carpeta propia de SVGs, SFX o música")}
                     />
                     {hasNativePicker && (
                       <button
@@ -732,13 +733,12 @@ export const OnboardingWizard: React.FC = () => {
                         onClick={() =>
                           void handleBrowseFolder(
                             "assets",
-                            "Selecciona tu carpeta personal de assets (opcional)",
+                            tx("Selecciona tu carpeta personal de assets (opcional)"),
                             setCustomAssetsDir,
                           )
                         }
                       >
-                        <FolderOpen size={12} /> Explorar…
-                      </button>
+                        <FolderOpen size={12} /> {tx("Explorar…")}{" "}</button>
                     )}
                   </div>
                 </label>
@@ -751,11 +751,9 @@ export const OnboardingWizard: React.FC = () => {
             <div className="flex flex-col gap-3">
               <div>
                 <h3 className="text-[14px] font-bold flex items-center gap-1.5">
-                  <Globe size={14} style={{ color: "var(--accent-teal)" }} /> Librerías Gratuitas Compatibles (Sin API Key)
-                </h3>
+                  <Globe size={14} style={{ color: "var(--accent-teal)" }} /> {tx("Librerías Gratuitas Compatibles (Sin API Key)")}{" "}</h3>
                 <p className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>
-                  Activa las fuentes de vectores SVG, sprites, fondos, música y efectos de sonido que quieres disponibles en el editor.
-                </p>
+                  {tx("Activa las fuentes de vectores SVG, sprites, fondos, música y efectos de sonido que quieres disponibles en el editor.")}{" "}</p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -779,19 +777,19 @@ export const OnboardingWizard: React.FC = () => {
                     >
                       <div className="min-w-0">
                         <div className="text-[12px] font-semibold flex items-center gap-1.5">
-                          <span>{lib.name}</span>
+                          <span>{tx(lib.name)}</span>
                           <span
                             className="text-[9px] font-mono-code px-1.5 py-0.5 rounded"
                             style={{ background: "rgba(255,255,255,0.07)", color: "var(--text-muted)" }}
                           >
-                            {lib.kind === "builtin" ? "Offline" : lib.kind === "local" ? "Local" : "Online"}
+                            {lib.kind === "builtin" ? tx("Offline") : lib.kind === "local" ? tx("Local") : tx("Online")}
                           </span>
                         </div>
                         <div className="text-[10.5px] mt-0.5 leading-snug" style={{ color: "var(--text-secondary)" }}>
-                          {lib.tagline}
+                          {tx(lib.tagline)}
                         </div>
                         <div className="text-[9.5px] font-mono-code mt-1" style={{ color: "var(--text-muted)" }}>
-                          {lib.estimatedCount} · {lib.license}
+                          {tx(lib.estimatedCount)} · {tx(lib.license)}
                         </div>
                       </div>
                       <span
@@ -815,58 +813,53 @@ export const OnboardingWizard: React.FC = () => {
             <div className="flex flex-col gap-3.5">
               <div>
                 <h3 className="text-[14px] font-bold flex items-center gap-1.5">
-                  <Mic size={14} style={{ color: "var(--accent-gold)" }} /> Modelos de Voz (TTS) y Transcripción (Opcional)
-                </h3>
+                  <Mic size={14} style={{ color: "var(--accent-gold)" }} /> {tx("Modelos de Voz (TTS) y Transcripción (Opcional)")}{" "}</h3>
                 <p className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>
-                  Elige tu motor de voz por defecto y, si deseas narración neuronal 100% offline, descarga ahora un modelo Piper o Kokoro.
-                </p>
+                  {tx("Elige tu motor de voz por defecto y, si deseas narración neuronal 100% offline, descarga ahora un modelo Piper o Kokoro.")}{" "}</p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                  Proveedor de Voz TTS predeterminado
-                  <select
+                  {tx("Proveedor de Voz TTS predeterminado")}{" "}<select
                     className="studio-input"
                     value={defaultTtsProvider}
                     onChange={(e) => setDefaultTtsProvider(e.target.value)}
                   >
                     <option value="windows_sapi" style={{ background: "#14161c", color: "#f3f4f6" }}>
-                      Voz del Sistema / Windows SAPI (Instantáneo)
-                    </option>
+                      {tx("Voz del Sistema / Windows SAPI (Instantáneo)")}{" "}</option>
+                    <option value="edge_tts" style={{ background: "#14161c", color: "#f3f4f6" }}>
+                      {tx("Edge-TTS (Microsoft Neural Gratis)")}{" "}</option>
+                    <option value="huggingface" style={{ background: "#14161c", color: "#f3f4f6" }}>
+                      {tx("Hugging Face TTS Hub (BETA · Local / Gated)")}{" "}</option>
+                    <option value="gemini_tts" style={{ background: "#14161c", color: "#f3f4f6" }}>
+                      {tx("Google Gemini TTS (API Key en Ajustes)")}{" "}</option>
+                    <option value="google_cloud_tts" style={{ background: "#14161c", color: "#f3f4f6" }}>
+                      {tx("Google Cloud TTS (Chirp 3 HD)")}{" "}</option>
                     <option value="piper" style={{ background: "#14161c", color: "#f3f4f6" }}>
-                      Piper ONNX (Offline Rápido)
-                    </option>
+                      {tx("Piper ONNX (Offline Rápido)")}{" "}</option>
                     <option value="kokoro" style={{ background: "#14161c", color: "#f3f4f6" }}>
-                      Kokoro-82M (Offline Neural)
-                    </option>
+                      {tx("Kokoro-82M (Offline Neural)")}{" "}</option>
                     <option value="elevenlabs" style={{ background: "#14161c", color: "#f3f4f6" }}>
-                      ElevenLabs (API Key en Ajustes)
-                    </option>
+                      {tx("ElevenLabs (API Key en Ajustes)")}{" "}</option>
                     <option value="openai" style={{ background: "#14161c", color: "#f3f4f6" }}>
-                      OpenAI TTS / Compatible
-                    </option>
+                      {tx("OpenAI TTS / Compatible")}{" "}</option>
                   </select>
                 </label>
 
                 <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
-                  Modelo Whisper local para subtítulos automáticos
-                  <select
+                  {tx("Modelo Whisper local para subtítulos automáticos")}{" "}<select
                     className="studio-input"
                     value={whisperModel}
                     onChange={(e) => setWhisperModel(e.target.value as OnboardingPreferences["whisperModel"])}
                   >
                     <option value="tiny" style={{ background: "#14161c", color: "#f3f4f6" }}>
-                      tiny (~75 MB · Ultra rápido)
-                    </option>
+                      {tx("tiny (~75 MB · Ultra rápido)")}{" "}</option>
                     <option value="base" style={{ background: "#14161c", color: "#f3f4f6" }}>
-                      base (~145 MB · Equilibrado)
-                    </option>
+                      {tx("base (~145 MB · Equilibrado)")}{" "}</option>
                     <option value="small" style={{ background: "#14161c", color: "#f3f4f6" }}>
-                      small (~480 MB · Recomendado ES/EN)
-                    </option>
+                      {tx("small (~480 MB · Recomendado ES/EN)")}{" "}</option>
                     <option value="medium" style={{ background: "#14161c", color: "#f3f4f6" }}>
-                      medium (~1.5 GB · Máxima precisión)
-                    </option>
+                      {tx("medium (~1.5 GB · Máxima precisión)")}{" "}</option>
                   </select>
                 </label>
               </div>
@@ -877,8 +870,7 @@ export const OnboardingWizard: React.FC = () => {
                 style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
               >
                 <div className="text-[11px] font-semibold" style={{ color: "var(--text-primary)" }}>
-                  Descargar voces neuronales offline (opcional · puedes hacerlo luego en Ajustes › Voz TTS)
-                </div>
+                  {tx("Descargar voces neuronales offline (opcional · puedes hacerlo luego en Ajustes › Voz TTS)")}{" "}</div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[190px] overflow-y-auto pr-0.5">
                   {[
                     ...(piperProvider?.installableModels ?? []).map((m) => ({ ...m, provider: "piper" as const })),
@@ -895,7 +887,7 @@ export const OnboardingWizard: React.FC = () => {
                           style={{ background: "rgba(0,0,0,0.24)" }}
                         >
                           <div className="min-w-0">
-                            <div className="font-medium truncate">{m.name}</div>
+                            <div className="font-medium truncate">{tx(m.name)}</div>
                             <div className="text-[9.5px] font-mono-code" style={{ color: "var(--text-muted)" }}>
                               {m.provider} · {m.language} · {m.sizeLabel}
                             </div>
@@ -905,8 +897,7 @@ export const OnboardingWizard: React.FC = () => {
                               className="text-[9.5px] font-mono-code px-2 py-0.5 rounded shrink-0"
                               style={{ background: "rgba(52,211,153,0.18)", color: "#6ee7b7" }}
                             >
-                              Instalado
-                            </span>
+                              {tx("Instalado")}{" "}</span>
                           ) : (
                             <button
                               type="button"
@@ -915,7 +906,7 @@ export const OnboardingWizard: React.FC = () => {
                               className="studio-btn studio-btn-accent !py-1 !px-2 !text-[10px] shrink-0"
                             >
                               {busy ? <Loader2 size={11} className="animate-spin" /> : <Download size={11} />}
-                              {busy ? "Bajando…" : "Instalar"}
+                              {busy ? tx("Bajando…") : tx("Instalar")}
                             </button>
                           )}
                         </div>
@@ -931,11 +922,9 @@ export const OnboardingWizard: React.FC = () => {
             <div className="flex flex-col gap-3.5">
               <div>
                 <h3 className="text-[14px] font-bold flex items-center gap-1.5">
-                  <Wifi size={14} style={{ color: "var(--accent-teal)" }} /> Red Local, Túneles Remotos y MCP (Opcional)
-                </h3>
+                  <Wifi size={14} style={{ color: "var(--accent-teal)" }} /> {tx("Red Local, Túneles Remotos y MCP (Opcional)")}{" "}</h3>
                 <p className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>
-                  Por defecto Storia Studio se mantiene 100% local y privado. Activa LAN o instala un túnel HTTPS solo si quieres controlar el estudio desde tu móvil o desde una IA externa.
-                </p>
+                  {tx("Por defecto Storia Studio se mantiene 100% local y privado. Activa LAN o instala un túnel HTTPS solo si quieres controlar el estudio desde tu móvil o desde una IA externa.")}{" "}</p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -948,10 +937,9 @@ export const OnboardingWizard: React.FC = () => {
                     border: `1.5px solid ${accessMode === "local" ? "var(--accent-primary)" : "var(--border-subtle)"}`,
                   }}
                 >
-                  <div className="text-[12px] font-semibold">Solo este equipo (Recomendado)</div>
+                  <div className="text-[12px] font-semibold">{tx("Solo este equipo (Recomendado)")}</div>
                   <div className="text-[10.5px] mt-0.5" style={{ color: "var(--text-muted)" }}>
-                    Máxima privacidad en localhost. Los túneles HTTPS siguen funcionando si decides activarlos.
-                  </div>
+                    {tx("Máxima privacidad en localhost. Los túneles HTTPS siguen funcionando si decides activarlos.")}{" "}</div>
                 </button>
                 <button
                   type="button"
@@ -962,10 +950,9 @@ export const OnboardingWizard: React.FC = () => {
                     border: `1.5px solid ${accessMode === "lan" ? "var(--accent-teal)" : "var(--border-subtle)"}`,
                   }}
                 >
-                  <div className="text-[12px] font-semibold">Red Wi-Fi Local (LAN)</div>
+                  <div className="text-[12px] font-semibold">{tx("Red Wi-Fi Local (LAN)")}</div>
                   <div className="text-[10.5px] mt-0.5" style={{ color: "var(--text-muted)" }}>
-                    Permite abrir el editor desde tu teléfono, tablet u otra PC en la misma red local.
-                  </div>
+                    {tx("Permite abrir el editor desde tu teléfono, tablet u otra PC en la misma red local.")}{" "}</div>
                 </button>
               </div>
 
@@ -975,8 +962,7 @@ export const OnboardingWizard: React.FC = () => {
                 style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
               >
                 <div className="text-[11.5px] font-semibold flex items-center gap-1.5">
-                  <Cloud size={13} style={{ color: "var(--accent-primary)" }} /> Proveedor de túnel HTTPS (opcional)
-                </div>
+                  <Cloud size={13} style={{ color: "var(--accent-primary)" }} /> {tx("Proveedor de túnel HTTPS (opcional)")}{" "}</div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {(["ngrok", "cloudflare"] as const).map((prov) => {
                     const installed =
@@ -1002,7 +988,7 @@ export const OnboardingWizard: React.FC = () => {
                             {prov === "ngrok" ? "ngrok" : "Cloudflare Tunnel"}
                           </div>
                           <div className="text-[10px]" style={{ color: installed ? "#6ee7b7" : "var(--text-muted)" }}>
-                            {installed ? "Binario instalado" : "No instalado"}
+                            {installed ? tx("Binario instalado") : tx("No instalado")}
                           </div>
                         </button>
                         {!installed && (
@@ -1017,8 +1003,7 @@ export const OnboardingWizard: React.FC = () => {
                             ) : (
                               <Download size={11} />
                             )}
-                            Instalar
-                          </button>
+                            {tx("Instalar")}{" "}</button>
                         )}
                       </div>
                     );
@@ -1031,8 +1016,7 @@ export const OnboardingWizard: React.FC = () => {
                       checked={tunnelAutoStart}
                       onChange={(e) => setTunnelAutoStart(e.target.checked)}
                     />
-                    Iniciar túnel automáticamente al abrir Storia Studio
-                  </label>
+                    {tx("Iniciar túnel automáticamente al abrir Storia Studio")}{" "}</label>
                 )}
               </div>
 
@@ -1042,24 +1026,21 @@ export const OnboardingWizard: React.FC = () => {
                 style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
               >
                 <div className="font-semibold flex items-center gap-1.5">
-                  <Shield size={13} style={{ color: "var(--accent-gold)" }} /> Protocolo MCP para IAs (ChatGPT, Claude, Gemini, Codex)
-                </div>
+                  <Shield size={13} style={{ color: "var(--accent-gold)" }} /> {tx("Protocolo MCP para IAs (ChatGPT, Claude, Gemini, Codex)")}{" "}</div>
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={mcpHttpEnabled}
                     onChange={(e) => setMcpHttpEnabled(e.target.checked)}
                   />
-                  Habilitar endpoint Streamable HTTP <code className="font-mono-code">/mcp</code> + OAuth 2.1
-                </label>
+                  {tx("Habilitar endpoint Streamable HTTP")}{" "}<code className="font-mono-code">/mcp</code> {tx("+ OAuth 2.1")}{" "}</label>
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={mcpAuthEnabled}
                     onChange={(e) => setMcpAuthEnabled(e.target.checked)}
                   />
-                  Exigir autenticación Zero-Trust (Bearer Token / OAuth / Cookie móvil HttpOnly) en túneles remotos
-                </label>
+                  {tx("Exigir autenticación Zero-Trust (Bearer Token / OAuth / Cookie móvil HttpOnly) en túneles remotos")}{" "}</label>
               </div>
             </div>
           )}
@@ -1069,11 +1050,9 @@ export const OnboardingWizard: React.FC = () => {
             <div className="flex flex-col gap-3.5">
               <div>
                 <h3 className="text-[14px] font-bold flex items-center gap-1.5">
-                  <CheckCircle2 size={15} style={{ color: "var(--accent-teal)" }} /> ¡Todo listo para empezar!
-                </h3>
+                  <CheckCircle2 size={15} style={{ color: "var(--accent-teal)" }} /> {tx("¡Todo listo para empezar!")}{" "}</h3>
                 <p className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>
-                  Revisa tu resumen inicial. Al finalizar, Storia Studio guardará tu configuración y no volverá a mostrar este asistente.
-                </p>
+                  {tx("Revisa tu resumen inicial. Al finalizar, Storia Studio guardará tu configuración y no volverá a mostrar este asistente.")}{" "}</p>
               </div>
 
               <div
@@ -1081,34 +1060,34 @@ export const OnboardingWizard: React.FC = () => {
                 style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
               >
                 <div className="flex justify-between gap-3">
-                  <span style={{ color: "var(--text-muted)" }}>Formato y tema:</span>
+                  <span style={{ color: "var(--text-muted)" }}>{tx("Formato y tema:")}</span>
                   <span className="font-mono-code font-semibold">
-                    {aspectRatio} · {resolution} @ {fps}fps · {theme === "dark" ? "Oscuro" : "Claro"} ({language.toUpperCase()})
+                    {aspectRatio} · {resolution} @ {fps}{tx("fps ·")}{" "}{theme === "dark" ? tx("Oscuro") : tx("Claro")} ({language.toUpperCase()})
                   </span>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <span style={{ color: "var(--text-muted)" }}>Proyectos:</span>
+                  <span style={{ color: "var(--text-muted)" }}>{tx("Proyectos:")}</span>
                   <span className="font-mono-code truncate max-w-[420px]">{projectsDir}</span>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <span style={{ color: "var(--text-muted)" }}>Modelos y caché:</span>
+                  <span style={{ color: "var(--text-muted)" }}>{tx("Modelos y caché:")}</span>
                   <span className="font-mono-code truncate max-w-[420px]">{modelsDir}</span>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <span style={{ color: "var(--text-muted)" }}>Librerías activas:</span>
-                  <span className="font-mono-code">{enabledCount} fuentes habilitadas</span>
+                  <span style={{ color: "var(--text-muted)" }}>{tx("Librerías activas:")}</span>
+                  <span className="font-mono-code">{enabledCount} {tx("fuentes habilitadas")}</span>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <span style={{ color: "var(--text-muted)" }}>Voz TTS &amp; Whisper:</span>
+                  <span style={{ color: "var(--text-muted)" }}>{tx("Voz TTS &amp; Whisper:")}</span>
                   <span className="font-mono-code">
                     {defaultTtsProvider} · Whisper {whisperModel}
                   </span>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <span style={{ color: "var(--text-muted)" }}>Red y Túnel:</span>
+                  <span style={{ color: "var(--text-muted)" }}>{tx("Red y Túnel:")}</span>
                   <span className="font-mono-code">
-                    {accessMode === "lan" ? "LAN" : "Solo Local"} · Túnel: {tunnelProvider} · MCP:{" "}
-                    {mcpHttpEnabled ? "Activo" : "Desactivado"}
+                    {accessMode === "lan" ? "LAN" : tx("Solo Local")} {tx("· Túnel:")}{" "}{tunnelProvider} · MCP:{" "}
+                    {mcpHttpEnabled ? tx("Activo") : tx("Desactivado")}
                   </span>
                 </div>
               </div>
@@ -1119,8 +1098,7 @@ export const OnboardingWizard: React.FC = () => {
                   checked={createStarterProject}
                   onChange={(e) => setCreateStarterProject(e.target.checked)}
                 />
-                Crear un proyecto inicial de muestra para explorar el editor inmediatamente
-              </label>
+                {tx("Crear un proyecto inicial de muestra para explorar el editor inmediatamente")}{" "}</label>
             </div>
           )}
         </div>
@@ -1136,11 +1114,10 @@ export const OnboardingWizard: React.FC = () => {
             onClick={() => setStep((s) => Math.max(0, s - 1))}
             className="studio-btn !py-1.5 !px-3.5 !text-[12px] disabled:opacity-40"
           >
-            <ArrowLeft size={13} /> Anterior
-          </button>
+            <ArrowLeft size={13} /> {tx("Anterior")}{" "}</button>
 
           <div className="text-[11px] font-mono-code" style={{ color: "var(--text-muted)" }}>
-            Paso {step + 1} de {STEPS.length}
+            {tx("Paso")}{" "}{step + 1} {tx("de")}{" "}{STEPS.length}
           </div>
 
           {step < STEPS.length - 1 ? (
@@ -1149,7 +1126,7 @@ export const OnboardingWizard: React.FC = () => {
               onClick={() => setStep((s) => Math.min(STEPS.length - 1, s + 1))}
               className="studio-btn studio-btn-accent !py-1.5 !px-4 !text-[12px] font-semibold"
             >
-              Siguiente <ArrowRight size={13} />
+              {tx("Siguiente")}{" "}<ArrowRight size={13} />
             </button>
           ) : (
             <button
@@ -1159,7 +1136,7 @@ export const OnboardingWizard: React.FC = () => {
               className="studio-btn studio-btn-accent !py-1.5 !px-5 !text-[12px] font-semibold"
             >
               {finishing ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
-              {finishing ? "Guardando…" : "Finalizar y abrir Storia Studio"}
+              {finishing ? tx("Guardando…") : tx("Finalizar y abrir Storia Studio")}
             </button>
           )}
         </div>

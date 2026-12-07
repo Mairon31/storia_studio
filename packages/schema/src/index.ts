@@ -12,3 +12,4 @@ export * from "./patches.js";
 export * from "./receipts.js";
 export * from "./demo.js";
 export * from "./legacyImporter.js";
+export * from "./publisher.js";

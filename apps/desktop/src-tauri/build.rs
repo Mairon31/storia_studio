@@ -11,6 +11,12 @@ const APP_COMMANDS: &[&str] = &[
     "pick_media_files",
     "install_update_and_restart",
     "get_desktop_build_info",
+    "set_desktop_language",
+    "get_close_to_tray",
+    "set_close_to_tray",
+    "publisher_open_oauth_browser",
+    "publisher_set_tray_badge",
+    "publisher_get_desktop_info",
 ];
 
 fn git_stdout(args: &[&str]) -> String {

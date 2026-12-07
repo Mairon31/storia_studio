@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import { computed } from "vue";
+import { useData } from "vitepress";
+
+type LocaleCode = "en" | "es" | "pt" | "fr";
+
 const props = withDefaults(
   defineProps<{
     videoId?: string;
@@ -7,11 +12,79 @@ const props = withDefaults(
   }>(),
   {
     videoId: "z7JmIlhiaOs",
-    title: "La máquina del tiempo que te impide regresar",
-    subtitle:
-      "Video de prueba ensamblado en Storia Studio (9:16 vertical, 1m 22s) con narrativa animada, subtítulos dinámicos, música y SFX.",
   },
 );
+
+const { lang } = useData();
+
+const locale = computed<LocaleCode>(() => {
+  const code = (lang.value || "en").slice(0, 2).toLowerCase();
+  if (code === "es" || code === "pt" || code === "fr") return code;
+  return "en";
+});
+
+const COPY: Record<
+  LocaleCode,
+  {
+    tag: string;
+    defaultTitle: string;
+    defaultSubtitle: string;
+    formatLabel: string;
+    formatVal: string;
+    durationLabel: string;
+    pipelineLabel: string;
+    cta: string;
+  }
+> = {
+  en: {
+    tag: "LIVE TEST · 9:16 SHORTS",
+    defaultTitle: "The time machine that won't let you return",
+    defaultSubtitle:
+      "Real test video assembled in Storia Studio (9:16 vertical, 1m 22s) with animated narrative, dynamic subtitles, music, and SFX.",
+    formatLabel: "Format",
+    formatVal: "9:16 Vertical",
+    durationLabel: "Duration",
+    pipelineLabel: "Pipeline",
+    cta: "Watch on YouTube Shorts",
+  },
+  es: {
+    tag: "PRUEBA REAL · 9:16 SHORTS",
+    defaultTitle: "La máquina del tiempo que te impide regresar",
+    defaultSubtitle:
+      "Video de prueba ensamblado en Storia Studio (9:16 vertical, 1m 22s) con narrativa animada, subtítulos dinámicos, música y SFX.",
+    formatLabel: "Formato",
+    formatVal: "9:16 Vertical",
+    durationLabel: "Duración",
+    pipelineLabel: "Pipeline",
+    cta: "Ver en YouTube Shorts",
+  },
+  pt: {
+    tag: "TESTE REAL · 9:16 SHORTS",
+    defaultTitle: "A máquina do tempo que impede você de voltar",
+    defaultSubtitle:
+      "Vídeo real de teste montado no Storia Studio (9:16 vertical, 1m 22s) com narrativa animada, legendas dinâmicas, música e SFX.",
+    formatLabel: "Formato",
+    formatVal: "9:16 Vertical",
+    durationLabel: "Duração",
+    pipelineLabel: "Pipeline",
+    cta: "Ver no YouTube Shorts",
+  },
+  fr: {
+    tag: "TEST RÉEL · 9:16 SHORTS",
+    defaultTitle: "La machine à remonter le temps sans retour",
+    defaultSubtitle:
+      "Vidéo de test réelle assemblée dans Storia Studio (9:16 vertical, 1m 22s) avec narration animée, sous-titres dynamiques, musique et SFX.",
+    formatLabel: "Format",
+    formatVal: "9:16 Vertical",
+    durationLabel: "Durée",
+    pipelineLabel: "Pipeline",
+    cta: "Voir sur YouTube Shorts",
+  },
+};
+
+const t = computed(() => COPY[locale.value]);
+const resolvedTitle = computed(() => props.title || t.value.defaultTitle);
+const resolvedSubtitle = computed(() => props.subtitle || t.value.defaultSubtitle);
 
 const embedUrl = `https://www.youtube-nocookie.com/embed/${props.videoId}?rel=0&modestbranding=1`;
 const shortsUrl = `https://www.youtube.com/shorts/${props.videoId}`;
@@ -23,7 +96,7 @@ const shortsUrl = `https://www.youtube.com/shorts/${props.videoId}`;
       <div class="st-demo-frame">
         <iframe
           :src="embedUrl"
-          :title="title"
+          :title="resolvedTitle"
           loading="lazy"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
           referrerpolicy="strict-origin-when-cross-origin"
@@ -33,21 +106,21 @@ const shortsUrl = `https://www.youtube.com/shorts/${props.videoId}`;
     </div>
 
     <div class="st-demo-info">
-      <span class="st-demo-tag">PRUEBA REAL · 9:16 SHORTS</span>
-      <h3 class="st-demo-title">{{ title }}</h3>
-      <p class="st-demo-desc">{{ subtitle }}</p>
+      <span class="st-demo-tag">{{ t.tag }}</span>
+      <h3 class="st-demo-title">{{ resolvedTitle }}</h3>
+      <p class="st-demo-desc">{{ resolvedSubtitle }}</p>
 
       <div class="st-demo-specs">
         <div class="st-demo-spec">
-          <span>Formato</span>
-          <strong>9:16 Vertical</strong>
+          <span>{{ t.formatLabel }}</span>
+          <strong>{{ t.formatVal }}</strong>
         </div>
         <div class="st-demo-spec">
-          <span>Duración</span>
+          <span>{{ t.durationLabel }}</span>
           <strong>01:22</strong>
         </div>
         <div class="st-demo-spec">
-          <span>Pipeline</span>
+          <span>{{ t.pipelineLabel }}</span>
           <strong>Storia Studio + MCP</strong>
         </div>
       </div>
@@ -58,7 +131,7 @@ const shortsUrl = `https://www.youtube.com/shorts/${props.videoId}`;
         target="_blank"
         rel="noopener noreferrer"
       >
-        <span>Ver en YouTube Shorts</span>
+        <span>{{ t.cta }}</span>
         <span aria-hidden="true">↗</span>
       </a>
     </div>

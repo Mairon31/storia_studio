@@ -119,6 +119,28 @@ describe("@storia/server — REST API & project persistence", () => {
     const diskJson = JSON.parse(await fs.readFile(path.join(tmpDir, "test_reel_01", "project.json"), "utf8"));
     expect(diskJson.name).toBe("Episodum Reel Editado");
 
+    // Verify project list includes preview metadata (falling back to uploaded SVG asset)
+    const listedBefore = await app.inject({ method: "GET", url: "/api/projects" });
+    expect(listedBefore.statusCode).toBe(200);
+    const summaryBefore = listedBefore.json().projects.find((p: { id: string }) => p.id === "test_reel_01");
+    expect(summaryBefore?.preview?.coverKind).toBe("asset");
+    expect(summaryBefore?.preview?.coverUrl).toContain("/api/projects/test_reel_01/cover");
+
+    // Save a captured JPEG cover and verify serving + upgraded coverKind
+    const tinyPngBase64 =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const savedCover = await app.inject({
+      method: "POST",
+      url: "/api/projects/test_reel_01/cover",
+      payload: { dataUrl: `data:image/png;base64,${tinyPngBase64}` },
+    });
+    expect(savedCover.statusCode).toBe(200);
+    expect(savedCover.json().coverKind).toBe("captured");
+
+    const servedCover = await app.inject({ method: "GET", url: "/api/projects/test_reel_01/cover" });
+    expect(servedCover.statusCode).toBe(200);
+    expect(servedCover.headers["content-type"]).toContain("image/png");
+
     // Duplicate ID rejected with 409
     const dup = await app.inject({
       method: "POST",

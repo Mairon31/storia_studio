@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Download, ExternalLink, Loader2, RefreshCw, Sparkles, X } from "lucide-react";
 import { studioApi, UpdateStatusPayload } from "../lib/api";
 import { useStudioStore } from "../store/useStudioStore";
+import { tx, useUiText } from "../i18n";
 
 type TauriGlobal = {
   core?: {
@@ -16,6 +18,8 @@ function getTauriInvoke(): (<T = unknown>(cmd: string, args?: Record<string, unk
 }
 
 export const UpdateBanner: React.FC = () => {
+  useUiText();
+  const { t } = useTranslation();
   const onboardingOpen = useStudioStore((s) => s.onboardingOpen);
   const setSettingsModalOpen = useStudioStore((s) => s.setSettingsModalOpen);
   const setSettingsSection = useStudioStore((s) => s.setSettingsSection);
@@ -86,7 +90,7 @@ export const UpdateBanner: React.FC = () => {
     if (!invoke) return;
     setInstalling(true);
     if (dl.installKind === "runtime") {
-      setBusyNotice("Aplicando actualización interna y reiniciando Storia Studio…");
+      setBusyNotice(tx("Aplicando actualización interna y reiniciando Storia Studio…"));
       try {
         await invoke("restart_server");
       } catch (err) {
@@ -100,14 +104,14 @@ export const UpdateBanner: React.FC = () => {
       setInstalling(false);
       return;
     }
-    setBusyNotice("Instalando actualización y reiniciando Storia Studio…");
+    setBusyNotice(tx("Instalando actualización y reiniciando Storia Studio…"));
     try {
       const willRestart = await invoke<boolean>("install_update_and_restart", {
         installerPath: dl.localPath,
       });
       if (!willRestart) {
         setInstalling(false);
-        setBusyNotice("Instalador abierto. Completa el asistente para finalizar la actualización.");
+        setBusyNotice(tx("Instalador abierto. Completa el asistente para finalizar la actualización."));
         window.setTimeout(() => setBusyNotice(null), 5000);
       }
     } catch (err) {
@@ -188,7 +192,7 @@ export const UpdateBanner: React.FC = () => {
           </div>
           <div className="min-w-0">
             <div className="text-[12px] font-bold flex items-center gap-1.5 flex-wrap">
-              <span>{isNightly ? "Actualización Nightly disponible" : "Nueva versión estable"}</span>
+              <span>{isNightly ? t("updates.bannerNightlyTitle") : t("updates.bannerStableTitle")}</span>
               <span
                 className="text-[9.5px] font-mono-code px-1.5 py-0.5 rounded-full"
                 style={{
@@ -213,7 +217,7 @@ export const UpdateBanner: React.FC = () => {
           className="p-1 rounded-lg hover:bg-white/10 cursor-pointer shrink-0"
           style={{ color: "var(--text-muted)" }}
           onClick={() => updateKey && setDismissedKey(updateKey)}
-          title="Recordar más tarde"
+          title={tx("Recordar más tarde")}
         >
           <X size={13} />
         </button>
@@ -224,10 +228,10 @@ export const UpdateBanner: React.FC = () => {
           <div className="flex items-center justify-between text-[10px] font-mono-code" style={{ color: "var(--text-secondary)" }}>
             <span>
               {download.phase === "extracting"
-                ? "Aplicando archivos internos…"
+                ? t("updates.extracting")
                 : download.phase === "verifying"
-                  ? "Verificando SHA-256…"
-                  : "Descargando actualización…"}
+                  ? t("updates.verifying")
+                  : t("updates.downloading")}
             </span>
             <span>{download.percent}%</span>
           </div>
@@ -262,7 +266,7 @@ export const UpdateBanner: React.FC = () => {
             setSettingsModalOpen(true);
           }}
         >
-          Ajustes de canal
+          {t("updates.channelSettings")}
         </button>
 
         <div className="flex items-center gap-1.5">
@@ -272,7 +276,7 @@ export const UpdateBanner: React.FC = () => {
             disabled={isDownloading || installing}
             onClick={() => updateKey && setDismissedKey(updateKey)}
           >
-            Más tarde
+            {t("updates.later")}
           </button>
           <button
             type="button"
@@ -288,12 +292,12 @@ export const UpdateBanner: React.FC = () => {
               <ExternalLink size={11} />
             )}
             {installing
-              ? "Reiniciando…"
+              ? t("updates.restarting")
               : isDownloading
                 ? `${download.percent}%`
                 : isDesktop
-                  ? "Actualizar y reiniciar"
-                  : "Ver descarga"}
+                  ? t("updates.updateAndRestart")
+                  : t("updates.openReleases")}
           </button>
         </div>
       </div>

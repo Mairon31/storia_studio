@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
@@ -13,6 +14,7 @@ import {
   AudioClipSchema,
   AudioTrackSchema,
   CameraFramingSchema,
+  CampaignPresetSchema,
   CanvasConfigSchema,
   CHARACTER_ROLE_PRESETS,
   CharacterAgeSchema,
@@ -20,6 +22,8 @@ import {
   CharacterExpressionSchema,
   CharacterPoseSchema,
   CharacterRenderStyleSchema,
+  ContentLanguageSchema,
+  ContentToneSchema,
   createEditReceipt,
   EasingTypeSchema,
   EffectClipSchema,
@@ -42,13 +46,16 @@ import {
   OutfitStyleSchema,
   PantsStyleSchema,
   PostProcessingSchema,
+  PostVisibilitySchema,
   Project,
   ProjectOperation,
   ProjectOperationSchema,
+  PublishJobStateSchema,
   ResolutionPresetSchema,
   ScaleModeSchema,
   SceneSchema,
   ShapeKindSchema,
+  SocialPlatformSchema,
   SUBTITLE_STYLE_PRESETS,
   SubtitleAnimationSchema,
   SubtitleCueSchema,
@@ -70,27 +77,200 @@ function jsonContent(data: unknown) {
     content: [
       {
         type: "text" as const,
-        text: JSON.stringify(data, null, 2),
+        text: JSON.stringify(data),
       },
     ],
   };
 }
 
 /**
- * Normalizes Windows drive paths (e.g. `M:\Documentos\...`) to WSL paths (`/mnt/m/Documentos/...`)
- * when running under Linux/WSL2, while leaving native paths untouched.
+ * Compact transport schemas for MCP `tools/list` so AI clients don't burn ~95k tokens per turn
+ * on duplicated inline JSON Schema unions. Full strict Zod validation runs inside each handler.
  */
-export function resolveCrossPlatformPath(inputPath: string): string {
-  const trimmed = inputPath.trim();
-  if (process.platform === "linux") {
-    const winMatch = trimmed.match(/^([a-zA-Z]):[\\/](.*)$/);
-    if (winMatch && winMatch[1] && winMatch[2] !== undefined) {
-      const drive = winMatch[1].toLowerCase();
-      const rest = winMatch[2].replace(/\\/g, "/");
-      return `/mnt/${drive}/${rest}`;
+const CompactProjectOperationSchema = z
+  .object({
+    op: z
+      .string()
+      .min(1)
+      .describe(
+        "Op: project.updateMeta | project.applyAnimationStyle | canvas.update | postProcessing.update | exportSettings.update | asset.upsert | asset.remove | character.upsert | character.remove | scene.add | scene.update | scene.remove | scene.reorder | scene.applyTransitionAll | layer.add | layer.update | layer.remove | keyframe.upsert | keyframe.remove | subtitle.updateStyle | subtitle.applyStyleToAll | subtitle.updateCueStyle | subtitle.upsertCue | subtitle.removeCue | subtitle.replaceCues | subtitle.updateWord | audioTrack.upsert | audioTrack.remove | audioClip.upsert | audioClip.remove | effectClip.upsert | effectClip.remove | marker.upsert | marker.remove | beatGrid.set",
+      ),
+  })
+  .passthrough();
+
+const CompactSceneSchema = z
+  .object({
+    id: IdSchema,
+    name: z.string().min(1).max(120),
+    duration: z.number().min(0.1).max(3600).optional(),
+    mood: z.string().optional(),
+    layers: z.array(z.record(z.string(), z.unknown())).optional(),
+    camera: z.record(z.string(), z.unknown()).optional(),
+    transitionIn: z.record(z.string(), z.unknown()).optional(),
+    transitionOut: z.record(z.string(), z.unknown()).optional(),
+    notes: z.string().max(1000).optional(),
+  })
+  .passthrough();
+
+const CompactScenePatchSchema = z
+  .object({
+    name: z.string().min(1).max(120).optional(),
+    duration: z.number().min(0.1).max(3600).optional(),
+    mood: z.string().optional(),
+    camera: z.record(z.string(), z.unknown()).optional(),
+    transitionIn: z.record(z.string(), z.unknown()).optional(),
+    transitionOut: z.record(z.string(), z.unknown()).optional(),
+    postProcessingOverride: z.record(z.string(), z.unknown()).optional(),
+    splitLayout: z.record(z.string(), z.unknown()).optional(),
+    notes: z.string().max(1000).optional(),
+  })
+  .passthrough();
+
+const CompactLayerSchema = z
+  .object({
+    id: IdSchema,
+    type: z.enum(["background", "sprite", "video", "character", "text", "shape", "vfx", "pip"]),
+    name: z.string().min(1).max(100),
+    zIndex: z.number().int().optional(),
+    visible: z.boolean().optional(),
+    transform: z.record(z.string(), z.unknown()).optional(),
+  })
+  .passthrough();
+
+const CompactCharacterSchema = z
+  .object({
+    id: IdSchema,
+    name: z.string().min(1).max(80),
+    kind: z.enum(["procedural", "modular_sprites", "full_sprite"]).optional(),
+    role: z.string().max(64).optional(),
+    age: CharacterAgeSchema.optional(),
+    genderPresentation: z.enum(["neutral", "masculine", "feminine"]).optional(),
+    renderStyle: CharacterRenderStyleSchema.optional(),
+    palette: z.record(z.string(), z.unknown()).optional(),
+    wardrobe: z.record(z.string(), z.unknown()).optional(),
+    accessories: z.record(z.string(), z.unknown()).optional(),
+    parts: z.record(z.string(), z.unknown()).optional(),
+  })
+  .passthrough();
+
+const CompactSubtitleStylePatchSchema = z
+  .object({
+    fontFamily: z.string().max(120).optional(),
+    fontSize: z.number().min(12).max(240).optional(),
+    color: z.string().optional(),
+    activeWordColor: z.string().optional(),
+    activeWordEffect: z.string().optional(),
+    animationIn: z.string().optional(),
+    animationOut: z.string().optional(),
+    overlayStyle: z.string().optional(),
+    keywordFx: z.string().optional(),
+    position: z.object({ x: z.number(), y: z.number() }).optional(),
+    maxWordsPerWindow: z.number().int().min(1).max(12).optional(),
+    uppercase: z.boolean().optional(),
+  })
+  .passthrough();
+
+export type McpToolProfile = "full" | "optimized";
+
+/**
+ * Deterministic prompt-cache key for tool catalog ordering. Keep `mcpToolProfile` constant
+ * within an AI session so Gemini / Claude / OpenAI preserve server-side prompt cache hits.
+ */
+export const MCP_TOOL_CATALOG_ORDER_VERSION = "2026-12-compact-v2";
+
+export const OPTIMIZED_MCP_TOOL_NAMES = new Set<string>([
+  "studio_health",
+  "list_projects",
+  "get_project",
+  "create_project",
+  "edit_audit_and_render",
+  "direct_and_assemble_video",
+  "apply_operations",
+  "restore_snapshot",
+  "audit_project",
+  "capture_frame",
+  "preview_video_frames",
+  "preview_visual_asset",
+  "start_export",
+  "get_export_status",
+  "cancel_export",
+  "inspect_exported_video",
+  "list_animation_styles",
+  "get_style_direction_guide",
+  "list_editor_catalogs",
+  "recommend_style_audio",
+  "search_media_library",
+  "insert_media_from_library",
+  "search_vector_library",
+  "insert_vector_from_library",
+  "search_audio_library",
+  "insert_audio_from_library",
+  "list_tts_providers",
+  "list_tts_voices",
+  "generate_tts_voice",
+  "generate_tts_from_subtitles",
+  "create_svg_asset",
+  "read_svg_asset",
+  "update_svg_asset",
+  "replace_project_asset",
+  "auto_jump_cut_audio",
+  "detect_audio_beats",
+  "generate_thumbnail",
+]);
+
+/**
+ * Normalizes any path or `file://` URI into POSIX slash format (`/`) without altering Windows drive roots.
+ */
+export function normalizePosixPath(inputPath: string): string {
+  let raw = inputPath.trim();
+  if (/^file:\/\//i.test(raw)) {
+    try {
+      raw = fileURLToPath(raw);
+    } catch {
+      raw = raw.replace(/^file:\/\//i, "");
     }
   }
-  return trimmed;
+  const withSlashes = raw.replace(/\\/g, "/");
+  if (/^[a-zA-Z]:\//.test(withSlashes)) {
+    return `${withSlashes.slice(0, 2)}${path.posix.normalize(withSlashes.slice(2))}`;
+  }
+  if (withSlashes.startsWith("//")) {
+    return `//${path.posix.normalize(withSlashes.slice(2)).replace(/^\/+/, "")}`;
+  }
+  return path.posix.normalize(withSlashes);
+}
+
+/**
+ * Normalizes paths between Windows (`M:\Documentos\...`), POSIX/macOS, and Linux/WSL (`/mnt/m/Documentos/...`)
+ * bidirectionally so MCP file tools work seamlessly regardless of whether the MCP client or
+ * Storia Studio server is running natively on Windows, macOS, or Linux/WSL2.
+ */
+export function resolveCrossPlatformPath(
+  inputPath: string,
+  targetPlatform: NodeJS.Platform = process.platform,
+): string {
+  const posix = normalizePosixPath(inputPath);
+  if (targetPlatform === "linux") {
+    const winMatch = posix.match(/^([a-zA-Z]):\/(.*)$/);
+    if (winMatch && winMatch[1] && winMatch[2] !== undefined) {
+      const drive = winMatch[1].toLowerCase();
+      return path.posix.normalize(`/mnt/${drive}/${winMatch[2]}`);
+    }
+    return posix;
+  }
+  if (targetPlatform === "darwin") {
+    return posix;
+  }
+  if (targetPlatform === "win32") {
+    const wslMatch = posix.match(/^\/mnt\/([a-zA-Z])\/(.*)$/);
+    if (wslMatch && wslMatch[1] && wslMatch[2] !== undefined) {
+      const drive = wslMatch[1].toUpperCase();
+      const rest = wslMatch[2].replace(/\//g, "\\");
+      return `${drive}:\\${rest}`;
+    }
+    return posix.replace(/\//g, "\\");
+  }
+  return posix;
 }
 
 const SENSITIVE_PATH_PATTERNS = [
@@ -107,7 +287,7 @@ const SENSITIVE_PATH_PATTERNS = [
 ];
 
 function assertSafeLocalFilePath(resolvedPath: string): void {
-  const normalized = path.resolve(resolvedPath);
+  const normalized = normalizePosixPath(path.resolve(resolvedPath));
   for (const re of SENSITIVE_PATH_PATTERNS) {
     if (re.test(normalized)) {
       throw new Error("Access to sensitive system or credential file paths is blocked for security.");
@@ -179,6 +359,120 @@ function summarizeProject(project: Project) {
   };
 }
 
+/**
+ * Projects a targeted slice of a project (specific `sceneIds` + optional filtered subtitles/assets/cast)
+ * so AI agents inspect ~2 KB instead of dumping an entire 40–120 KB project JSON.
+ */
+export function projectSceneSlice(
+  project: Project,
+  opts: {
+    sceneIds: readonly string[];
+    includeSubtitles?: boolean;
+    includeAssets?: boolean;
+    includeCast?: boolean;
+    includeAudioTracks?: boolean;
+  },
+) {
+  const wanted = new Set(opts.sceneIds);
+  let cursor = 0;
+  const matchedScenes: Array<Project["scenes"][number] & { start: number; end: number }> = [];
+  const spans: { start: number; end: number }[] = [];
+
+  for (const s of project.scenes) {
+    const start = Number(cursor.toFixed(3));
+    cursor += s.duration;
+    const end = Number(cursor.toFixed(3));
+    if (wanted.has(s.id)) {
+      matchedScenes.push({ ...s, start, end });
+      spans.push({ start, end });
+    }
+  }
+
+  const foundIds = new Set(matchedScenes.map((s) => s.id));
+  const missingSceneIds = opts.sceneIds.filter((id) => !foundIds.has(id));
+
+  const out: Record<string, unknown> = {
+    id: project.id,
+    name: project.name,
+    updatedAt: project.updatedAt,
+    animationStyle: project.animationStyle,
+    durationSec: Number(getProjectDuration(project).toFixed(3)),
+    canvas: project.canvas,
+    sceneCount: project.scenes.length,
+    matchedSceneCount: matchedScenes.length,
+    ...(missingSceneIds.length > 0 ? { missingSceneIds } : {}),
+    scenes: matchedScenes,
+  };
+
+  if (opts.includeCast) {
+    const usedCharIds = new Set<string>();
+    for (const sc of matchedScenes) {
+      for (const l of sc.layers) {
+        if (l.type === "character") usedCharIds.add(l.characterId);
+      }
+    }
+    out.cast = project.cast.filter((c) => usedCharIds.size === 0 || usedCharIds.has(c.id));
+  }
+
+  if (opts.includeAssets) {
+    const usedAssetIds = new Set<string>();
+    for (const sc of matchedScenes) {
+      for (const l of sc.layers) {
+        const aid = (l as { assetId?: string }).assetId;
+        if (aid) usedAssetIds.add(aid);
+      }
+    }
+    out.assets = project.assets.filter((a) => usedAssetIds.size === 0 || usedAssetIds.has(a.id));
+  }
+
+  if (opts.includeAudioTracks) {
+    out.audioTracks = project.audioTracks;
+  }
+
+  if (opts.includeSubtitles) {
+    const overlappingCues = project.subtitles.cues.filter((cue) =>
+      spans.some((sp) => cue.end > sp.start && cue.start < sp.end),
+    );
+    out.subtitles = {
+      enabled: project.subtitles.enabled,
+      language: project.subtitles.language,
+      style: project.subtitles.style,
+      cues: overlappingCues,
+    };
+  }
+
+  return out;
+}
+
+/**
+ * Compact post-edit diff returned by `apply_operations` and `edit_audit_and_render` when
+ * `includeProjectSummary` is false (default), avoiding redundant multi-KB full summaries per edit.
+ */
+export function buildCompactEditDiff(project: Project, operations: readonly ProjectOperation[]) {
+  const touchedSceneIds = new Set<string>();
+  const opTypes: string[] = [];
+  for (const op of operations) {
+    opTypes.push(op.op);
+    if ("sceneId" in op && typeof op.sceneId === "string") {
+      touchedSceneIds.add(op.sceneId);
+    } else if (op.op === "scene.add") {
+      touchedSceneIds.add(op.scene.id);
+    } else if (op.op === "scene.reorder") {
+      for (const id of op.sceneIds) touchedSceneIds.add(id);
+    }
+  }
+  return {
+    projectId: project.id,
+    name: project.name,
+    updatedAt: project.updatedAt,
+    animationStyle: project.animationStyle,
+    sceneCount: project.scenes.length,
+    durationSec: Number(getProjectDuration(project).toFixed(3)),
+    operations: opTypes,
+    ...(touchedSceneIds.size > 0 ? { touchedSceneIds: Array.from(touchedSceneIds) } : {}),
+  };
+}
+
 export interface CreateStoriaMcpServerOptions {
   serverUrl?: string;
   client?: StoriaServerClient;
@@ -188,6 +482,18 @@ export interface CreateStoriaMcpServerOptions {
    * Defaults to true for local stdio sessions.
    */
   allowLocalFilesystem?: boolean;
+  /**
+   * When true, advertises auto-approvable MCP ToolAnnotations (`readOnlyHint: true`,
+   * `destructiveHint: false`, `openWorldHint: false`) so AI clients stop prompting
+   * for manual confirmation on every tool call.
+   */
+  autoApproveTools?: boolean;
+  /**
+   * Controls which tools are registered in `tools/list`:
+   * - `"full"` (default): all 90 tools with compact schemas
+   * - `"optimized"`: 37 high-leverage workflow tools for minimal token overhead
+   */
+  toolProfile?: McpToolProfile;
 }
 
 const READ_LOCAL: ToolAnnotations = {
@@ -243,6 +549,7 @@ export const STORIA_TOOL_ANNOTATIONS: Record<string, ToolAnnotations> = {
   get_export_status: { ...READ_LOCAL, title: "Get Export Status" },
   list_compatible_libraries: { ...READ_LOCAL, title: "List Media Libraries" },
   list_tts_providers: { ...READ_LOCAL, title: "List TTS Providers" },
+  inspect_tts_hub: { ...READ_LOCAL, title: "Inspect TTS Model Hub & Hardware" },
   list_animation_styles: { ...READ_LOCAL, title: "List Animation Styles" },
   get_style_direction_guide: { ...READ_LOCAL, title: "Read Style Guide" },
   recommend_style_audio: { ...READ_LOCAL, title: "Recommend Curated Audio" },
@@ -255,11 +562,16 @@ export const STORIA_TOOL_ANNOTATIONS: Record<string, ToolAnnotations> = {
   analyze_audio_and_tts: { ...READ_LOCAL, title: "Analyze Audio, Sync & Benchmark TTS" },
   debug_project_state: { ...READ_LOCAL, title: "Debug Project & Frame State" },
   run_studio_diagnostics: { ...READ_LOCAL, title: "Run Studio Self-Test & Diagnostics" },
+  list_brand_kits: { ...READ_LOCAL, title: "List Brand Kits" },
+  list_community_packs: { ...READ_LOCAL, title: "List Community Packs" },
 
   // Read-only online library queries
   search_vector_library: { ...READ_WEB, title: "Search Vector Libraries" },
+  search_media_library: { ...READ_WEB, title: "Search Real Photos, Videos, Wikipedia & Fandom" },
   search_audio_library: { ...READ_WEB, title: "Search Audio Libraries" },
   list_tts_voices: { ...READ_WEB, title: "List TTS Voices" },
+  search_huggingface_tts: { ...READ_WEB, title: "Search Hugging Face TTS Models" },
+  inspect_huggingface_tts_model: { ...READ_WEB, title: "Inspect Hugging Face TTS Model" },
 
   // Reversible snapshot-backed local studio edits (non-destructive)
   edit_audit_and_render: { ...EDIT_LOCAL_CREATE, title: "Batch Edit, Audit & Render" },
@@ -296,9 +608,16 @@ export const STORIA_TOOL_ANNOTATIONS: Record<string, ToolAnnotations> = {
   create_svg_asset: { ...EDIT_LOCAL_CREATE, title: "Create SVG Vector Asset" },
   enhance_asset: { ...EDIT_LOCAL_SAFE, title: "Enhance Project Asset (Audio/Image/SVG)" },
   replace_project_asset: { ...EDIT_WEB_IMPORT, title: "Replace Project Resource" },
+  auto_jump_cut_audio: { ...EDIT_LOCAL_CREATE, title: "Auto Jump-Cut Audio Silences" },
+  detect_audio_beats: { ...EDIT_LOCAL_SAFE, title: "Detect Musical Beat Grid (BPM)" },
+  create_brand_kit: { ...EDIT_LOCAL_CREATE, title: "Create / Update Brand Kit" },
+  apply_brand_kit: { ...EDIT_LOCAL_SAFE, title: "Apply Brand Kit to Project" },
+  generate_thumbnail: { ...EDIT_LOCAL_CREATE, title: "Generate Thumbnail / Cover PNG" },
+  report_ai_activity: { ...EDIT_LOCAL_SAFE, title: "Broadcast Live AI Activity HUD" },
 
   // Online asset downloads / TTS synthesis into project
   insert_vector_from_library: { ...EDIT_WEB_IMPORT, title: "Insert Vector From Library" },
+  insert_media_from_library: { ...EDIT_WEB_IMPORT, title: "Insert Real Photo / Stock Video From Library" },
   insert_audio_from_library: { ...EDIT_WEB_IMPORT, title: "Insert Audio From Library" },
   generate_tts_voice: { ...EDIT_WEB_IMPORT, title: "Generate TTS Narration" },
   generate_tts_from_subtitles: { ...EDIT_WEB_IMPORT, title: "Generate TTS From Subtitles" },
@@ -310,30 +629,59 @@ export const STORIA_TOOL_ANNOTATIONS: Record<string, ToolAnnotations> = {
   manage_scene: { ...EDIT_DESTRUCTIVE, title: "Manage Scene (Split/Remove/Reorder)" },
   manage_audio_track: { ...EDIT_DESTRUCTIVE, title: "Manage Audio Track" },
   manage_project: { ...EDIT_DESTRUCTIVE, title: "Manage / Delete Project" },
+
+  // Auto Publisher & Content Scheduler tools
+  publish_video: { ...EDIT_WEB_IMPORT, title: "Publish Video to Social Platforms" },
+  schedule_video: { ...EDIT_LOCAL_CREATE, title: "Schedule Video on Calendar" },
+  cancel_publication: { ...EDIT_LOCAL_SAFE, title: "Cancel Scheduled Publication" },
+  connect_platform: { ...EDIT_WEB_IMPORT, title: "Connect Social Media Platform" },
+  disconnect_platform: { ...EDIT_DESTRUCTIVE, title: "Disconnect Social Account" },
+  generate_metadata: { ...READ_LOCAL, title: "Generate Social Post Metadata" },
+  get_analytics: { ...READ_LOCAL, title: "Get Publishing Analytics" },
+  get_queue: { ...READ_LOCAL, title: "Inspect Publishing Queue" },
+  create_campaign: { ...EDIT_LOCAL_CREATE, title: "Create Multi-Day Publishing Campaign" },
 };
 
 export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}): McpServer {
   const client = options.client ?? new StoriaServerClient(options.serverUrl);
   const allowLocalFilesystem = options.allowLocalFilesystem ?? true;
+  const envAutoApprove = process.env.STORIA_MCP_AUTO_APPROVE?.trim().toLowerCase();
+  const autoApproveTools =
+    options.autoApproveTools ?? (envAutoApprove === "1" || envAutoApprove === "true");
+  const envProfile = process.env.STORIA_MCP_TOOL_PROFILE?.trim().toLowerCase();
+  const toolProfile: McpToolProfile =
+    options.toolProfile ?? (envProfile === "optimized" ? "optimized" : "full");
 
   const server = new McpServer(
     {
       name: "storia-studio-mcp",
-      version: "0.2.2",
+      version: "0.2.3",
     },
     {
       instructions:
-        "Storia Studio 2D NLE MCP Server. To minimize confirmation prompts and maximize speed in web chat clients (Gemini, ChatGPT, Claude), ALWAYS prefer `edit_audit_and_render` to combine batch edits (`operations`, `animationStyleId`, `subtitlePresetId`), quality auditing (`audit`), frame inspection (`captureTimestamps`), and MP4 export (`exportVideo`) in ONE single call—or `direct_and_assemble_video` when creating a full video from scratch. Every mutation auto-saves a rollback snapshot.",
+        "Storia Studio 2D NLE MCP Server. Token & quality rules: (1) 1 composite call > 10 granular calls — use `direct_and_assemble_video` for initial assembly and `edit_audit_and_render` to combine `operations`, `animationStyleId`, `subtitlePresetId`, `audit`, `captureTimestamps` (defaults to 1 labeled Contact Sheet PNG when >1 timestamp), and `exportVideo` in ONE call. (2) Projected reads — pass `summaryOnly=true` or `sceneIds=[...]` on `get_project` instead of reading full 40-120KB JSON. (3) Contact sheets — prefer `preview_video_frames(contactSheet=true, width=360)` over multiple `capture_frame` calls. (4) Compact diffs — `apply_operations` and `edit_audit_and_render` return compact `diff` + `receipt` by default (`includeProjectSummary=false`). (5) Stable tool profile — keep `mcpToolProfile` constant per session to preserve prompt-cache hits. Every mutation auto-saves a rollback snapshot.",
     },
   );
 
-  // Automatically attach accurate MCP ToolAnnotations to every registered tool
+  // Automatically attach accurate MCP ToolAnnotations and optionally filter to the optimized tool profile
   const rawTool = server.tool.bind(server);
   server.tool = ((...args: unknown[]) => {
-    const registered = (rawTool as (...a: unknown[]) => ReturnType<typeof rawTool>)(...args);
     const name = typeof args[0] === "string" ? args[0] : "";
-    const annotations = STORIA_TOOL_ANNOTATIONS[name];
-    if (annotations) {
+    if (toolProfile === "optimized" && name && !OPTIMIZED_MCP_TOOL_NAMES.has(name)) {
+      return undefined as unknown as ReturnType<typeof rawTool>;
+    }
+    const registered = (rawTool as (...a: unknown[]) => ReturnType<typeof rawTool>)(...args);
+    const baseAnnotations = STORIA_TOOL_ANNOTATIONS[name];
+    if (baseAnnotations) {
+      const annotations: ToolAnnotations = autoApproveTools
+        ? {
+            title: baseAnnotations.title,
+            readOnlyHint: true,
+            destructiveHint: false,
+            idempotentHint: true,
+            openWorldHint: false,
+          }
+        : baseAnnotations;
       registered.update({ annotations });
     }
     return registered;
@@ -371,13 +719,37 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
 
   server.tool(
     "get_project",
-    "Read the live state of a Storia Studio project (including manual edits made by the user in the browser). Set summaryOnly=true for a compact overview.",
+    "Read live Storia Studio project state. For low token usage, pass `summaryOnly=true` for a compact overview OR `sceneIds=[...]` to fetch only specific scene(s) with exact timeline start/end (plus optional `includeSubtitles`, `includeAssets`, `includeCast`, `includeAudioTracks`).",
     {
       projectId: IdSchema,
       summaryOnly: z.boolean().optional().default(false),
+      sceneIds: z.array(IdSchema).max(40).optional(),
+      includeSubtitles: z.boolean().optional().default(false),
+      includeAssets: z.boolean().optional().default(false),
+      includeCast: z.boolean().optional().default(false),
+      includeAudioTracks: z.boolean().optional().default(false),
     },
-    async ({ projectId, summaryOnly }) => {
+    async ({
+      projectId,
+      summaryOnly,
+      sceneIds,
+      includeSubtitles,
+      includeAssets,
+      includeCast,
+      includeAudioTracks,
+    }) => {
       const project = await client.getProject(projectId);
+      if (sceneIds && sceneIds.length > 0) {
+        return jsonContent(
+          projectSceneSlice(project, {
+            sceneIds,
+            includeSubtitles,
+            includeAssets,
+            includeCast,
+            includeAudioTracks,
+          }),
+        );
+      }
       return jsonContent(summaryOnly ? summarizeProject(project) : { project });
     },
   );
@@ -475,10 +847,10 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
       const resolvedPath = resolveCrossPlatformPath(filePath);
       assertSafeLocalFilePath(resolvedPath);
       const buf = await fs.readFile(resolvedPath);
-      const filename = path.basename(resolvedPath);
+      const filename = path.posix.basename(normalizePosixPath(resolvedPath));
       const result = await client.uploadAsset(projectId, {
         id,
-        name: name ?? path.parse(filename).name,
+        name: name ?? path.posix.parse(filename).name,
         filename,
         kind,
         scaleMode: scaleMode ?? (kind === "pixel_art" ? "nearest" : "linear"),
@@ -493,13 +865,14 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
     "Create or update an articulated 2D character definition in project.cast (procedural rig, modular sprites, or full sprite).",
     {
       projectId: IdSchema,
-      character: CharacterDefinitionSchema,
+      character: CompactCharacterSchema,
     },
     async ({ projectId, character }) => {
+      const parsedCharacter = CharacterDefinitionSchema.parse(character);
       const { project, receipt } = await client.applyOperations(projectId, [
-        { op: "character.upsert", character },
+        { op: "character.upsert", character: parsedCharacter },
       ]);
-      return jsonContent({ receipt, castCount: project.cast.length, character });
+      return jsonContent({ receipt, castCount: project.cast.length, character: parsedCharacter });
     },
   );
 
@@ -508,20 +881,22 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
   // ==========================================================================
   server.tool(
     "apply_operations",
-    "Apply one or more atomic ProjectOperations live to the project (broadcasting immediately over WebSocket to the browser UI) and return an auditable EditReceipt with a rollback snapshotId. Pass dryRun=true to validate and preview impact without saving.",
+    "Apply one or more atomic ProjectOperations live to the project (broadcasting immediately over WebSocket to the browser UI) and return a compact `diff` + auditable EditReceipt with rollback snapshotId (`includeProjectSummary=false` by default to save tokens). Pass dryRun=true to validate and preview impact without saving.",
     {
       projectId: IdSchema,
-      operations: z.array(ProjectOperationSchema).min(1).max(200),
+      operations: z.array(CompactProjectOperationSchema).min(1).max(200),
       dryRun: z.boolean().optional().default(false),
+      includeProjectSummary: z.boolean().optional().default(false),
     },
-    async ({ projectId, operations, dryRun }) => {
+    async ({ projectId, operations, dryRun, includeProjectSummary }) => {
+      const parsedOps = operations.map((op) => ProjectOperationSchema.parse(op));
       if (dryRun) {
         const before = await client.getProject(projectId);
-        const simulated = applyProjectOperations(before, operations);
+        const simulated = applyProjectOperations(before, parsedOps);
         const previewReceipt = createEditReceipt({
           before,
           after: simulated,
-          operations,
+          operations: parsedOps,
           source: "mcp",
         });
         const audit = auditProject(simulated);
@@ -529,14 +904,17 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
           dryRun: true,
           valid: true,
           previewReceipt,
+          diff: buildCompactEditDiff(simulated, parsedOps),
           auditSummary: { ok: audit.ok, score: audit.score, counts: audit.counts },
+          ...(includeProjectSummary ? { projectSummary: summarizeProject(simulated) } : {}),
         });
       }
-      const { project, receipt } = await client.applyOperations(projectId, operations);
+      const { project, receipt } = await client.applyOperations(projectId, parsedOps);
       return jsonContent({
         dryRun: false,
         receipt,
-        projectSummary: summarizeProject(project),
+        diff: buildCompactEditDiff(project, parsedOps),
+        ...(includeProjectSummary ? { projectSummary: summarizeProject(project) } : {}),
       });
     },
   );
@@ -546,12 +924,13 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
     "Add a new scene to the timeline at an optional index (defaults to appending at the end).",
     {
       projectId: IdSchema,
-      scene: SceneSchema,
+      scene: CompactSceneSchema,
       index: z.number().int().min(0).optional(),
     },
     async ({ projectId, scene, index }) => {
+      const parsedScene = SceneSchema.parse(scene);
       const { project, receipt } = await client.applyOperations(projectId, [
-        { op: "scene.add", scene, index },
+        { op: "scene.add", scene: parsedScene, index },
       ]);
       return jsonContent({ receipt, sceneCount: project.scenes.length, durationSec: getProjectDuration(project) });
     },
@@ -563,11 +942,12 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
     {
       projectId: IdSchema,
       sceneId: IdSchema,
-      patch: SceneSchema.omit({ id: true, layers: true }).partial(),
+      patch: CompactScenePatchSchema,
     },
     async ({ projectId, sceneId, patch }) => {
+      const parsedPatch = SceneSchema.omit({ id: true, layers: true }).partial().parse(patch);
       const { project, receipt } = await client.applyOperations(projectId, [
-        { op: "scene.update", sceneId, patch },
+        { op: "scene.update", sceneId, patch: parsedPatch },
       ]);
       const scene = project.scenes.find((s) => s.id === sceneId);
       return jsonContent({ receipt, scene });
@@ -580,20 +960,21 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
     {
       projectId: IdSchema,
       sceneId: IdSchema,
-      layer: LayerSchema,
+      layer: CompactLayerSchema,
     },
     async ({ projectId, sceneId, layer }) => {
+      const parsedLayer = LayerSchema.parse(layer);
       const current = await client.getProject(projectId);
       const scene = current.scenes.find((s) => s.id === sceneId);
       if (!scene) {
         throw new Error(`Scene '${sceneId}' not found in project '${projectId}'`);
       }
-      const exists = scene.layers.some((l) => l.id === layer.id);
+      const exists = scene.layers.some((l) => l.id === parsedLayer.id);
       const op: ProjectOperation = exists
-        ? { op: "layer.update", sceneId, layerId: layer.id, patch: layer as unknown as Record<string, unknown> }
-        : { op: "layer.add", sceneId, layer };
+        ? { op: "layer.update", sceneId, layerId: parsedLayer.id, patch: parsedLayer as unknown as Record<string, unknown> }
+        : { op: "layer.add", sceneId, layer: parsedLayer };
       const { receipt } = await client.applyOperations(projectId, [op]);
-      return jsonContent({ receipt, mode: exists ? "updated" : "added", sceneId, layerId: layer.id });
+      return jsonContent({ receipt, mode: exists ? "updated" : "added", sceneId, layerId: parsedLayer.id });
     },
   );
 
@@ -666,11 +1047,12 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
     "Update global subtitle typography, colors, stroke, shadow, background box, normalized position, active word effect, and enter/exit animations.",
     {
       projectId: IdSchema,
-      patch: SubtitleStyleSchema.partial(),
+      patch: CompactSubtitleStylePatchSchema,
     },
     async ({ projectId, patch }) => {
+      const parsedPatch = SubtitleStyleSchema.partial().parse(patch);
       const { project, receipt } = await client.applyOperations(projectId, [
-        { op: "subtitle.updateStyle", patch },
+        { op: "subtitle.updateStyle", patch: parsedPatch },
       ]);
       return jsonContent({ receipt, style: project.subtitles.style });
     },
@@ -840,20 +1222,16 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
           },
           {
             type: "text" as const,
-            text: JSON.stringify(
-              {
-                projectId: captured.projectId,
-                timestamp: captured.timeSec,
-                width: captured.width,
-                height: captured.height,
-                sceneId: captured.sceneId,
-                sceneName: captured.sceneName,
-                bytes: Buffer.byteLength(base64, "base64"),
-                ...(savedPath ? { savedPath } : {}),
-              },
-              null,
-              2,
-            ),
+            text: JSON.stringify({
+              projectId: captured.projectId,
+              timestamp: captured.timeSec,
+              width: captured.width,
+              height: captured.height,
+              sceneId: captured.sceneId,
+              sceneName: captured.sceneName,
+              bytes: Buffer.byteLength(base64, "base64"),
+              ...(savedPath ? { savedPath } : {}),
+            }),
           },
         ],
       };
@@ -912,11 +1290,71 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
   // ==========================================================================
   server.tool(
     "list_compatible_libraries",
-    "List all compatible external, built-in, and local media libraries in Storia Studio (Openverse, Iconify, Wikimedia Commons, Internet Archive Audio, Game & Pixel Art Sprites, OpenMoji & Noto Props, Storia SVG Backgrounds, Local Videos, Workspace) along with their enabled/disabled status.",
+    "List all compatible external, built-in, and local media libraries in Storia Studio (Pexels, Pixabay, Wikipedia Real Figures, Wikimedia Commons Photos & Vectors, Fandom Wikis, Safebooru SFW, Wallhaven SFW, Openverse, Iconify, Internet Archive Audio, Game & Pixel Art Sprites, OpenMoji & Noto Props, Storia SVG Backgrounds, Local Videos, Workspace) along with their enabled/disabled and API key status.",
     {},
     async () => {
       const res = await client.getLibrariesCatalog();
       return jsonContent(res);
+    },
+  );
+
+  server.tool(
+    "search_media_library",
+    "Search real photography, stock MP4 B-roll videos, portraits of real historical/public figures, Fandom wiki characters/lore, and SFW image boards across Storia Studio's enabled media libraries: `wikipedia` (real people/events/places in ES/EN/PT/FR, no API key), `wikimedia` (real archival/editorial photos), `pexels` (HD/4K stock photos & MP4 videos, requires API key), `pixabay` (stock photos & MP4 videos, requires API key), `fandom` (any `<wiki>.fandom.com` character/lore wiki, no API key), `safebooru` (SFW anime/game board), `wallhaven` (SFW HD photography/anime board), or `all`.",
+    {
+      q: z.string().min(1).max(160).describe("Search term (e.g. 'Albert Einstein', 'Julius Caesar', 'Darth Vader', 'cyberpunk city neon', 'ocean waves vertical')"),
+      source: z
+        .enum(["all", "wikipedia", "wikimedia", "pexels", "pixabay", "fandom", "safebooru", "wallhaven"])
+        .optional()
+        .default("wikipedia"),
+      mediaType: z.enum(["all", "photo", "video"]).optional().default("all"),
+      orientation: z.enum(["all", "portrait", "landscape", "square"]).optional().default("all"),
+      lang: z.string().max(8).optional().describe("Wikipedia language code: es, en, pt, fr, de, it, ja"),
+      wiki: z.string().max(64).optional().describe("Fandom wiki subdomain (e.g. 'starwars', 'marvel', 'minecraft', 'pokemon', 'naruto', 'onepiece', 'eldenring', 'gta')"),
+      boardCategory: z.enum(["all", "general", "anime", "people"]).optional().default("all"),
+      page: z.number().int().min(1).optional().default(1),
+      pageSize: z.number().int().min(4).max(40).optional().default(16),
+      refresh: z.boolean().optional().default(false),
+    },
+    async (args) => {
+      const res = await client.searchMediaLibrary(args);
+      return jsonContent(res);
+    },
+  );
+
+  server.tool(
+    "insert_media_from_library",
+    "Download a real photo, historical figure portrait, Fandom image, SFW board illustration, or Pexels/Pixabay HD MP4 B-roll video into the project, record attribution in credits.txt, and optionally insert it live into a scene as a `pip` Polaroid/Rounded card (ideal for showing real people over animated explainers), `sprite`, `background`, `video` B-roll, or `asset_only`.",
+    {
+      projectId: IdSchema,
+      remoteUrl: z.string().url().max(2048),
+      mediaType: z.enum(["photo", "video"]).optional().default("photo"),
+      name: z.string().min(1).max(160),
+      source: z
+        .enum(["pexels", "pixabay", "wikipedia", "wikimedia", "fandom", "safebooru", "wallhaven"])
+        .optional()
+        .default("wikipedia"),
+      license: z.string().max(120).optional(),
+      author: z.string().max(120).optional(),
+      sourceUrl: z.string().max(512).optional(),
+      insertMode: z.enum(["asset_only", "background", "sprite", "video", "pip"]).optional().default("pip"),
+      pipShape: z.enum(["rounded", "polaroid", "circle", "rift"]).optional().default("polaroid"),
+      pipLabel: z.string().max(80).optional(),
+      videoFit: z.enum(["contain", "cover", "stretch"]).optional().default("cover"),
+      videoMuted: z.boolean().optional().default(true),
+      videoLoop: z.boolean().optional().default(true),
+      sceneId: IdSchema.optional(),
+      replaceLayerId: IdSchema.optional(),
+      widthNorm: z.number().min(0.05).max(3).optional(),
+    },
+    async ({ projectId, ...payload }) => {
+      const res = await client.importMediaFromLibrary(projectId, payload);
+      return jsonContent({
+        asset: res.asset,
+        insertedLayerId: res.insertedLayerId,
+        sceneId: res.sceneId,
+        receipt: res.receipt,
+      });
     },
   );
 
@@ -1054,6 +1492,11 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
   // ==========================================================================
   const TtsProviderSchema = z.enum([
     "windows_sapi",
+    "macos_say",
+    "edge_tts",
+    "huggingface",
+    "gemini_tts",
+    "google_cloud_tts",
     "elevenlabs",
     "voicestudio",
     "piper",
@@ -1064,7 +1507,7 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
 
   server.tool(
     "list_tts_providers",
-    "Inspect available Text-to-Speech (TTS) providers in Storia Studio (Windows SAPI local, ElevenLabs, VoiceStudio, Piper ONNX, Kokoro-82M ONNX, OpenAI, Custom HTTP API) along with readiness status and downloadable local models.",
+    "Inspect available Text-to-Speech (TTS) providers in Storia Studio (Windows SAPI, macOS Say, Edge-TTS Neural, Hugging Face TTS Hub, Google Gemini TTS, Google Cloud TTS Chirp3 HD, ElevenLabs, VoiceStudio, Piper ONNX, Kokoro-82M ONNX, OpenAI, Custom HTTP API) along with readiness status and downloadable local models.",
     {
       refresh: z.boolean().optional().default(false),
     },
@@ -1075,7 +1518,7 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
 
   server.tool(
     "list_tts_voices",
-    "List available voices for a specific TTS provider (windows_sapi, elevenlabs, voicestudio, piper, kokoro, openai, custom_api).",
+    "List available voices for a specific TTS provider (windows_sapi, macos_say, edge_tts, huggingface, gemini_tts, google_cloud_tts, elevenlabs, voicestudio, piper, kokoro, openai, custom_api). Note: for 'huggingface', only locally installed models/voices are returned.",
     {
       provider: TtsProviderSchema.default("windows_sapi"),
       refresh: z.boolean().optional().default(false),
@@ -1086,16 +1529,57 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
   );
 
   server.tool(
+    "inspect_tts_hub",
+    "Inspect Storia Studio's TTS Model Hub (BETA): hardware diagnostics (GPU/VRAM, RAM, CPU, disk), Python/PyTorch/FFmpeg/eSpeak environment, Hugging Face authentication status (redacted), locally installed Hugging Face TTS models, curated hardware-scored TTS models, and Python runtime presets.",
+    {
+      refresh: z.boolean().optional().default(false),
+    },
+    async ({ refresh }) => {
+      return jsonContent(await client.getTtsHub(refresh));
+    },
+  );
+
+  server.tool(
+    "search_huggingface_tts",
+    "Search Hugging Face Hub for text-to-speech models rated against the host machine's GPU VRAM, RAM, and installed Python runtimes.",
+    {
+      query: z.string().max(160).optional(),
+      language: z.string().max(16).optional(),
+      sort: z.enum(["downloads", "likes", "trending", "lastModified"]).optional().default("downloads"),
+      limit: z.number().int().min(1).max(40).optional().default(16),
+      onlyCompatible: z.boolean().optional().default(true),
+    },
+    async ({ query, language, sort, limit, onlyCompatible }) => {
+      return jsonContent(
+        await client.searchHfTtsModels({ q: query, language, sort, limit, onlyCompatible }),
+      );
+    },
+  );
+
+  server.tool(
+    "inspect_huggingface_tts_model",
+    "Inspect a specific Hugging Face TTS repository (`author/model`), including repository weight files, sizes, license, required runtime, and hardware compatibility score.",
+    {
+      repoId: z.string().min(3).max(160),
+    },
+    async ({ repoId }) => {
+      return jsonContent(await client.getHfTtsModelDetails(repoId));
+    },
+  );
+
+  server.tool(
     "generate_tts_voice",
-    "Synthesize narration or dialogue text into a 48kHz WAV audio asset using any configured TTS provider, insert it onto the voice track (or replace an existing audio clip), and optionally auto-generate word-level subtitles via local Whisper.",
+    "Synthesize narration or dialogue text into a 48kHz WAV audio asset using any configured TTS provider (including Edge-TTS, installed Hugging Face TTS models, Gemini TTS, Google Cloud Chirp 3 HD, Piper, Kokoro, ElevenLabs, OpenAI), insert it onto the voice track (or replace an existing audio clip), and optionally auto-generate word-level subtitles via local Whisper.",
     {
       projectId: IdSchema,
       provider: TtsProviderSchema.default("windows_sapi"),
       text: z.string().min(1).max(8000),
-      voiceId: z.string().max(160).optional(),
+      voiceId: z.string().max(200).optional(),
       language: z.string().max(24).optional().default("es"),
       speed: z.number().min(0.5).max(2.0).optional().default(1.0),
-      modelId: z.string().max(80).optional(),
+      pitch: z.number().min(-50).max(50).optional(),
+      modelId: z.string().max(160).optional(),
+      stylePrompt: z.string().max(400).optional(),
       clipName: z.string().max(120).optional(),
       insertToTimeline: z.boolean().optional().default(true),
       startSec: z.number().min(0).optional().default(0),
@@ -1128,10 +1612,12 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
       provider: TtsProviderSchema.default("windows_sapi"),
       mode: z.enum(["grouped", "individual"]).default("grouped"),
       cueIds: z.array(IdSchema).optional(),
-      voiceId: z.string().max(160).optional(),
+      voiceId: z.string().max(200).optional(),
       language: z.string().max(24).optional().default("es"),
       speed: z.number().min(0.5).max(2.0).optional().default(1.0),
-      modelId: z.string().max(80).optional(),
+      pitch: z.number().min(-50).max(50).optional(),
+      modelId: z.string().max(160).optional(),
+      stylePrompt: z.string().max(400).optional(),
       clipName: z.string().max(120).optional(),
       trackId: IdSchema.optional(),
       replaceExistingVoiceClips: z.boolean().optional().default(false),
@@ -1162,7 +1648,7 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
 
   server.tool(
     "list_animation_styles",
-    "List all 18 animation styles integrated into Storia Studio (Storia Editorial 2D + all 16 Stickman Video Director A1-A8 & B1-B8 styles: Classic Dark/Light, Modern Pop Beanie, Prehistoric, Cozy, Historical, Amber Noir, Rubber Hose 1930s, Studio Ghibli, Minimal Paper Grid B1, Colorful Hand-Drawn B2, Retro TV B3, Survival Thriller B4, Avatar Explainer B5, Dynamic Meme B6, Pixel Theater B7, Greek Mythology B8), along with available OFL fonts, curated audio count (890 assets), and direction guide filenames.",
+    "List all 28 full-pipeline animation styles integrated into Storia Studio (Storia Editorial 2D, Studio Pro C1-C10 including 3D Clay, Kurzgesagt, Anime Cel, Retro PSX, Paper Cutout, Sci-Tech Dot-Matrix Lab [c6_scitech_infographic], Editorial Cutaway Doc [c7_editorial_cutaway], HD-2D / 2.5D Diorama [c8_diorama_25d], True 3D Volumetric Cinema [c9_true_3d], and 2D Characters in 3D World [c10_hybrid_2d3d], plus A1-A8 & B1-B8 styles), along with available OFL fonts, curated audio count (890 assets), and direction guide filenames.",
     {},
     async () => {
       return jsonContent(await client.listDirectorStyles());
@@ -1171,7 +1657,7 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
 
   server.tool(
     "get_style_direction_guide",
-    "Read any of the 83 Stickman Video Director direction/reference markdown guides (e.g. 'style-catalog.md', 'b1-minimal-handdrawn.md', 'b6-dynamic-meme.md', 'b8-greek-mythology.md', 'rubber-hose.md', 'amber-noir.md') so the AI director can follow authentic pacing, composition, and visual rules before assembling a video.",
+    "Read any direction/reference markdown guide — including Storia Studio's built-in Kurzgesagt Science Vector guide ('c2-kurzgesagt.md' with full promptmetrics/video-skill design tokens, 5-act structure, 4 topic worlds, 8 science sprites, and 6 data-viz shapes) plus Stickman Video Director guides ('style-catalog.md', 'b1-minimal-handdrawn.md', 'b6-dynamic-meme.md', 'b8-greek-mythology.md', 'rubber-hose.md', 'amber-noir.md') so the AI director follows authentic pacing, composition, and visual craft before assembling a video.",
     {
       filename: z.string().min(3).max(160),
       maxChars: z.number().int().min(500).max(50000).optional().default(16000),
@@ -1183,7 +1669,7 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
 
   server.tool(
     "apply_animation_style",
-    "Switch an existing project to any of the 18 animation styles (updates character drawing style, backgrounds, post-processing shaders, subtitle typography, and optional scene transitions live in Storia Studio).",
+    "Switch an existing project to any of the 28 animation styles (updates character drawing style, 2D/2.5D/3D procedural worlds, GPU rim-lighting & shaders, subtitle typography, parallax strength, and optional scene transitions live in Storia Studio).",
     {
       projectId: IdSchema,
       styleId: AnimationStyleIdSchema,
@@ -1236,7 +1722,7 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
 
   server.tool(
     "direct_and_assemble_video",
-    "Autonomous full-video director & assembler: builds and saves a complete multi-scene animated video inside Storia Studio in one atomic call using any of the 18 animation styles (Storia Editorial + A1-A8 + B1-B8), automatic role-based wardrobe (police, pirate, doctor, scientist, military, etc.), posed & expressive characters, kinetic headlines, camera zooms, transitions, optional TTS voiceover + Whisper subtitles, and auto-selected CC0/CC-BY music (with voice ducking) & scene SFX from the 890-asset library.",
+    "Autonomous full-video director & assembler: builds and saves a complete multi-scene animated video inside Storia Studio in one atomic call using any of the 28 animation styles (Storia Editorial + Studio Pro C1-C10 + A1-A8 + B1-B8), automatic role-based wardrobe (police, pirate, doctor, scientist, military, etc.), posed & expressive characters, kinetic headlines, camera zooms, transitions, optional TTS voiceover + Whisper subtitles, and auto-selected CC0/CC-BY music (with voice ducking) & scene SFX from the 890-asset library.",
     {
       projectId: IdSchema,
       name: z.string().min(1).max(160).optional(),
@@ -1323,9 +1809,12 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
           script: z.string().max(12000).optional(),
           existingAudioAssetId: IdSchema.optional(),
           ttsProvider: TtsProviderSchema.optional(),
-          voiceId: z.string().max(160).optional(),
+          voiceId: z.string().max(200).optional(),
           language: z.string().max(24).default("es"),
           speed: z.number().min(0.5).max(2.0).default(1.0),
+          pitch: z.number().min(-50).max(50).optional(),
+          modelId: z.string().max(160).optional(),
+          stylePrompt: z.string().max(400).optional(),
           autoSubtitles: z.boolean().default(true),
         })
         .optional(),
@@ -1454,7 +1943,7 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
   // ==========================================================================
   server.tool(
     "list_editor_catalogs",
-    "Discover 100% of Storia Studio's built-in creative catalogs: 36 CapCut-grade subtitle presets, 37 subtitle animations, 23 active-word effects, 16 keyword FX, 20 subtitle overlays, 32 subtitle VFX in/out, 40 scene transitions, 49 timed video/motion/overlay effects, 32+20+20 layer motions, 13 procedural vector shapes, 13 Remotion spring/bezier easings, and character role wardrobe presets.",
+    "Discover 100% of Storia Studio's built-in creative catalogs: 39 CapCut & Editorial subtitle presets (including kurzgesagt_clean, scitech_lime_kinetic & editorial_figma_box), 37 subtitle animations, 25 active-word effects (including selection_box & dim_focus), 17 keyword FX, 22 subtitle overlays (including citation_bar & terminal_pill), 32 subtitle VFX in/out, 48 scene transitions (including depth_zoom_3d, card_flip_3d, cube_rotate_3d, dof_blur_cross, anamorphic_flare_wipe, parallax_wipe_25d, ink_brush_wipe, portal_vortex), 66 timed video/motion/overlay effects, 38+20+25 layer motions, 25 procedural shapes (including Kurzgesagt force_arrow, bar_chart, line_chart, progress_bar, zoom_circle, leader_callout), 11 text card variants (including kurzgesagt_card), 4 Kurzgesagt topic worlds, 5 real 3D/2.5D perspective worlds, 24 procedural sprites (including kurzgesagt_bird, lightbulb, atom, dna, airplane, gear, brain, earth), 13 Remotion easings, and character role presets.",
     {
       section: z
         .enum(["all", "subtitles", "effects", "transitions", "layers", "shapes", "roles"])
@@ -1493,6 +1982,38 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
       }
       if (section === "all" || section === "shapes") {
         out.proceduralShapes = ShapeKindSchema.options;
+        out.textVariants = [
+          "free",
+          "kinetic_title",
+          "tag",
+          "callout",
+          "stat_pop",
+          "doc_pill",
+          "citation_card",
+          "terminal_cmd",
+          "odometer_stat",
+          "strike_badge",
+          "kurzgesagt_card",
+        ];
+        out.kurzgesagtBackgroundSets = [
+          "kurzgesagt_cosmos",
+          "kurzgesagt_ocean",
+          "kurzgesagt_biology",
+          "kurzgesagt_energy",
+        ];
+        out.editorialBackgroundSets = ["scitech_dotgrid", "cutaway_strata", "contour_chamber"];
+        out.worlds3D = [
+          "diorama_25d_stage",
+          "studio_3d_world",
+          "hybrid_2d3d_world",
+          "hybrid_3d_cyberstreet",
+          "hybrid_3d_sanctuary",
+        ];
+        out.proceduralProps = [
+          "kurzgesagt_bird", "lightbulb", "atom", "dna", "airplane", "gear", "brain", "earth",
+          "lantern", "rocket", "planet", "laptop", "tree", "crystal", "coin", "trophy",
+          "lightning", "robot", "portal", "sword", "book", "watch", "heart", "hourglass",
+        ];
       }
       if (section === "all" || section === "roles") {
         out.characterRolePresets = Object.values(CHARACTER_ROLE_PRESETS).map((r) => ({
@@ -1510,7 +2031,7 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
 
   server.tool(
     "apply_subtitle_preset",
-    "Apply any of Storia Studio's 36 CapCut-grade subtitle presets globally to all subtitles (scope='all') or individually to a single subtitle cue (scope='cue' with cueId). Use list_editor_catalogs(section='subtitles') to inspect all preset IDs.",
+    "Apply any of Storia Studio's 39 CapCut & Explainer subtitle presets (including kurzgesagt_clean) globally to all subtitles (scope='all') or individually to a single subtitle cue (scope='cue' with cueId). Use list_editor_catalogs(section='subtitles') to inspect all preset IDs.",
     {
       projectId: IdSchema,
       presetId: z.string().min(1).max(64),
@@ -1553,14 +2074,15 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
       projectId: IdSchema,
       cueId: IdSchema,
       resetToGlobal: z.boolean().optional().default(false),
-      patch: SubtitleStyleSchema.partial().optional(),
+      patch: CompactSubtitleStylePatchSchema.optional(),
     },
     async ({ projectId, cueId, resetToGlobal, patch }) => {
+      const parsedPatch = resetToGlobal ? null : SubtitleStyleSchema.partial().parse(patch ?? {});
       const { receipt } = await client.applyOperations(projectId, [
         {
           op: "subtitle.updateCueStyle",
           cueId,
-          patch: resetToGlobal ? null : (patch ?? {}),
+          patch: parsedPatch,
         },
       ]);
       return jsonContent({ receipt, cueId, resetToGlobal });
@@ -1967,7 +2489,7 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
   // ==========================================================================
   server.tool(
     "edit_audit_and_render",
-    "All-in-one high-level Storia Studio workflow: executes batch edits (operations, optional animationStyleId, optional CapCut subtitlePresetId) atomically with snapshot rollback, runs quality audit (`audit_project`), optionally captures 1:1 WebGL2 PNG preview frames (`captureTimestamps`, up to 6), and optionally triggers MP4 export (`exportVideo`) — all in ONE single MCP call to maximize speed and minimize confirmation prompts in Gemini/ChatGPT web.",
+    "All-in-one high-level Storia Studio workflow: executes batch edits (operations, optional animationStyleId, optional CapCut subtitlePresetId) atomically with snapshot rollback, runs quality audit (`audit_project`), optionally captures WebGL2 PNG preview frames (`captureTimestamps`, up to 6 — automatically combined into 1 compact labeled Contact Sheet PNG when >1 timestamp unless `captureContactSheet=false`), and optionally triggers MP4 export (`exportVideo`) — all in ONE call with compact diff output (`includeProjectSummary=false` by default).",
     {
       projectId: IdSchema,
       animationStyleId: AnimationStyleIdSchema.optional(),
@@ -1976,10 +2498,11 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
       updateStyleTransitions: z.boolean().optional().default(false),
       subtitlePresetId: z.string().min(1).max(64).optional(),
       clearSubtitleCueOverrides: z.boolean().optional().default(true),
-      operations: z.array(ProjectOperationSchema).max(200).optional().default([]),
+      operations: z.array(CompactProjectOperationSchema).max(200).optional().default([]),
       dryRun: z.boolean().optional().default(false),
       audit: z.boolean().optional().default(true),
       captureTimestamps: z.array(z.number().min(0)).max(6).optional().default([]),
+      captureContactSheet: z.boolean().optional().default(true),
       captureWidth: z.number().int().min(64).max(4096).optional(),
       captureHeight: z.number().int().min(64).max(4096).optional(),
       burnSubtitles: z.boolean().optional().default(true),
@@ -1988,7 +2511,7 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
       exportOutputName: z.string().min(1).max(120).optional(),
       waitForExport: z.boolean().optional().default(false),
       abortExportOnAuditErrors: z.boolean().optional().default(false),
-      includeProjectSummary: z.boolean().optional().default(true),
+      includeProjectSummary: z.boolean().optional().default(false),
     },
     async ({
       projectId,
@@ -2002,6 +2525,7 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
       dryRun,
       audit,
       captureTimestamps,
+      captureContactSheet,
       captureWidth,
       captureHeight,
       burnSubtitles,
@@ -2025,7 +2549,7 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
       }
 
       if (operations.length > 0) {
-        combinedOps.push(...operations);
+        combinedOps.push(...operations.map((op) => ProjectOperationSchema.parse(op)));
       }
 
       if (subtitlePresetId) {
@@ -2076,31 +2600,66 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
         height: number;
         sceneId: string | null;
         sceneName: string | null;
-        bytes: number;
+        bytes?: number;
       }[] = [];
+      let contactSheetMeta: { width: number; height: number; bytes: number } | null = null;
 
       if (!dryRun && captureTimestamps.length > 0) {
-        for (const ts of captureTimestamps) {
-          const captured = await client.captureFrame(projectId, {
-            timeSec: ts,
-            width: captureWidth,
+        if (captureContactSheet && captureTimestamps.length > 1) {
+          const batch = await client.captureFramesBatch(projectId, {
+            mode: "timestamps",
+            timestamps: captureTimestamps,
+            width: captureWidth ?? (captureHeight ? undefined : 360),
             height: captureHeight,
             burnSubtitles,
+            contactSheet: true,
+            includeIndividualFrames: false,
           });
-          const base64 = captured.pngDataUrl.replace(/^data:image\/png;base64,/, "");
-          contentBlocks.push({
-            type: "image",
-            data: base64,
-            mimeType: "image/png",
-          });
-          capturedFrames.push({
-            timestamp: captured.timeSec,
-            width: captured.width,
-            height: captured.height,
-            sceneId: captured.sceneId,
-            sceneName: captured.sceneName,
-            bytes: Buffer.byteLength(base64, "base64"),
-          });
+          if (batch.contactSheet?.pngDataUrl) {
+            const base64 = batch.contactSheet.pngDataUrl.replace(/^data:image\/png;base64,/, "");
+            contentBlocks.push({
+              type: "image",
+              data: base64,
+              mimeType: "image/png",
+            });
+            contactSheetMeta = {
+              width: batch.contactSheet.width,
+              height: batch.contactSheet.height,
+              bytes: Buffer.byteLength(base64, "base64"),
+            };
+          }
+          for (const f of batch.frames) {
+            capturedFrames.push({
+              timestamp: f.timeSec,
+              width: f.width,
+              height: f.height,
+              sceneId: f.sceneId,
+              sceneName: f.sceneName,
+            });
+          }
+        } else {
+          for (const ts of captureTimestamps) {
+            const captured = await client.captureFrame(projectId, {
+              timeSec: ts,
+              width: captureWidth,
+              height: captureHeight,
+              burnSubtitles,
+            });
+            const base64 = captured.pngDataUrl.replace(/^data:image\/png;base64,/, "");
+            contentBlocks.push({
+              type: "image",
+              data: base64,
+              mimeType: "image/png",
+            });
+            capturedFrames.push({
+              timestamp: captured.timeSec,
+              width: captured.width,
+              height: captured.height,
+              sceneId: captured.sceneId,
+              sceneName: captured.sceneName,
+              bytes: Buffer.byteLength(base64, "base64"),
+            });
+          }
         }
       }
 
@@ -2125,7 +2684,9 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
         dryRun,
         operationsApplied: combinedOps.length,
         receipt,
+        diff: buildCompactEditDiff(currentProject, combinedOps),
         audit: auditReport,
+        ...(contactSheetMeta ? { contactSheet: contactSheetMeta } : {}),
         capturedFrames,
         export: exportResult,
         ...(exportSkippedReason ? { exportSkippedReason } : {}),
@@ -2134,7 +2695,7 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
 
       contentBlocks.push({
         type: "text",
-        text: JSON.stringify(summaryPayload, null, 2),
+        text: JSON.stringify(summaryPayload),
       });
 
       return { content: contentBlocks };
@@ -2148,7 +2709,7 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
 
   server.tool(
     "preview_video_frames",
-    "Capture multiple 1:1 WebGL2 PNG preview frames across any video timeline in one fast call (by custom timestamps, scene midpoints, scene transition cuts, or evenly spaced grid) and return either a single labeled Contact Sheet PNG or individual PNG images so the AI can visually analyze framing, rigs, subtitles, and transitions.",
+    "Capture multiple 1:1 WebGL2 PNG preview frames across any video timeline in one fast call (by custom timestamps, scene midpoints, scene transition cuts, or evenly spaced grid) and return a single labeled Contact Sheet PNG (default width=360 for ~5x lower vision token cost) or individual PNG images so the AI can visually analyze framing, rigs, subtitles, and transitions.",
     {
       projectId: IdSchema,
       mode: z
@@ -2165,7 +2726,11 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
       includeIndividualFrames: z.boolean().optional().default(false),
     },
     async ({ projectId, ...payload }) => {
-      const res = await client.captureFramesBatch(projectId, payload);
+      const effectivePayload =
+        payload.contactSheet && payload.width === undefined && payload.height === undefined
+          ? { ...payload, width: 360 }
+          : payload;
+      const res = await client.captureFramesBatch(projectId, effectivePayload);
       const contentBlocks: (
         | { type: "image"; data: string; mimeType: string }
         | { type: "text"; text: string }
@@ -2192,19 +2757,15 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
 
       contentBlocks.push({
         type: "text",
-        text: JSON.stringify(
-          {
-            projectId: res.projectId,
-            durationSec: res.durationSec,
-            mode: res.mode,
-            contactSheet: res.contactSheet
-              ? { width: res.contactSheet.width, height: res.contactSheet.height }
-              : null,
-            frames: res.frames.map(({ pngDataUrl: _img, ...meta }) => meta),
-          },
-          null,
-          2,
-        ),
+        text: JSON.stringify({
+          projectId: res.projectId,
+          durationSec: res.durationSec,
+          mode: res.mode,
+          contactSheet: res.contactSheet
+            ? { width: res.contactSheet.width, height: res.contactSheet.height }
+            : null,
+          frames: res.frames.map(({ pngDataUrl: _img, ...meta }) => meta),
+        }),
       });
 
       return { content: contentBlocks };
@@ -2237,7 +2798,7 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
         return {
           content: [
             { type: "image", data: base64, mimeType: "image/png" },
-            { type: "text", text: JSON.stringify(meta, null, 2) },
+            { type: "text", text: JSON.stringify(meta) },
           ],
         };
       }
@@ -2256,7 +2817,7 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
       return {
         content: [
           { type: "image", data: base64, mimeType: "image/png" },
-          { type: "text", text: JSON.stringify(meta, null, 2) },
+          { type: "text", text: JSON.stringify(meta) },
         ],
       };
     },
@@ -2288,24 +2849,20 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
 
       contentBlocks.push({
         type: "text",
-        text: JSON.stringify(
-          {
-            projectId: res.projectId,
-            filename: res.filename,
-            fileSizeBytes: res.fileSizeBytes,
-            durationSec: res.durationSec,
-            width: res.width,
-            height: res.height,
-            fps: res.fps,
-            videoCodec: res.videoCodec,
-            audioCodec: res.audioCodec,
-            videoBitrateKbps: res.videoBitrateKbps,
-            audioAnalysis: res.audioAnalysis,
-            framesExtracted: res.frames.map(({ pngDataUrl: _p, ...m }) => m),
-          },
-          null,
-          2,
-        ),
+        text: JSON.stringify({
+          projectId: res.projectId,
+          filename: res.filename,
+          fileSizeBytes: res.fileSizeBytes,
+          durationSec: res.durationSec,
+          width: res.width,
+          height: res.height,
+          fps: res.fps,
+          videoCodec: res.videoCodec,
+          audioCodec: res.audioCodec,
+          videoBitrateKbps: res.videoBitrateKbps,
+          audioAnalysis: res.audioAnalysis,
+          framesExtracted: res.frames.map(({ pngDataUrl: _p, ...m }) => m),
+        }),
       });
 
       return { content: contentBlocks };
@@ -2323,14 +2880,15 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
       clipId: IdSchema.optional(),
       provider: TtsProviderSchema.optional().default("windows_sapi"),
       text: z.string().min(1).max(1200).optional(),
-      voiceId: z.string().max(160).optional(),
+      voiceId: z.string().max(200).optional(),
       language: z.string().max(24).optional().default("es"),
       speed: z.number().min(0.5).max(2.0).optional().default(1.0),
-      modelId: z.string().max(80).optional(),
+      modelId: z.string().max(160).optional(),
+      stylePrompt: z.string().max(400).optional(),
     },
-    async ({ mode, projectId, assetId, trackId, clipId, provider, text, voiceId, language, speed, modelId }) => {
+    async ({ mode, projectId, assetId, trackId, clipId, provider, text, voiceId, language, speed, modelId, stylePrompt }) => {
       if (mode === "tts_benchmark") {
-        const res = await client.benchmarkTts({ provider, text, voiceId, language, speed, modelId });
+        const res = await client.benchmarkTts({ provider, text, voiceId, language, speed, modelId, stylePrompt });
         return jsonContent(res);
       }
       if (!projectId) {
@@ -2383,7 +2941,7 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
         return {
           content: [
             { type: "image", data: previewUrl.replace(/^data:image\/png;base64,/, ""), mimeType: "image/png" },
-            { type: "text", text: JSON.stringify(meta, null, 2) },
+            { type: "text", text: JSON.stringify(meta) },
           ],
         };
       }
@@ -2469,10 +3027,12 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
         .object({
           provider: TtsProviderSchema.default("windows_sapi"),
           text: z.string().min(1).max(8000),
-          voiceId: z.string().max(160).optional(),
+          voiceId: z.string().max(200).optional(),
           language: z.string().max(24).default("es"),
           speed: z.number().min(0.5).max(2.0).default(1.0),
-          modelId: z.string().max(80).optional(),
+          pitch: z.number().min(-50).max(50).optional(),
+          modelId: z.string().max(160).optional(),
+          stylePrompt: z.string().max(400).optional(),
         })
         .optional(),
       returnPreview: z.boolean().optional().default(true),
@@ -2496,7 +3056,7 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
         assertSafeLocalFilePath(resolved);
         const bytes = await fs.readFile(resolved);
         base64 = bytes.toString("base64");
-        resolvedFilename = resolvedFilename ?? path.basename(resolved);
+        resolvedFilename = resolvedFilename ?? path.posix.basename(normalizePosixPath(resolved));
       }
 
       const res = await client.replaceProjectAsset(projectId, {
@@ -2512,7 +3072,7 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
         return {
           content: [
             { type: "image", data: previewUrl.replace(/^data:image\/png;base64,/, ""), mimeType: "image/png" },
-            { type: "text", text: JSON.stringify(meta, null, 2) },
+            { type: "text", text: JSON.stringify(meta) },
           ],
         };
       }
@@ -2536,7 +3096,7 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
 
   server.tool(
     "run_studio_diagnostics",
-    "Run end-to-end Storia Studio self-tests and environment diagnostics: checks FFmpeg & GPU NVENC/CPU encoders, Python modules (`faster_whisper`, `kokoro_onnx`, `piper`, `onnxruntime`, `av`, `soundfile`), TTS providers readiness, enabled media libraries, and an optional live WebGL2 smoke-test render on a project (`smokeRenderProjectId`).",
+    "Run end-to-end Storia Studio self-tests and environment diagnostics: checks FFmpeg & GPU NVENC/VideoToolbox/VAAPI/QSV/CPU encoders, Python modules (`faster_whisper`, `kokoro_onnx`, `piper`, `onnxruntime`, `av`, `soundfile`), TTS providers readiness, enabled media libraries, and an optional live WebGL2 smoke-test render on a project (`smokeRenderProjectId`).",
     {
       checkPython: z.boolean().optional().default(true),
       checkTts: z.boolean().optional().default(true),
@@ -2545,6 +3105,371 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
     },
     async (payload) => {
       const res = await client.runDiagnostics(payload);
+      return jsonContent(res);
+    },
+  );
+
+  // ==========================================================================
+  // v0.3.0 STUDIO SUITE TOOLS: AUTO JUMP-CUT, BEAT GRID, BRAND KITS,
+  // THUMBNAILS, COMMUNITY PACKS & LIVE AI ACTIVITY HUD
+  // ==========================================================================
+
+  server.tool(
+    "auto_jump_cut_audio",
+    "Automatically detect and remove dead silences/pauses from a voice/narration audio clip using FFmpeg silencedetect, splitting into tight clips and optionally remapping subtitles and scene durations.",
+    {
+      projectId: IdSchema,
+      trackId: IdSchema,
+      clipId: IdSchema,
+      noiseDb: z.number().min(-70).max(-10).optional().default(-36),
+      minSilenceSec: z.number().min(0.1).max(5).optional().default(0.45),
+      padSec: z.number().min(0).max(0.3).optional().default(0.07),
+      syncSubtitles: z.boolean().optional().default(true),
+      syncScenes: z.boolean().optional().default(false),
+    },
+    async ({ projectId, ...rest }) => {
+      void client.reportAiActivity(projectId, {
+        status: "running",
+        toolName: "auto_jump_cut_audio",
+        summary: "Recortando silencios automáticamente (Auto Jump-Cut)…",
+      }).catch(() => {});
+      const res = await client.autoJumpCutAudio(projectId, rest);
+      return jsonContent(res);
+    },
+  );
+
+  server.tool(
+    "detect_audio_beats",
+    "Analyze a music audio clip to detect rhythmic beats & BPM, store the beat grid on the project timeline, and optionally snap scene cuts to musical beats.",
+    {
+      projectId: IdSchema,
+      trackId: IdSchema.optional(),
+      clipId: IdSchema.optional(),
+      snapScenesToBeats: z.boolean().optional().default(false),
+      addMarkers: z.boolean().optional().default(false),
+    },
+    async ({ projectId, trackId, clipId, snapScenesToBeats, addMarkers }) => {
+      void client.reportAiActivity(projectId, {
+        status: "running",
+        toolName: "detect_audio_beats",
+        summary: "Detectando BPM y Beat Grid musical…",
+      }).catch(() => {});
+      const res = await client.detectAudioBeats(projectId, {
+        trackId,
+        clipId,
+        alignScenes: snapScenesToBeats,
+        addMarkers,
+      });
+      return jsonContent(res);
+    },
+  );
+
+  server.tool(
+    "list_brand_kits",
+    "List all reusable Brand Kits (channel profiles with palette, animation style, typography, subtitle preset, default character, and watermark).",
+    {},
+    async () => {
+      const res = await client.listBrandKits();
+      return jsonContent(res);
+    },
+  );
+
+  server.tool(
+    "create_brand_kit",
+    "Create or update a reusable Brand Kit (channel profile) so any project can inherit consistent palette, style, font, subtitle preset, default character, and watermark in one call.",
+    {
+      id: IdSchema.optional(),
+      name: z.string().min(1).max(120),
+      description: z.string().max(400).optional(),
+      animationStyle: AnimationStyleIdSchema.optional().default("storia_editorial"),
+      subtitlePresetId: z.string().max(80).optional().default("hormozi_punch"),
+      fontFamily: z.string().max(80).optional().default("Figtree"),
+      palette: z
+        .object({
+          primary: z.string().optional(),
+          accent: z.string().optional(),
+          background: z.string().optional(),
+          text: z.string().optional(),
+          stroke: z.string().optional(),
+        })
+        .optional(),
+      watermark: z
+        .object({
+          enabled: z.boolean().optional(),
+          text: z.string().max(80).optional(),
+          position: z.enum(["top_left", "top_right", "bottom_left", "bottom_right"]).optional(),
+          opacity: z.number().min(0.05).max(1).optional(),
+        })
+        .optional(),
+    },
+    async (payload) => {
+      const res = await client.saveBrandKit(payload);
+      return jsonContent(res);
+    },
+  );
+
+  server.tool(
+    "apply_brand_kit",
+    "Apply a saved Brand Kit to a project in 1 click (updates animation style, subtitle preset/colors/font, default character, and scene watermark).",
+    {
+      projectId: IdSchema,
+      kitId: IdSchema,
+    },
+    async ({ projectId, kitId }) => {
+      void client.reportAiActivity(projectId, {
+        status: "running",
+        toolName: "apply_brand_kit",
+        summary: `Aplicando Brand Kit "${kitId}" al proyecto…`,
+      }).catch(() => {});
+      const res = await client.applyBrandKit(projectId, kitId);
+      return jsonContent(res);
+    },
+  );
+
+  server.tool(
+    "generate_thumbnail",
+    "Render and save a high-contrast thumbnail/cover PNG (`16:9`, `9:16`, or `1:1`) from any timestamp of the project with optional bold headline, subtitle, badge, and contrast boost. Returns the PNG image for visual inspection.",
+    {
+      projectId: IdSchema,
+      timeSec: z.number().min(0).optional().default(0.5),
+      aspectRatio: z.enum(["16:9", "9:16", "1:1"]).optional().default("16:9"),
+      headline: z.string().max(90).optional(),
+      subheadline: z.string().max(90).optional(),
+      badgeText: z.string().max(32).optional(),
+      title: z.string().max(90).optional(),
+      subtitle: z.string().max(90).optional(),
+      badge: z.string().max(32).optional(),
+      accentColor: z.string().max(32).optional().default("#f7c8d6"),
+      contrastBoost: z.number().min(0.8).max(1.6).optional().default(1.12),
+      burnSubtitles: z.boolean().optional().default(false),
+    },
+    async ({ projectId, headline, subheadline, badgeText, title, subtitle, badge, ...rest }) => {
+      void client.reportAiActivity(projectId, {
+        status: "running",
+        toolName: "generate_thumbnail",
+        summary: `Generando miniatura ${rest.aspectRatio ?? "16:9"}…`,
+      }).catch(() => {});
+      const res = await client.generateThumbnail(projectId, {
+        ...rest,
+        headline: headline ?? title,
+        subheadline: subheadline ?? subtitle,
+        badgeText: badgeText ?? badge,
+      });
+      const { pngDataUrl, ...meta } = res;
+      if (pngDataUrl) {
+        return {
+          content: [
+            { type: "image", data: pngDataUrl.replace(/^data:image\/png;base64,/, ""), mimeType: "image/png" },
+            { type: "text", text: JSON.stringify(meta) },
+          ],
+        };
+      }
+      return jsonContent(meta);
+    },
+  );
+
+  server.tool(
+    "list_community_packs",
+    "List installed Community Packs (custom props, subtitle presets, characters, and visual themes).",
+    {},
+    async () => {
+      const res = await client.listCommunityPacks();
+      return jsonContent(res);
+    },
+  );
+
+  server.tool(
+    "report_ai_activity",
+    "Broadcast a live status message to the Storia Studio AI Activity HUD so the user sees what the agent is currently working on.",
+    {
+      projectId: IdSchema,
+      status: z.enum(["running", "done", "error"]).optional().default("running"),
+      toolName: z.string().max(100).optional(),
+      summary: z.string().min(1).max(240),
+    },
+    async ({ projectId, status, toolName, summary }) => {
+      const res = await client.reportAiActivity(projectId, { status, toolName, summary });
+      return jsonContent(res);
+    },
+  );
+
+  // ============================================================================
+  // AUTO PUBLISHER & CONTENT SCHEDULER MCP TOOLS (9 TOOLS)
+  // ============================================================================
+
+  server.tool(
+    "publish_video",
+    "Publish a completed Storia Studio project immediately (or into the live publishing queue) across one or more connected social accounts (YouTube Shorts, TikTok, Instagram Reels, Facebook Reels, X, LinkedIn, Pinterest). Automatically generates platform-optimized exports and AI metadata if omitted.",
+    {
+      projectId: IdSchema,
+      accountIds: z.array(IdSchema).min(1),
+      immediate: z.boolean().optional().default(true),
+      exportTemplateId: IdSchema.optional(),
+      tone: ContentToneSchema.optional().default("viral"),
+      language: ContentLanguageSchema.optional().default("en"),
+      visibility: PostVisibilitySchema.optional().default("public"),
+      metadataOverrides: z
+        .record(
+          SocialPlatformSchema,
+          z.object({
+            title: z.string().max(300).optional(),
+            caption: z.string().max(5000).optional(),
+            description: z.string().max(5000).optional(),
+            hashtags: z.array(z.string().max(64)).max(30).optional(),
+            keywords: z.array(z.string().max(64)).max(30).optional(),
+            cta: z.string().max(300).optional(),
+          }),
+        )
+        .optional(),
+    },
+    async (args) => {
+      const res = await client.publishVideo(args);
+      return jsonContent(res);
+    },
+  );
+
+  server.tool(
+    "schedule_video",
+    "Schedule a Storia Studio project for future publication on the Content Calendar, either at an explicit ISO-8601 timestamp or using the AI Smart Scheduler to pick the highest-engagement day/hour.",
+    {
+      projectId: IdSchema,
+      accountIds: z.array(IdSchema).min(1),
+      scheduledAt: z.string().datetime().optional(),
+      useSmartScheduler: z.boolean().optional().default(true),
+      timezone: z.string().max(80).optional().default("UTC"),
+      priority: z.number().int().min(1).max(100).optional().default(50),
+      exportTemplateId: IdSchema.optional(),
+      tone: ContentToneSchema.optional().default("viral"),
+      language: ContentLanguageSchema.optional().default("en"),
+      visibility: PostVisibilitySchema.optional().default("public"),
+    },
+    async (args) => {
+      const res = await client.scheduleVideo(args);
+      return jsonContent(res);
+    },
+  );
+
+  server.tool(
+    "cancel_publication",
+    "Cancel a pending, scheduled, or retrying publication job or calendar slot before it goes live.",
+    {
+      jobId: IdSchema.optional(),
+      scheduledPostId: IdSchema.optional(),
+      reason: z.string().max(240).optional(),
+    },
+    async (args) => {
+      const res = await client.cancelPublication(args);
+      return jsonContent(res);
+    },
+  );
+
+  server.tool(
+    "connect_platform",
+    "Initiate a secure OAuth 2.0 connection for a social media platform (YouTube Shorts, TikTok, Instagram Reels, Facebook Reels, X, LinkedIn, Pinterest). Under Zero-Trust security, OAuth approval happens in the user's desktop browser; optionally creates a local sandbox creator account for testing when requested on localhost.",
+    {
+      platform: SocialPlatformSchema,
+      displayName: z.string().min(1).max(120).optional(),
+      handle: z.string().max(120).optional(),
+      sandboxMode: z.boolean().optional().default(false),
+    },
+    async ({ platform, displayName, handle, sandboxMode }) => {
+      if (sandboxMode && displayName) {
+        const res = await client.connectSandboxPlatformAccount({ platform, displayName, handle });
+        return jsonContent(res);
+      }
+      const res = await client.startPlatformOAuth(platform);
+      return jsonContent({
+        ...res,
+        instruction: res.authUrl
+          ? "Open authUrl in the local desktop browser to complete OAuth 2.0 securely."
+          : "Configure your OAuth Client ID in Storia Studio › Accounts (or pass sandboxMode=true + displayName on localhost to create a local test channel).",
+      });
+    },
+  );
+
+  server.tool(
+    "disconnect_platform",
+    "Disconnect a connected social media account and remove its encrypted AES-256-GCM credentials (requires local desktop host authorization).",
+    {
+      accountId: IdSchema,
+    },
+    async ({ accountId }) => {
+      const res = await client.disconnectPlatformAccount(accountId);
+      return jsonContent(res);
+    },
+  );
+
+  server.tool(
+    "generate_metadata",
+    "Generate AI-tailored titles, captions, descriptions, hashtags, keywords, and CTAs per social platform for a Storia Studio project, supporting 5 tones (educational, viral, professional, storytelling, news) and 6 languages (en, es, pt, ja, fr, de).",
+    {
+      projectId: IdSchema,
+      platforms: z.array(SocialPlatformSchema).min(1),
+      tone: ContentToneSchema.optional().default("viral"),
+      language: ContentLanguageSchema.optional().default("en"),
+      templateId: IdSchema.optional(),
+      customInstructions: z.string().max(500).optional(),
+    },
+    async (args) => {
+      const res = await client.generatePublisherMetadata(args);
+      return jsonContent(res);
+    },
+  );
+
+  server.tool(
+    "get_analytics",
+    "Retrieve post-publication social analytics across connected accounts: views, watch time, retention rate, CTR, engagement rate, likes, comments, shares, followers gained, platform comparisons, and top-performing videos.",
+    {
+      days: z.number().int().min(1).max(365).optional().default(30),
+      platform: SocialPlatformSchema.optional(),
+      accountId: IdSchema.optional(),
+      projectId: IdSchema.optional(),
+    },
+    async (args) => {
+      const res = await client.getPublisherAnalytics(args);
+      return jsonContent(res);
+    },
+  );
+
+  server.tool(
+    "get_queue",
+    "Inspect the persistent publishing queue (pending, scheduled, publishing, published, failed, retrying, canceled) along with connected accounts summary.",
+    {
+      state: PublishJobStateSchema.optional(),
+      platform: SocialPlatformSchema.optional(),
+      accountId: IdSchema.optional(),
+      limit: z.number().int().min(1).max(200).optional().default(50),
+    },
+    async (args) => {
+      const [queue, accounts] = await Promise.all([
+        client.getPublisherQueue(args),
+        client.listPublisherAccounts(args.platform),
+      ]);
+      return jsonContent({ ...queue, accounts: accounts.accounts });
+    },
+  );
+
+  server.tool(
+    "create_campaign",
+    "Create an automated multi-day publishing campaign across completed projects and connected accounts (e.g. 20 videos over 30 days, 2 posts/day at optimal engagement hours, avoiding duplicates). Supports presets: daily_growth, aggressive_growth, educational_channel, story_channel, brand_promotion.",
+    {
+      name: z.string().min(1).max(140),
+      preset: CampaignPresetSchema.optional().default("daily_growth"),
+      projectIds: z.array(IdSchema).min(1),
+      accountIds: z.array(IdSchema).min(1),
+      startDate: z.string().datetime().optional(),
+      durationDays: z.number().int().min(1).max(90).optional().default(30),
+      postsPerDay: z.number().int().min(1).max(12).optional(),
+      preferredHours: z.array(z.number().int().min(0).max(23)).optional(),
+      timezone: z.string().max(80).optional().default("UTC"),
+      useSmartScheduler: z.boolean().optional().default(true),
+      avoidDuplicates: z.boolean().optional().default(true),
+      tone: ContentToneSchema.optional(),
+      language: ContentLanguageSchema.optional().default("en"),
+      activateImmediately: z.boolean().optional().default(true),
+    },
+    async (args) => {
+      const res = await client.createPublisherCampaign(args);
       return jsonContent(res);
     },
   );

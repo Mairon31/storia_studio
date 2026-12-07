@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   CheckCircle2,
   Download,
@@ -11,6 +12,7 @@ import {
 } from "lucide-react";
 import { studioApi, UpdateChannel, UpdateStatusPayload } from "../lib/api";
 import { useStudioStore } from "../store/useStudioStore";
+import { tx, useUiText } from "../i18n";
 
 type TauriGlobal = {
   core?: {
@@ -30,6 +32,8 @@ function formatMb(bytes: number): string {
 }
 
 export const UpdatesSettingsPanel: React.FC = () => {
+  useUiText();
+  const { t } = useTranslation();
   const updateAppSettings = useStudioStore((s) => s.updateAppSettings);
   const setBusyNotice = useStudioStore((s) => s.setBusyNotice);
 
@@ -94,8 +98,8 @@ export const UpdatesSettingsPanel: React.FC = () => {
       updateAppSettings({ updateChannel: channel });
       setBusyNotice(
         channel === "nightly"
-          ? "Canal cambiado a Nightly. Comprobando último commit en master…"
-          : "Canal cambiado a Estable. Comprobando última versión estable…",
+          ? tx("Canal cambiado a Nightly. Comprobando último commit en master…")
+          : tx("Canal cambiado a Estable. Comprobando última versión estable…"),
       );
       window.setTimeout(() => setBusyNotice(null), 2600);
       await handleCheck(channel);
@@ -125,7 +129,7 @@ export const UpdatesSettingsPanel: React.FC = () => {
     if (!invoke) return;
     setInstalling(true);
     if (dl.installKind === "runtime") {
-      setBusyNotice("Aplicando actualización interna y reiniciando Storia Studio…");
+      setBusyNotice(tx("Aplicando actualización interna y reiniciando Storia Studio…"));
       try {
         await invoke("restart_server");
       } catch (err) {
@@ -139,14 +143,14 @@ export const UpdatesSettingsPanel: React.FC = () => {
       setInstalling(false);
       return;
     }
-    setBusyNotice("Instalando actualización y reiniciando Storia Studio…");
+    setBusyNotice(tx("Instalando actualización y reiniciando Storia Studio…"));
     try {
       const willRestart = await invoke<boolean>("install_update_and_restart", {
         installerPath: dl.localPath,
       });
       if (!willRestart) {
         setInstalling(false);
-        setBusyNotice("Instalador abierto. Completa los pasos en pantalla para terminar.");
+        setBusyNotice(tx("Instalador abierto. Completa los pasos en pantalla para terminar."));
         window.setTimeout(() => setBusyNotice(null), 5000);
       }
     } catch (err) {
@@ -212,9 +216,9 @@ export const UpdatesSettingsPanel: React.FC = () => {
   return (
     <div className="flex flex-col gap-3.5">
       <div>
-        <h3 className="text-[13.5px] font-bold mb-1">Actualizaciones de Storia Studio (Estable y Nightly)</h3>
+        <h3 className="text-[13.5px] font-bold mb-1">{t("updates.heading")}</h3>
         <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-          Elige entre lanzamientos <strong>Estables</strong> o compilaciones <strong>Nightly</strong> automáticas con cada nuevo commit en <code className="font-mono-code">master</code>. En la app de escritorio, la descarga se verifica con SHA-256 y se reinicia automáticamente al completar.
+          {t("updates.subtitle")}
         </p>
       </div>
 
@@ -226,7 +230,7 @@ export const UpdatesSettingsPanel: React.FC = () => {
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-[14px] font-extrabold font-mono-code">
-              v{current?.version ?? "0.2.2"}
+              v{current?.version ?? "0.2.3"}
             </span>
             <span
               className="text-[9.5px] font-mono-code px-2 py-0.5 rounded-full font-semibold uppercase"
@@ -236,7 +240,7 @@ export const UpdatesSettingsPanel: React.FC = () => {
                 color: current?.channel === "nightly" ? "var(--accent-primary)" : "var(--accent-teal)",
               }}
             >
-              {current?.channel === "nightly" ? "Nightly" : "Estable"}
+              {current?.channel === "nightly" ? tx("Nightly") : tx("Estable")}
             </span>
             {current?.commitShort && (
               <span
@@ -248,11 +252,11 @@ export const UpdatesSettingsPanel: React.FC = () => {
             )}
           </div>
           <div className="text-[10.5px] mt-1 font-mono-code" style={{ color: "var(--text-muted)" }}>
-            Plataforma: {current?.platformKey ?? "—"} · Repo: {current?.repo ?? "Mairon31/storia_studio"}
+            {tx("Plataforma:")}{" "}{current?.platformKey ?? "—"} · Repo: {current?.repo ?? "Mairon31/storia_studio"}
           </div>
           {config?.lastCheckedAt && (
             <div className="text-[10px] mt-0.5" style={{ color: "var(--text-muted)" }}>
-              Última comprobación: {new Date(config.lastCheckedAt).toLocaleString()}
+              {tx("Última comprobación:")}{" "}{new Date(config.lastCheckedAt).toLocaleString()}
             </div>
           )}
         </div>
@@ -264,7 +268,7 @@ export const UpdatesSettingsPanel: React.FC = () => {
           onClick={() => void handleCheck()}
         >
           {checking ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
-          {checking ? "Comprobando…" : "Buscar actualizaciones"}
+          {checking ? t("updates.checking") : t("updates.checkNow")}
         </button>
       </div>
 
@@ -283,19 +287,19 @@ export const UpdatesSettingsPanel: React.FC = () => {
           <div className="flex items-center justify-between gap-2">
             <span className="text-[12px] font-bold flex items-center gap-1.5">
               <ShieldCheck size={13} style={{ color: "var(--accent-teal)" }} />
-              Estable (Recomendado)
+              {t("updates.stableTitle")}
             </span>
             {selectedChannel === "stable" && (
               <span
                 className="text-[9px] font-mono-code px-1.5 py-0.5 rounded-full"
                 style={{ background: "rgba(76,230,200,0.16)", color: "var(--accent-teal)" }}
               >
-                ACTIVO
+                {t("common.active")}
               </span>
             )}
           </div>
           <div className="text-[10.5px] mt-1 leading-snug" style={{ color: "var(--text-secondary)" }}>
-            Solo versiones etiquetadas (<code className="font-mono-code">v*</code>) probadas y listas para producción.
+            {t("updates.stableDesc")}
           </div>
         </button>
 
@@ -312,19 +316,19 @@ export const UpdatesSettingsPanel: React.FC = () => {
           <div className="flex items-center justify-between gap-2">
             <span className="text-[12px] font-bold flex items-center gap-1.5">
               <Sparkles size={13} style={{ color: "var(--accent-primary)" }} />
-              Nightly (Cada commit en master)
+              {t("updates.nightlyTitle")}
             </span>
             {selectedChannel === "nightly" && (
               <span
                 className="text-[9px] font-mono-code px-1.5 py-0.5 rounded-full"
                 style={{ background: "rgba(247,200,214,0.18)", color: "var(--accent-primary)" }}
               >
-                ACTIVO
+                {t("common.active")}
               </span>
             )}
           </div>
           <div className="text-[10.5px] mt-1 leading-snug" style={{ color: "var(--text-secondary)" }}>
-            Detecta automáticamente cada commit publicado en <code className="font-mono-code">master</code> para actualizar y reiniciar en 1 clic.
+            {t("updates.nightlyDesc")}
           </div>
         </button>
       </div>
@@ -337,7 +341,7 @@ export const UpdatesSettingsPanel: React.FC = () => {
           disabled={savingConfig}
           onChange={(e) => void handleAutoCheckToggle(e.target.checked)}
         />
-        Comprobar automáticamente al iniciar Storia Studio y avisar si hay una actualización pendiente
+        {t("updates.autoCheckLabel")}
       </label>
 
       {/* Error banner */}
@@ -371,14 +375,14 @@ export const UpdatesSettingsPanel: React.FC = () => {
                     <Download size={13} style={{ color: "var(--accent-teal)" }} />
                     <span>
                       {check.channel === "nightly"
-                        ? `Nueva compilación Nightly (${check.remote?.commitShort || check.remote?.version})`
-                        : `Nueva versión estable v${check.remote?.version}`}
+                        ? tx("Nueva compilación Nightly ({{v0}})", { v0: check.remote?.commitShort || check.remote?.version })
+                        : tx("Nueva versión estable v{{v0}}", { v0: check.remote?.version })}
                     </span>
                   </>
                 ) : (
                   <>
                     <CheckCircle2 size={13} style={{ color: "var(--accent-teal)" }} />
-                    <span>Storia Studio está actualizado</span>
+                    <span>{tx("Storia Studio está actualizado")}</span>
                   </>
                 )}
               </div>
@@ -387,12 +391,12 @@ export const UpdatesSettingsPanel: React.FC = () => {
               </div>
               {check.remote?.commitMessage && check.updateAvailable && (
                 <div className="text-[10.5px] font-mono-code mt-1 truncate" style={{ color: "var(--text-muted)" }}>
-                  Último cambio: {check.remote.commitMessage}
+                  {tx("Último cambio:")}{" "}{check.remote.commitMessage}
                 </div>
               )}
               {effectivePackage && check.updateAvailable && (
                 <div className="text-[10px] font-mono-code mt-0.5" style={{ color: "var(--text-muted)" }}>
-                  {check.runtime ? "Actualización interna" : "Paquete"}: {effectivePackage.filename} (
+                  {check.runtime ? tx("Actualización interna") : tx("Paquete")}: {effectivePackage.filename} (
                   {formatMb(effectivePackage.size)})
                 </div>
               )}
@@ -413,12 +417,12 @@ export const UpdatesSettingsPanel: React.FC = () => {
                   <ExternalLink size={12} />
                 )}
                 {installing
-                  ? "Reiniciando…"
+                  ? tx("Reiniciando…")
                   : isDownloading
                     ? `${download?.percent ?? 0}%`
                     : isDesktop
-                      ? "Actualizar y reiniciar"
-                      : "Abrir en GitHub Releases"}
+                      ? tx("Actualizar y reiniciar")
+                      : tx("Abrir en GitHub Releases")}
               </button>
             )}
           </div>
@@ -428,9 +432,9 @@ export const UpdatesSettingsPanel: React.FC = () => {
               <div className="flex justify-between text-[10px] font-mono-code" style={{ color: "var(--text-secondary)" }}>
                 <span>
                   {download.phase === "extracting"
-                    ? "Aplicando archivos internos…"
+                    ? tx("Aplicando archivos internos…")
                     : download.phase === "verifying"
-                      ? "Verificando integridad SHA-256…"
+                      ? tx("Verificando integridad SHA-256…")
                       : `Descargando ${formatMb(download.bytesDownloaded)} / ${formatMb(download.totalBytes)}`}
                 </span>
                 <span>{download.percent}%</span>
