@@ -5,16 +5,157 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { buildServer } from "../app.js";
 
-describe("@storia/server — Stickman Video Director & Studio Pro Styles integration (23 styles, 890 audio, 5 OFL fonts, auto-director)", () => {
+function createSilentWavBuffer(durationSec = 1.0, sampleRate = 48000): Buffer {
+  const channels = 2;
+  const bitsPerSample = 16;
+  const numSamples = Math.max(1, Math.round(durationSec * sampleRate));
+  const dataSize = numSamples * channels * (bitsPerSample / 8);
+  const buf = Buffer.alloc(44 + dataSize);
+  buf.write("RIFF", 0, "ascii");
+  buf.writeUInt32LE(36 + dataSize, 4);
+  buf.write("WAVE", 8, "ascii");
+  buf.write("fmt ", 12, "ascii");
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
+  buf.writeUInt16LE(channels, 22);
+  buf.writeUInt32LE(sampleRate, 24);
+  buf.writeUInt32LE(sampleRate * channels * (bitsPerSample / 8), 28);
+  buf.writeUInt16LE(channels * (bitsPerSample / 8), 32);
+  buf.writeUInt16LE(bitsPerSample, 34);
+  buf.write("data", 36, "ascii");
+  buf.writeUInt32LE(dataSize, 40);
+  return buf;
+}
+
+async function seedStickmanDirectorFixture(directorRoot: string): Promise<void> {
+  const audioRoot = path.join(directorRoot, "assets", "b-audio-library");
+  const fontsDir = path.join(directorRoot, "assets", "fonts");
+  const refsDir = path.join(directorRoot, "references");
+
+  await fs.mkdir(path.join(audioRoot, "music"), { recursive: true });
+  await fs.mkdir(path.join(audioRoot, "sfx"), { recursive: true });
+  await fs.mkdir(fontsDir, { recursive: true });
+  await fs.mkdir(refsDir, { recursive: true });
+
+  // 5 bundled OFL fonts (valid TrueType header + deterministic payload)
+  const ttfStub = Buffer.alloc(64 * 1024, 0);
+  ttfStub.writeUInt32BE(0x00010000, 0);
+  for (const fontName of ["Anton.ttf", "ArchivoBlack.ttf", "Caveat.ttf", "NotoSans.ttf", "Nunito.ttf"]) {
+    await fs.writeFile(path.join(fontsDir, fontName), ttfStub);
+  }
+
+  // Reference guides alongside built-in direction guides
+  await fs.writeFile(
+    path.join(refsDir, "style-catalog.md"),
+    "# Style Catalog\n\nComplete visual style catalog for Storia Studio & Stickman Director.\n",
+    "utf8",
+  );
+  await fs.writeFile(
+    path.join(refsDir, "b8-greek-mythology.md"),
+    "# B8 Greek Mythology\n\nMarble & gold mythic pacing.\n",
+    "utf8",
+  );
+
+  // Curated WAV audio assets (music + SFX + transition)
+  await fs.writeFile(path.join(audioRoot, "music", "mythic_opening.wav"), createSilentWavBuffer(2.0));
+  await fs.writeFile(path.join(audioRoot, "sfx", "kenney_impact.wav"), createSilentWavBuffer(0.6));
+  await fs.writeFile(path.join(audioRoot, "sfx", "kenney_whoosh.wav"), createSilentWavBuffer(0.4));
+
+  const catalog = {
+    schema_version: 1,
+    assets: [
+      {
+        id: "bgm_mythic_opening",
+        title: "Kenney Mythic Opening BGM",
+        kind: "music",
+        category: "music",
+        tags: ["opening", "epic", "mythic", "kenney"],
+        roles: ["bgm"],
+        style_hints: ["B6", "B8"],
+        author: "Kenney",
+        path: "music/mythic_opening.wav",
+        duration: 2.0,
+        license: { id: "CC0-1.0", attribution: "Kenney Mythic Opening BGM — Kenney (CC0-1.0)" },
+      },
+      {
+        id: "sfx_kenney_impact",
+        title: "Kenney Dramatic Impact",
+        kind: "sfx",
+        category: "sfx",
+        tags: ["impact", "reveal", "kenney"],
+        roles: ["accent"],
+        style_hints: ["B6", "B8"],
+        author: "Kenney",
+        path: "sfx/kenney_impact.wav",
+        duration: 0.6,
+        license: { id: "CC0-1.0", attribution: "Kenney Dramatic Impact — Kenney (CC0-1.0)" },
+      },
+      {
+        id: "trn_kenney_whoosh",
+        title: "Kenney Whoosh Cut",
+        kind: "transition",
+        category: "transition",
+        tags: ["whoosh", "opening", "kenney"],
+        roles: ["transition"],
+        style_hints: ["B6", "B8"],
+        author: "Kenney",
+        path: "sfx/kenney_whoosh.wav",
+        duration: 0.4,
+        license: { id: "CC0-1.0", attribution: "Kenney Whoosh Cut — Kenney (CC0-1.0)" },
+      },
+    ],
+    selection_profiles: {
+      B6: {
+        opening: {
+          intent: "High-energy comedic hook",
+          music: { tags_any: ["opening", "epic"] },
+          sfx: { tags_any: ["whoosh", "impact"] },
+        },
+      },
+      B8: {
+        opening: {
+          intent: "Epic mythic opening",
+          music: { tags_any: ["mythic", "opening"] },
+          sfx: { tags_any: ["whoosh", "impact"] },
+        },
+        reveal: {
+          intent: "Dramatic mythic reveal",
+          music: { tags_any: ["mythic", "epic"] },
+          sfx: { tags_any: ["impact", "reveal"] },
+        },
+      },
+      "*": {
+        opening: {
+          intent: "General opening",
+          music: { tags_any: ["opening"] },
+          sfx: { tags_any: ["whoosh", "impact"] },
+        },
+        reveal: {
+          intent: "General reveal",
+          music: { tags_any: ["epic"] },
+          sfx: { tags_any: ["impact"] },
+        },
+      },
+    },
+  };
+
+  await fs.writeFile(path.join(audioRoot, "catalog.json"), JSON.stringify(catalog, null, 2), "utf8");
+}
+
+describe("@storia/server — Stickman Video Director & Studio Pro Styles integration (28 styles, OFL fonts, curated audio, auto-director)", () => {
   let tmpDir: string;
   let app: FastifyInstance;
 
   beforeAll(async () => {
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "storia-director-test-"));
+    const directorRoot = path.join(tmpDir, "stickman-director");
+    await seedStickmanDirectorFixture(directorRoot);
+
     app = await buildServer({
       projectsDir: path.join(tmpDir, "projects"),
       videosDir: path.join(tmpDir, "empty-videos"),
       workspaceAssetsDir: path.join(tmpDir, "empty-assets"),
+      stickmanDirectorDir: directorRoot,
       logger: false,
     });
   });
@@ -24,7 +165,7 @@ describe("@storia/server — Stickman Video Director & Studio Pro Styles integra
     await fs.rm(tmpDir, { recursive: true, force: true });
   });
 
-  it("exposes all 28 animation styles, 5 bundled OFL fonts, 83 direction guides, and 890 curated audio assets", async () => {
+  it("exposes all 28 animation styles, bundled OFL fonts, direction guides, and curated audio assets", async () => {
     const stylesRes = await app.inject({ method: "GET", url: "/api/director/styles" });
     expect(stylesRes.statusCode).toBe(200);
     const stylesBody = stylesRes.json();
@@ -48,9 +189,10 @@ describe("@storia/server — Stickman Video Director & Studio Pro Styles integra
       ]),
     );
     expect(stylesBody.available).toBe(true);
-    expect(stylesBody.curatedAudioCount).toBe(890);
+    expect(stylesBody.curatedAudioCount).toBe(3);
     expect(stylesBody.fonts.length).toBeGreaterThanOrEqual(5);
-    expect(stylesBody.guides.length).toBeGreaterThanOrEqual(70);
+    expect(stylesBody.guides).toContain("style-catalog.md");
+    expect(stylesBody.guides).toContain("c2-kurzgesagt.md");
 
     // Bundled OFL font download
     const fontRes = await app.inject({ method: "GET", url: "/api/fonts/Caveat.ttf" });
@@ -67,14 +209,14 @@ describe("@storia/server — Stickman Video Director & Studio Pro Styles integra
     const recRes = await app.inject({ method: "GET", url: "/api/director/audio/recommend?style=B6&beat=opening&limit=4" });
     expect(recRes.statusCode).toBe(200);
     const recBody = recRes.json();
-    expect(recBody.totalLibraryAssets).toBe(890);
+    expect(recBody.totalLibraryAssets).toBe(3);
     expect(recBody.music.length).toBeGreaterThan(0);
 
-    // All 890 curated assets are searchable inside local Audio Library
+    // Curated assets are searchable inside local Audio Library
     const libRes = await app.inject({ method: "GET", url: "/api/libraries/audio?source=local&q=kenney&pageSize=10" });
     expect(libRes.statusCode).toBe(200);
     const libBody = libRes.json();
-    expect(libBody.localCount).toBe(890);
+    expect(libBody.localCount).toBe(3);
     expect(libBody.items.length).toBeGreaterThan(0);
   });
 

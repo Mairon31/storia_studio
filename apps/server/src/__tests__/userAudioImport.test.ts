@@ -55,6 +55,7 @@ describe("@storia/server — User Audio / SFX / Music Import & macOS WKWebView C
       modelsDir: path.join(tmpDir, "models"),
       videosDir: "",
       workspaceAssetsDir: path.join(tmpDir, "custom-assets"),
+      stickmanDirectorDir: path.join(tmpDir, "empty-director"),
       librariesConfigPath: path.join(tmpDir, "models", "config", "libraries.json"),
       connectivityConfigPath: path.join(tmpDir, "models", "config", "connectivity.json"),
       oauthStorePath: path.join(tmpDir, "models", "config", "oauth.json"),
@@ -146,9 +147,32 @@ describe("@storia/server — User Audio / SFX / Music Import & macOS WKWebView C
     const wavTmp = path.join(tmpDir, "source_sfx.wav");
     const oggTmp = path.join(tmpDir, "whoosh_user.ogg");
     await fs.writeFile(wavTmp, buildSineWavBuffer(0.4, 880));
-    await execFileAsync("ffmpeg", ["-y", "-v", "error", "-i", wavTmp, "-c:a", "libvorbis", oggTmp], {
-      timeout: 15_000,
-    });
+
+    // Homebrew / minimal FFmpeg builds on macOS may omit external `libvorbis`;
+    // try standard Ogg-compatible encoders in order until one succeeds.
+    const oggEncoderArgsList: string[][] = [
+      ["-c:a", "libvorbis"],
+      ["-ar", "48000", "-c:a", "libopus"],
+      ["-ac", "2", "-c:a", "vorbis", "-strict", "-2"],
+      ["-c:a", "flac"],
+    ];
+    let encodedOgg = false;
+    let lastEncodeErr: unknown = null;
+    for (const codecArgs of oggEncoderArgsList) {
+      try {
+        await execFileAsync("ffmpeg", ["-y", "-v", "error", "-i", wavTmp, ...codecArgs, oggTmp], {
+          timeout: 15_000,
+          windowsHide: true,
+        });
+        encodedOgg = true;
+        break;
+      } catch (err) {
+        lastEncodeErr = err;
+      }
+    }
+    if (!encodedOgg) {
+      throw lastEncodeErr instanceof Error ? lastEncodeErr : new Error("Failed to encode test .ogg audio");
+    }
     const oggBytes = await fs.readFile(oggTmp);
 
     const res = await app.inject({
