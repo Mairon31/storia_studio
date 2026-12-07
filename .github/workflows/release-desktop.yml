@@ -81,6 +81,7 @@ jobs:
             libayatana-appindicator3-dev \
             librsvg2-dev \
             patchelf \
+            libfuse2 \
             ffmpeg
 
       - name: Install workspace dependencies
@@ -91,21 +92,68 @@ jobs:
           STORIA_BUILD_CHANNEL: stable
         run: node scripts/prepare-desktop-bundle.mjs --target ${{ matrix.target }}
 
+      - name: Configure optional code-signing environment
+        shell: bash
+        env:
+          RAW_APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          RAW_APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          RAW_APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          RAW_APPLE_ID: ${{ secrets.APPLE_ID }}
+          RAW_APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          RAW_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          RAW_TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          RAW_TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # Only export APPLE_* / TAURI_SIGNING_* when non-empty and valid.
+          # Passing empty strings (e.g. APPLE_CERTIFICATE="") causes Tauri v2 bundler to invoke
+          # `security import -f pkcs12` on empty data and fail with SecKeychainItemImport.
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            CERT_B64="$(printf '%s' "$RAW_APPLE_CERTIFICATE" | tr -d '\r\n\t ')"
+            if [ -n "$CERT_B64" ]; then
+              TMP_CERT="$(mktemp)"
+              trap 'rm -f "$TMP_CERT"' EXIT
+              VALID_CERT=0
+              if CERT_B64="$CERT_B64" node -e 'process.stdout.write(Buffer.from(process.env.CERT_B64 || "", "base64"))' > "$TMP_CERT" 2>/dev/null && [ -s "$TMP_CERT" ]; then
+                if grep -q "PRIVATE KEY" "$TMP_CERT" 2>/dev/null \
+                  || openssl pkcs12 -info -in "$TMP_CERT" -passin env:RAW_APPLE_CERTIFICATE_PASSWORD -noout >/dev/null 2>&1 \
+                  || openssl pkcs12 -legacy -info -in "$TMP_CERT" -passin env:RAW_APPLE_CERTIFICATE_PASSWORD -noout >/dev/null 2>&1; then
+                  VALID_CERT=1
+                fi
+              fi
+              if [ "$VALID_CERT" -eq 1 ]; then
+                echo "APPLE_CERTIFICATE=$CERT_B64" >> "$GITHUB_ENV"
+                [ -n "$RAW_APPLE_CERTIFICATE_PASSWORD" ] && echo "APPLE_CERTIFICATE_PASSWORD=$RAW_APPLE_CERTIFICATE_PASSWORD" >> "$GITHUB_ENV"
+                [ -n "$RAW_APPLE_SIGNING_IDENTITY" ] && echo "APPLE_SIGNING_IDENTITY=$RAW_APPLE_SIGNING_IDENTITY" >> "$GITHUB_ENV"
+                [ -n "$RAW_APPLE_ID" ] && echo "APPLE_ID=$RAW_APPLE_ID" >> "$GITHUB_ENV"
+                [ -n "$RAW_APPLE_PASSWORD" ] && echo "APPLE_PASSWORD=$RAW_APPLE_PASSWORD" >> "$GITHUB_ENV"
+                [ -n "$RAW_APPLE_TEAM_ID" ] && echo "APPLE_TEAM_ID=$RAW_APPLE_TEAM_ID" >> "$GITHUB_ENV"
+                echo "macOS Developer ID signing configured."
+              else
+                echo "::warning::APPLE_CERTIFICATE secret could not be decoded as a valid PKCS#12/PEM with the configured password; continuing with ad-hoc macOS bundle."
+              fi
+            else
+              echo "APPLE_CERTIFICATE not set; building macOS DMG with ad-hoc signing."
+            fi
+          fi
+
+          if [ -n "$RAW_TAURI_SIGNING_PRIVATE_KEY" ]; then
+            DELIM="STORIA_KEY_$(date +%s)_$"
+            {
+              echo "TAURI_SIGNING_PRIVATE_KEY<<$DELIM"
+              printf '%s\n' "$RAW_TAURI_SIGNING_PRIVATE_KEY"
+              echo "$DELIM"
+            } >> "$GITHUB_ENV"
+            if [ -n "$RAW_TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ]; then
+              echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$RAW_TAURI_SIGNING_PRIVATE_KEY_PASSWORD" >> "$GITHUB_ENV"
+            fi
+          fi
+
       - name: Build Tauri v2 Desktop Installer (Stable)
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           STORIA_BUILD_CHANNEL: stable
-          # Optional Apple Developer signing & notarization (activated automatically when secrets are set)
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          # Optional Tauri updater signing keypair (used for signed update artifacts when set)
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: apps/desktop
           tauriScript: pnpm tauri
@@ -173,6 +221,7 @@ jobs:
       - name: Download all platform build artifacts
         uses: actions/download-artifact@v4
         with:
+          pattern: storia-studio-stable-*
           path: release-assets
           merge-multiple: true
 
@@ -203,13 +252,67 @@ jobs:
             --body-out release-body.md
           cat release-body.md
 
+      - name: Verify strict Stable release asset allowlist (max 7 files)
+        shell: bash
+        run: |
+          set -euo pipefail
+          VER="$(node -p "require('./package.json').version")"
+          ALLOWED=(
+            "Storia-Studio-${VER}-Windows-x64-Setup.exe"
+            "Storia-Studio-${VER}-macOS-Apple-Silicon-arm64.dmg"
+            "Storia-Studio-${VER}-macOS-Intel-x64.dmg"
+            "Storia-Studio-${VER}-Linux-x64.AppImage"
+            "storia-runtime-stable.tar.gz"
+            "latest-stable.json"
+            "SHA256SUMS.txt"
+          )
+          COUNT=0
+          for f in release-assets/*; do
+            [ -f "$f" ] || continue
+            BASE="$(basename "$f")"
+            MATCH=0
+            for ok in "${ALLOWED[@]}"; do
+              if [ "$BASE" = "$ok" ]; then
+                MATCH=1
+                break
+              fi
+            done
+            if [ "$MATCH" -ne 1 ]; then
+              echo "ERROR: Unexpected file staged for Stable release: $BASE" >&2
+              exit 1
+            fi
+            COUNT=$((COUNT + 1))
+          done
+          if [ "$COUNT" -lt 1 ] || [ "$COUNT" -gt 7 ]; then
+            echo "ERROR: Expected between 1 and 7 release assets, found $COUNT." >&2
+            exit 1
+          fi
+          echo "Verified $COUNT clean Stable release assets:"
+          ls -lh release-assets/
+
+      - name: Clean stale assets from existing stable release (prevents duplicates)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.release_tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            while IFS= read -r asset; do
+              [ -z "$asset" ] && continue
+              if [ ! -f "release-assets/$asset" ]; then
+                gh release delete-asset "$RELEASE_TAG" "$asset" --repo "${{ github.repository }}" --yes || true
+              fi
+            done < <(gh release view "$RELEASE_TAG" --repo "${{ github.repository }}" --json assets --jq '.assets[].name')
+          fi
+
       - name: Publish Stable GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.release_tag }}
           name: Storia Studio ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.release_tag }}
           body_path: release-body.md
-          generate_release_notes: true
+          generate_release_notes: false
           draft: false
           prerelease: false
           make_latest: true
