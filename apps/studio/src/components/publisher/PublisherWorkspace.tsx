@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
+  AlertTriangle,
+  Calendar as CalendarIcon,
   Check,
   CheckCircle2,
   Clock,
@@ -8,10 +10,12 @@ import {
   Layers,
   Loader2,
   Pause,
+  Pencil,
   Play,
   Plus,
   RefreshCw,
   RotateCcw,
+  Search,
   Send,
   Sparkles,
   Square,
@@ -57,6 +61,7 @@ export const PublisherWorkspace: React.FC = () => {
   const projectsList = useStudioStore((s) => s.projectsList);
   const currentProject = useStudioStore((s) => s.project);
   const refreshProjectsList = useStudioStore((s) => s.refreshProjectsList);
+  const loadProject = useStudioStore((s) => s.loadProject);
   const setActiveView = useStudioStore((s) => s.setActiveView);
   const setBusyNotice = useStudioStore((s) => s.setBusyNotice);
 
@@ -86,6 +91,9 @@ export const PublisherWorkspace: React.FC = () => {
   const [publishing, setPublishing] = useState(false);
 
   const [queueFilter, setQueueFilter] = useState<"all" | PublishJobState>("all");
+  const [queueSearch, setQueueSearch] = useState("");
+  const [projectSearch, setProjectSearch] = useState("");
+  const [projectStatusFilter, setProjectStatusFilter] = useState<"all" | "completed" | "draft">("all");
   const [logsModalJobId, setLogsModalJobId] = useState<string | null>(null);
   const [jobLogs, setJobLogs] = useState<JobLogEntry[]>([]);
 
@@ -310,37 +318,85 @@ export const PublisherWorkspace: React.FC = () => {
     }
   };
 
+  const jobCounts = useMemo(() => {
+    const counts: Record<"all" | PublishJobState, number> = {
+      all: queueJobs.length,
+      publishing: 0,
+      pending: 0,
+      scheduled: 0,
+      published: 0,
+      retrying: 0,
+      failed: 0,
+      canceled: 0,
+    };
+    for (const j of queueJobs) {
+      counts[j.state] = (counts[j.state] ?? 0) + 1;
+    }
+    return counts;
+  }, [queueJobs]);
+
   const filteredJobs = useMemo(() => {
-    if (queueFilter === "all") return queueJobs;
-    return queueJobs.filter((j) => j.state === queueFilter);
-  }, [queueJobs, queueFilter]);
+    const needle = queueSearch.trim().toLowerCase();
+    return queueJobs.filter((j) => {
+      if (queueFilter !== "all" && j.state !== queueFilter) return false;
+      if (!needle) return true;
+      const hay = `${j.title ?? ""} ${j.projectName ?? ""} ${j.accountDisplayName ?? ""} ${j.platform}`.toLowerCase();
+      return hay.includes(needle);
+    });
+  }, [queueJobs, queueFilter, queueSearch]);
 
   const activeMeta = variants[activeMetaTab] ?? Object.values(variants)[0] ?? null;
+  const activeMetaCaps = activeMeta ? PLATFORM_CAPABILITIES[activeMeta.platform] : null;
   const topSmartSlot = smartSlots[0];
 
-  const sortedProjects = useMemo(
-    () =>
-      [...projectsList].sort((a, b) => {
+  const publisherStats = useMemo(() => {
+    const readyProjects = projectsList.filter((p) => p.status === "completed").length;
+    const connectedAccounts = accounts.filter((a) => a.status === "connected").length;
+    const attentionAccounts = accounts.length - connectedAccounts;
+    const queuedActive = jobCounts.publishing + jobCounts.pending + jobCounts.scheduled + jobCounts.retrying;
+    const activeCampaigns = campaigns.filter((c) => c.status === "active").length;
+    return { readyProjects, connectedAccounts, attentionAccounts, queuedActive, activeCampaigns };
+  }, [projectsList, accounts, jobCounts, campaigns]);
+
+  const sortedProjects = useMemo(() => {
+    const needle = projectSearch.trim().toLowerCase();
+    return [...projectsList]
+      .filter((p) => {
+        const isCompleted = p.status === "completed";
+        if (projectStatusFilter === "completed" && !isCompleted) return false;
+        if (projectStatusFilter === "draft" && isCompleted) return false;
+        if (!needle) return true;
+        return p.name.toLowerCase().includes(needle);
+      })
+      .sort((a, b) => {
         if (a.status === "completed" && b.status !== "completed") return -1;
         if (b.status === "completed" && a.status !== "completed") return 1;
         return b.updatedAt.localeCompare(a.updatedAt);
-      }),
-    [projectsList],
-  );
+      });
+  }, [projectsList, projectSearch, projectStatusFilter]);
 
   return (
-    <div className="studio-workspace-container flex flex-col gap-6 sm:gap-7">
-      {/* Minimal Header */}
+    <main className="studio-workspace-container flex flex-col gap-6 sm:gap-7">
+      {/* Header */}
       <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[24px] font-semibold tracking-tight leading-tight">
+        <div className="flex flex-col gap-1">
+          <span className="studio-eyebrow">{tx("Auto Publisher · FFmpeg 1:1")}</span>
+          <h1 className="text-[26px] font-semibold tracking-[-0.025em] leading-tight">
             {tx("Auto Publisher & Content Queue")}
           </h1>
-          <p className="text-[12.5px] mt-1 max-w-[68ch]" style={{ color: "var(--text-muted)" }}>
+          <p className="text-[12.5px] max-w-[68ch]" style={{ color: "var(--text-muted)" }}>
             {tx("Auto-export 9:16 Shorts/Reels/TikTok via FFmpeg, generate platform AI metadata, schedule campaigns, and monitor live uploads.")}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className="studio-btn !py-1.5 !px-3 !text-[12px]"
+            style={{ borderColor: "var(--border-subtle)" }}
+            onClick={() => setActiveView("calendar")}
+          >
+            <CalendarIcon size={13} style={{ color: "var(--accent-teal)" }} /> {tx("Ver calendario")}
+          </button>
           <button
             type="button"
             className="studio-btn !py-1.5 !px-3 !text-[12px]"
@@ -369,19 +425,108 @@ export const PublisherWorkspace: React.FC = () => {
         </div>
       </section>
 
+      {/* Telemetry KPI Strip */}
+      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+        <div className="studio-kpi-card">
+          <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>{tx("Proyectos listos")}</span>
+          <div className="text-[22px] font-semibold font-mono-code tabular-nums tracking-tight">
+            {publisherStats.readyProjects}
+            <span className="text-[12px] font-normal ml-1" style={{ color: "var(--text-muted)" }}>/{projectsList.length}</span>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setActiveView("accounts")}
+          className="studio-kpi-card text-left cursor-pointer transition-colors hover:border-white/20"
+        >
+          <span className="text-[11px] flex items-center justify-between gap-1" style={{ color: "var(--text-muted)" }}>
+            <span>{tx("Cuentas conectadas")}</span>
+            {publisherStats.attentionAccounts > 0 && <AlertTriangle size={12} className="text-amber-300 shrink-0" />}
+          </span>
+          <div className="text-[22px] font-semibold font-mono-code tabular-nums tracking-tight">
+            {publisherStats.connectedAccounts}
+            <span className="text-[12px] font-normal ml-1" style={{ color: "var(--text-muted)" }}>/{accounts.length}</span>
+          </div>
+          {publisherStats.attentionAccounts > 0 && (
+            <span className="text-[10px] text-amber-300 font-mono-code tabular-nums">
+              {tx("{{v0}} requieren atención", { v0: publisherStats.attentionAccounts })}
+            </span>
+          )}
+        </button>
+        <div className="studio-kpi-card">
+          <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>{tx("En cola / activos")}</span>
+          <div className="text-[22px] font-semibold font-mono-code tabular-nums tracking-tight" style={{ color: publisherStats.queuedActive > 0 ? "var(--accent-primary)" : undefined }}>
+            {publisherStats.queuedActive}
+          </div>
+        </div>
+        <div className="studio-kpi-card">
+          <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>{tx("Publicados")}</span>
+          <div className="text-[22px] font-semibold font-mono-code tabular-nums tracking-tight" style={{ color: "var(--accent-teal)" }}>
+            {jobCounts.published}
+          </div>
+        </div>
+        <div className="studio-kpi-card col-span-2 sm:col-span-1">
+          <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>{tx("Campañas activas")}</span>
+          <div className="text-[22px] font-semibold font-mono-code tabular-nums tracking-tight">
+            {publisherStats.activeCampaigns}
+            <span className="text-[12px] font-normal ml-1" style={{ color: "var(--text-muted)" }}>/{campaigns.length}</span>
+          </div>
+        </div>
+      </section>
+
       {/* Main Composer Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Left: Projects & Completion Status with Cover Previews */}
-        <div className="lg:col-span-4 studio-panel p-4 flex flex-col gap-3">
+        <section className="lg:col-span-4 studio-panel p-4 flex flex-col gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-[12.5px] font-semibold">{tx("Projects (")}{projectsList.length})</span>
+            <span className="text-[12.5px] font-semibold">{tx("Projects (")}{sortedProjects.length}/{projectsList.length})</span>
             <span className="text-[10.5px] font-mono-code tabular-nums" style={{ color: "var(--accent-teal)" }}>
-              {projectsList.filter((p) => p.status === "completed").length} {tx("completed")}
+              {publisherStats.readyProjects} {tx("completed")}
             </span>
           </div>
 
+          <div className="flex flex-col gap-2">
+            <div className="relative">
+              <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: "var(--text-muted)" }} />
+              <input
+                type="text"
+                value={projectSearch}
+                onChange={(e) => setProjectSearch(e.target.value)}
+                placeholder={tx("Buscar proyecto...")}
+                className="studio-input !pl-8 !py-1.5 !text-[11px] w-full"
+              />
+            </div>
+            <div className="flex items-center gap-1 text-[10px]">
+              {(
+                [
+                  { id: "all", label: "Todas" },
+                  { id: "completed", label: "Completados" },
+                  { id: "draft", label: "Borrador" },
+                ] as const
+              ).map((chip) => (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => setProjectStatusFilter(chip.id)}
+                  className="px-2 py-0.5 rounded-md cursor-pointer transition-colors"
+                  style={{
+                    background: projectStatusFilter === chip.id ? "var(--glass-active)" : "var(--glass-hover)",
+                    color: projectStatusFilter === chip.id ? "var(--text-primary)" : "var(--text-muted)",
+                    border: `1px solid ${projectStatusFilter === chip.id ? "var(--accent-primary)" : "var(--border-subtle)"}`,
+                  }}
+                >
+                  {tx(chip.label)}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="flex flex-col gap-2 max-h-[340px] overflow-y-auto pr-1">
-            {sortedProjects.map((proj) => {
+            {sortedProjects.length === 0 ? (
+              <div className="text-center py-8 text-[11px]" style={{ color: "var(--text-muted)" }}>
+                {tx("No hay proyectos que coincidan con el filtro.")}
+              </div>
+            ) : sortedProjects.map((proj) => {
               const selected = proj.id === selectedProjectId;
               const isCompleted = proj.status === "completed";
               return (
@@ -396,17 +541,31 @@ export const PublisherWorkspace: React.FC = () => {
                 >
                   <ProjectCoverPreview project={proj} size="mini" className="w-11 h-11 ring-1 ring-white/10" />
                   <div className="min-w-0 flex-1 flex flex-col gap-1">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-1.5">
                       <span className="text-[12px] font-medium truncate">{proj.name}</span>
-                      <span
-                        className="text-[9.5px] font-mono-code px-1.5 py-0.5 rounded-md shrink-0"
-                        style={{
-                          background: isCompleted ? "rgba(52,211,153,0.16)" : "rgba(255,255,255,0.06)",
-                          color: isCompleted ? "#6ee7b7" : "var(--text-muted)",
-                        }}
-                      >
-                        {tx(proj.status ?? "draft")}
-                      </span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <span
+                          className="text-[9.5px] font-mono-code px-1.5 py-0.5 rounded-md"
+                          style={{
+                            background: isCompleted ? "rgba(52,211,153,0.16)" : "rgba(255,255,255,0.06)",
+                            color: isCompleted ? "#6ee7b7" : "var(--text-muted)",
+                          }}
+                        >
+                          {tx(proj.status ?? "draft")}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void loadProject(proj.id, true);
+                          }}
+                          className="p-1 rounded-md hover:bg-white/10 transition-colors cursor-pointer"
+                          style={{ color: "var(--text-muted)" }}
+                          title={tx("Abrir en editor")}
+                        >
+                          <Pencil size={10} />
+                        </button>
+                      </div>
                     </div>
                     <div className="flex items-center justify-between gap-2 text-[10px] font-mono-code tabular-nums" style={{ color: "var(--text-muted)" }}>
                       <span>
@@ -432,21 +591,50 @@ export const PublisherWorkspace: React.FC = () => {
               );
             })}
           </div>
-        </div>
+        </section>
 
         {/* Right: Platform Selector, Export Template, AI Metadata & Publish Trigger */}
-        <div className="lg:col-span-8 studio-panel p-5 flex flex-col gap-3.5">
+        <section className="lg:col-span-8 studio-panel p-5 flex flex-col gap-3.5">
           {/* Accounts Selector */}
           <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11.5px] font-semibold">{tx("Target Social Accounts")}</span>
-              <button
-                type="button"
-                className="text-[10.5px] underline cursor-pointer"
-                style={{ color: "var(--accent-teal)" }}
-                onClick={() => setActiveView("accounts")}
-              >
-                {tx("+ Connect more accounts")}{" "}</button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11.5px] font-semibold">
+                {tx("Target Social Accounts")}
+                {accounts.length > 0 && (
+                  <span className="ml-1.5 font-mono-code tabular-nums text-[10px]" style={{ color: "var(--text-muted)" }}>
+                    ({selectedAccountIds.length}/{accounts.length})
+                  </span>
+                )}
+              </span>
+              <div className="flex items-center gap-2">
+                {accounts.length > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      className="text-[10px] px-1.5 py-0.5 rounded hover:bg-white/10 cursor-pointer transition-colors"
+                      style={{ color: "var(--text-secondary)" }}
+                      onClick={() => setSelectedAccountIds(accounts.map((a) => a.id))}
+                    >
+                      {tx("Todas")}
+                    </button>
+                    <button
+                      type="button"
+                      className="text-[10px] px-1.5 py-0.5 rounded hover:bg-white/10 cursor-pointer transition-colors"
+                      style={{ color: "var(--text-muted)" }}
+                      onClick={() => setSelectedAccountIds([])}
+                    >
+                      {tx("Limpiar")}
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  className="text-[10.5px] underline cursor-pointer"
+                  style={{ color: "var(--accent-teal)" }}
+                  onClick={() => setActiveView("accounts")}
+                >
+                  {tx("+ Connect more accounts")}{" "}</button>
+              </div>
             </div>
             {accounts.length === 0 ? (
               <div
@@ -575,12 +763,22 @@ export const PublisherWorkspace: React.FC = () => {
                 {tx("Generate Platform Variations")}{" "}</button>
             </div>
 
-            {activeMeta ? (
+            {activeMeta && activeMetaCaps ? (() => {
+              const titleLen = activeMeta.title.length;
+              const maxTitle = activeMetaCaps.maxTitleChars;
+              const titleColor = titleLen > maxTitle ? "#fca5a5" : titleLen >= maxTitle * 0.85 ? "#fde047" : "var(--text-muted)";
+              const captionLen = activeMeta.caption.length;
+              const maxCaption = activeMetaCaps.maxCaptionChars;
+              const captionColor = captionLen > maxCaption ? "#fca5a5" : captionLen >= maxCaption * 0.85 ? "#fde047" : "var(--text-muted)";
+              return (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
                 <label className="flex flex-col gap-1" style={{ color: "var(--text-secondary)" }}>
-                  <span className="flex items-center justify-between">
-                    <span>{tx("Title (")}{tx(PLATFORM_CAPABILITIES[activeMeta.platform].shortLabel)})</span>
-                    <span className="font-mono-code text-[9.5px] text-emerald-300">{tx("Hook")}{" "}{activeMeta.hookScore}/100</span>
+                  <span className="flex items-center justify-between gap-2">
+                    <span>{tx("Title (")}{tx(activeMetaCaps.shortLabel)})</span>
+                    <span className="flex items-center gap-2 font-mono-code text-[9.5px] tabular-nums">
+                      <span style={{ color: titleColor }}>{titleLen}/{maxTitle}</span>
+                      <span className="text-emerald-300">{tx("Hook")}{" "}{activeMeta.hookScore}/100</span>
+                    </span>
                   </span>
                   <input
                     className="studio-input !text-[11px]"
@@ -609,7 +807,13 @@ export const PublisherWorkspace: React.FC = () => {
                   />
                 </label>
                 <label className="sm:col-span-2 flex flex-col gap-1" style={{ color: "var(--text-secondary)" }}>
-                  {tx("Caption & CTA")}{" "}<textarea
+                  <span className="flex items-center justify-between gap-2">
+                    <span>{tx("Caption & CTA")}</span>
+                    <span className="font-mono-code text-[9.5px] tabular-nums" style={{ color: captionColor }}>
+                      {captionLen}/{maxCaption}
+                    </span>
+                  </span>
+                  <textarea
                     rows={2}
                     className="studio-input !text-[11px]"
                     value={activeMeta.caption}
@@ -622,7 +826,8 @@ export const PublisherWorkspace: React.FC = () => {
                   />
                 </label>
               </div>
-            ) : (
+              );
+            })() : (
               <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
                 {tx("Click")}{" "}<strong>{tx("Generate Platform Variations")}</strong> {tx("to preview tailored titles, hooks, captions, hashtags, and CTAs — or publish directly to auto-generate them on the fly.")}{" "}</div>
             )}
@@ -678,10 +883,10 @@ export const PublisherWorkspace: React.FC = () => {
                 ? tx("Publish to {{v0}} Account(s)", { v0: selectedAccountIds.length })
                 : scheduleMode === "draft"
                   ? tx("Add Drafts")
-                  : `Schedule ${selectedAccountIds.length} Post(s)`}
+                  : tx("Programar {{v0}} publicación(es)", { v0: selectedAccountIds.length })}
             </button>
           </div>
-        </div>
+        </section>
       </div>
 
       {/* Active Automated Campaigns Strip */}
@@ -747,25 +952,45 @@ export const PublisherWorkspace: React.FC = () => {
       )}
 
       {/* Publishing Queue & Publication History */}
-      <div className="studio-panel p-3.5 flex flex-col gap-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[12.5px] font-semibold">{tx("Publishing Queue & History (")}{filteredJobs.length})</span>
+      <section className="studio-panel p-4 flex flex-col gap-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="text-[12.5px] font-semibold">
+              {tx("Publishing Queue & History (")}{filteredJobs.length})
+            </span>
+            <div className="relative">
+              <Search size={11} className="absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: "var(--text-muted)" }} />
+              <input
+                type="text"
+                value={queueSearch}
+                onChange={(e) => setQueueSearch(e.target.value)}
+                placeholder={tx("Filtrar cola o cuenta...")}
+                className="studio-input !pl-7 !py-1 !text-[10.5px] w-48"
+              />
+            </div>
+          </div>
           <div className="flex flex-wrap items-center gap-1 text-[10.5px]">
             {(["all", "publishing", "pending", "scheduled", "published", "retrying", "failed", "canceled"] as const).map(
-              (st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setQueueFilter(st)}
-                  className="px-2 py-0.5 rounded-lg capitalize cursor-pointer"
-                  style={{
-                    background: queueFilter === st ? "var(--glass-active)" : "rgba(255,255,255,0.05)",
-                    color: queueFilter === st ? "var(--text-primary)" : "var(--text-muted)",
-                  }}
-                >
-                  {tx(st)}
-                </button>
-              ),
+              (st) => {
+                const count = jobCounts[st] ?? 0;
+                const active = queueFilter === st;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setQueueFilter(st)}
+                    className="px-2 py-0.5 rounded-lg capitalize cursor-pointer inline-flex items-center gap-1 transition-colors"
+                    style={{
+                      background: active ? "var(--glass-active)" : "rgba(255,255,255,0.05)",
+                      color: active ? "var(--text-primary)" : "var(--text-muted)",
+                      border: `1px solid ${active ? "var(--accent-primary)" : "transparent"}`,
+                    }}
+                  >
+                    <span>{tx(st)}</span>
+                    <span className="font-mono-code tabular-nums text-[9.5px] opacity-75">{count}</span>
+                  </button>
+                );
+              },
             )}
           </div>
         </div>
@@ -895,7 +1120,7 @@ export const PublisherWorkspace: React.FC = () => {
             </table>
           </div>
         )}
-      </div>
+      </section>
 
       {/* Campaign Builder Modal */}
       {showCampaignModal && (
@@ -1066,6 +1291,6 @@ export const PublisherWorkspace: React.FC = () => {
           </div>
         </div>
       )}
-    </div>
+    </main>
   );
 };

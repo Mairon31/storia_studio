@@ -4,7 +4,7 @@ O Storia Studio distribui dois canais oficiais multiplataforma (Windows, macOS e
 
 | Canal | Gatilho | Manifesto | Ideal para |
 |---|---|---|---|
-| **Estável** | Tags `v*` (ex.: `v0.2.3`) | `latest-stable.json` | Estabilidade na produção diária. |
+| **Estável** | Tags `v*` (ex.: `v0.2.5`) | `latest-stable.json` | Estabilidade na produção diária. |
 | **Nightly** | Automático a cada `push` de código em `master` | `latest-nightly.json` | Testar as novidades assim que chegam ao repositório. |
 
 ## 1. Escolher canal e atualizar dentro do app

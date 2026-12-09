@@ -360,7 +360,7 @@ function parseGithubApiRelease(
   const commitShort = commitSha ? commitSha.slice(0, 7) : "";
 
   const versionMatch = tag.match(/v?(\d+\.\d+\.\d+)/) ?? name.match(/v?(\d+\.\d+\.\d+)/);
-  const baseVer = versionMatch?.[1] ?? "0.2.3";
+  const baseVer = versionMatch?.[1] ?? "0.2.5";
   const version = channel === "nightly" && commitShort ? `${baseVer}-nightly.${commitShort}` : baseVer;
 
   const assets: Record<string, RemotePlatformAsset> = {};
@@ -479,7 +479,7 @@ export class UpdateManager {
   async getInstalledBuildInfo(): Promise<InstalledBuildInfo> {
     if (this.buildInfoCache) return { ...this.buildInfoCache };
 
-    let version = "0.2.3";
+    let version = "0.2.5";
     let channel: UpdateChannel =
       process.env.STORIA_BUILD_CHANNEL === "nightly" ? "nightly" : "stable";
     let commitSha = (process.env.STORIA_BUILD_COMMIT ?? "").trim();

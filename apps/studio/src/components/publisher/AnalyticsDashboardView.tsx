@@ -1,12 +1,18 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   BarChart3,
   Clock,
   Download,
   ExternalLink,
   Eye,
   Heart,
+  MessageCircle,
   RefreshCw,
+  Search,
+  Send,
+  Share2,
   TrendingUp,
   UserPlus,
 } from "lucide-react";
@@ -27,15 +33,31 @@ function formatWatchHours(sec: number): string {
   return `${Math.round(sec / 60)}m`;
 }
 
+type TrendMetricKey = "views" | "watchTimeSec" | "engagements" | "followersGained";
+type VideoSortKey = "views" | "retentionRate" | "ctr" | "engagementRate" | "followersGained";
+
+const TREND_METRICS: { id: TrendMetricKey; label: string; color: string; format: (v: number) => string }[] = [
+  { id: "views", label: "Views", color: "var(--accent-primary)", format: formatCompact },
+  { id: "watchTimeSec", label: "Watch Time", color: "var(--accent-teal)", format: formatWatchHours },
+  { id: "engagements", label: "Engagement", color: "#fbbf24", format: formatCompact },
+  { id: "followersGained", label: "Followers", color: "#7dd3fc", format: (v) => `+${formatCompact(v)}` },
+];
+
 export const AnalyticsDashboardView: React.FC = () => {
   useUiText();
   const analytics = usePublisherStore((s) => s.analytics);
   const refreshAnalytics = usePublisherStore((s) => s.refreshAnalytics);
   const setBusyNotice = useStudioStore((s) => s.setBusyNotice);
+  const setActiveView = useStudioStore((s) => s.setActiveView);
 
   const [days, setDays] = useState<number>(30);
   const [platform, setPlatform] = useState<"all" | SocialPlatform>("all");
   const [syncing, setSyncing] = useState(false);
+  const [trendMetric, setTrendMetric] = useState<TrendMetricKey>("views");
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [videoSearch, setVideoSearch] = useState("");
+  const [sortKey, setSortKey] = useState<VideoSortKey>("views");
+  const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
 
   useEffect(() => {
     void refreshAnalytics(days, platform === "all" ? undefined : platform).catch(() => {});
@@ -69,18 +91,45 @@ export const AnalyticsDashboardView: React.FC = () => {
   const trend = analytics?.trendSeries ?? [];
   const byPlatform = analytics?.byPlatform ?? [];
   const topVideos = analytics?.topVideos ?? [];
-  const maxTrendViews = Math.max(10, ...trend.map((t) => t.views));
+  const activeMetricDef = TREND_METRICS.find((m) => m.id === trendMetric) ?? TREND_METRICS[0]!;
+  const maxTrendVal = Math.max(10, ...trend.map((t) => t[trendMetric]));
   const maxPlatformViews = Math.max(10, ...byPlatform.map((p) => p.views));
+  const totalPlatformViews = byPlatform.reduce((acc, p) => acc + p.views, 0);
+
+  const toggleSort = (key: VideoSortKey) => {
+    if (sortKey === key) {
+      setSortDir((d) => (d === "desc" ? "asc" : "desc"));
+    } else {
+      setSortKey(key);
+      setSortDir("desc");
+    }
+  };
+
+  const filteredTopVideos = useMemo(() => {
+    const needle = videoSearch.trim().toLowerCase();
+    return [...topVideos]
+      .filter((v) => {
+        if (!needle) return true;
+        return `${v.title} ${v.platform}`.toLowerCase().includes(needle);
+      })
+      .sort((a, b) => {
+        const diff = a[sortKey] - b[sortKey];
+        return sortDir === "desc" ? -diff : diff;
+      });
+  }, [topVideos, videoSearch, sortKey, sortDir]);
+
+  const retentionClamped = Math.max(0, Math.min(100, totals.avgRetentionRate));
 
   return (
-    <div className="studio-workspace-container flex flex-col gap-6 sm:gap-7">
-      {/* Minimal Header */}
+    <main className="studio-workspace-container flex flex-col gap-6 sm:gap-7">
+      {/* Header */}
       <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[24px] font-semibold tracking-tight leading-tight">
+        <div className="flex flex-col gap-1">
+          <span className="studio-eyebrow">{tx("Rendimiento multiplataforma · {{v0}} días", { v0: days })}</span>
+          <h1 className="text-[26px] font-semibold tracking-[-0.025em] leading-tight">
             {tx("Performance Analytics Dashboard")}
           </h1>
-          <p className="text-[12.5px] mt-1" style={{ color: "var(--text-muted)" }}>
+          <p className="text-[12.5px]" style={{ color: "var(--text-muted)" }}>
             {tx("Track views, watch time, retention rate, CTR, engagement rate, follower growth, and cross-platform performance.")}
           </p>
         </div>
@@ -142,131 +191,276 @@ export const AnalyticsDashboardView: React.FC = () => {
         </div>
       </section>
 
-      {/* Restrained Minimal KPI Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        {[
-          { label: "Total Views", val: formatCompact(totals.views), sub: `${totals.publishedCount} videos`, icon: <Eye size={13} /> },
-          { label: "Watch Time", val: formatWatchHours(totals.watchTimeSec), sub: "Cumulative", icon: <Clock size={13} /> },
-          { label: "Retention Rate", val: `${totals.avgRetentionRate}%`, sub: "Avg watched", icon: <TrendingUp size={13} /> },
-          { label: "Avg CTR", val: `${totals.avgCtr}%`, sub: "Views / Impr.", icon: <BarChart3 size={13} /> },
-          {
-            label: "Engagement Rate",
-            val: `${totals.avgEngagementRate}%`,
-            sub: `${formatCompact(totals.likes)}❤ · ${formatCompact(totals.comments)}💬 · ${formatCompact(totals.shares)}↗`,
-            icon: <Heart size={13} />,
-          },
-          { label: "Followers Gained", val: `+${formatCompact(totals.followersGained)}`, sub: `Last ${days} days`, icon: <UserPlus size={13} /> },
-        ].map((kpi) => (
-          <div key={kpi.label} className="studio-panel p-4 flex flex-col gap-1.5">
-            <div className="flex items-center justify-between text-[11px]" style={{ color: "var(--text-muted)" }}>
-              <span className="truncate">{tx(kpi.label)}</span>
-              <span style={{ color: "var(--text-muted)" }}>{kpi.icon}</span>
+      {/* Asymmetric KPI Layout: 2 Hero + 4 Secondary */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="studio-kpi-card !p-5 justify-between">
+            <div className="flex items-center justify-between text-[11.5px]" style={{ color: "var(--text-muted)" }}>
+              <span>{tx("Total Views")}</span>
+              <Eye size={14} style={{ color: "var(--accent-primary)" }} />
             </div>
-            <div className="text-[22px] font-semibold font-mono-code tabular-nums tracking-tight">{kpi.val}</div>
-            <div className="text-[10px] truncate" style={{ color: "var(--text-muted)" }}>
-              {tx(kpi.sub)}
+            <div className="text-[32px] font-semibold font-mono-code tabular-nums tracking-[-0.03em] leading-none my-2">
+              {formatCompact(totals.views)}
+            </div>
+            <div className="text-[11px] font-mono-code tabular-nums" style={{ color: "var(--text-muted)" }}>
+              {tx("{{v0}} videos publicados", { v0: totals.publishedCount })}
             </div>
           </div>
-        ))}
-      </div>
+
+          <div className="studio-kpi-card !p-5 justify-between">
+            <div className="flex items-center justify-between text-[11.5px]" style={{ color: "var(--text-muted)" }}>
+              <span>{tx("Retention Rate")}</span>
+              <TrendingUp size={14} style={{ color: "var(--accent-teal)" }} />
+            </div>
+            <div className="text-[32px] font-semibold font-mono-code tabular-nums tracking-[-0.03em] leading-none my-2">
+              {totals.avgRetentionRate}%
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <div className="h-1.5 rounded-full bg-black/35 overflow-hidden">
+                <div
+                  className="h-full rounded-full transition-all"
+                  style={{ width: `${retentionClamped}%`, background: "var(--accent-teal)" }}
+                />
+              </div>
+              <span className="text-[10.5px]" style={{ color: "var(--text-muted)" }}>{tx("Avg watched")}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="lg:col-span-6 grid grid-cols-2 gap-3">
+          <div className="studio-kpi-card">
+            <div className="flex items-center justify-between text-[11px]" style={{ color: "var(--text-muted)" }}>
+              <span className="truncate">{tx("Watch Time")}</span>
+              <Clock size={13} />
+            </div>
+            <div className="text-[22px] font-semibold font-mono-code tabular-nums tracking-tight">
+              {formatWatchHours(totals.watchTimeSec)}
+            </div>
+            <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>{tx("Cumulative")}</div>
+          </div>
+
+          <div className="studio-kpi-card">
+            <div className="flex items-center justify-between text-[11px]" style={{ color: "var(--text-muted)" }}>
+              <span className="truncate">{tx("Avg CTR")}</span>
+              <BarChart3 size={13} />
+            </div>
+            <div className="text-[22px] font-semibold font-mono-code tabular-nums tracking-tight">
+              {totals.avgCtr}%
+            </div>
+            <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>{tx("Views / Impr.")}</div>
+          </div>
+
+          <div className="studio-kpi-card">
+            <div className="flex items-center justify-between text-[11px]" style={{ color: "var(--text-muted)" }}>
+              <span className="truncate">{tx("Engagement Rate")}</span>
+              <Heart size={13} />
+            </div>
+            <div className="text-[22px] font-semibold font-mono-code tabular-nums tracking-tight">
+              {totals.avgEngagementRate}%
+            </div>
+            <div className="flex items-center gap-2 text-[9.5px] font-mono-code tabular-nums truncate" style={{ color: "var(--text-muted)" }}>
+              <span className="inline-flex items-center gap-0.5"><Heart size={9} /> {formatCompact(totals.likes)}</span>
+              <span className="inline-flex items-center gap-0.5"><MessageCircle size={9} /> {formatCompact(totals.comments)}</span>
+              <span className="inline-flex items-center gap-0.5"><Share2 size={9} /> {formatCompact(totals.shares)}</span>
+            </div>
+          </div>
+
+          <div className="studio-kpi-card">
+            <div className="flex items-center justify-between text-[11px]" style={{ color: "var(--text-muted)" }}>
+              <span className="truncate">{tx("Followers Gained")}</span>
+              <UserPlus size={13} />
+            </div>
+            <div className="text-[22px] font-semibold font-mono-code tabular-nums tracking-tight">
+              +{formatCompact(totals.followersGained)}
+            </div>
+            <div className="text-[10px] font-mono-code tabular-nums" style={{ color: "var(--text-muted)" }}>
+              {tx("Últimos {{v0}} días", { v0: days })}
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Growth Trend SVG Chart */}
-        <div className="lg:col-span-7 studio-panel p-5 flex flex-col gap-3">
-          <div className="flex items-center justify-between">
-            <span className="text-[13px] font-semibold">{tx("Views & Engagement Growth Trend")}</span>
-            <span className="text-[10.5px] font-mono-code tabular-nums" style={{ color: "var(--text-muted)" }}>
-              {trend.length} {tx("active day(s)")}
-            </span>
+        {/* Interactive Growth Trend SVG Chart */}
+        <section className="lg:col-span-7 studio-panel p-5 flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="text-[13px] font-semibold block">{tx("Views & Engagement Growth Trend")}</span>
+              <span className="text-[10.5px] font-mono-code tabular-nums" style={{ color: "var(--text-muted)" }}>
+                {trend.length} {tx("active day(s)")}
+              </span>
+            </div>
+            <div
+              className="flex flex-wrap items-center p-0.5 rounded-lg"
+              style={{ background: "var(--glass-surface)", border: "1px solid var(--border-subtle)" }}
+            >
+              {TREND_METRICS.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => {
+                    setTrendMetric(m.id);
+                    setHoveredIdx(null);
+                  }}
+                  className="px-2 py-1 rounded-md text-[10.5px] font-medium cursor-pointer transition-colors"
+                  style={{
+                    background: trendMetric === m.id ? "var(--glass-active)" : "transparent",
+                    color: trendMetric === m.id ? "var(--text-primary)" : "var(--text-muted)",
+                  }}
+                >
+                  {tx(m.label)}
+                </button>
+              ))}
+            </div>
           </div>
           {trend.length === 0 ? (
-            <div className="h-44 flex items-center justify-center text-[12px]" style={{ color: "var(--text-muted)" }}>
+            <div className="h-48 flex items-center justify-center text-[12px]" style={{ color: "var(--text-muted)" }}>
               {tx("Publish videos to start collecting growth trend snapshots.")}
             </div>
           ) : (
-            <div className="w-full h-48 pt-2">
-              <svg viewBox="0 0 600 180" className="w-full h-full overflow-visible">
-                <defs>
-                  <linearGradient id="storiaViewsArea" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="var(--accent-primary)" stopOpacity="0.28" />
-                    <stop offset="100%" stopColor="var(--accent-primary)" stopOpacity="0.01" />
-                  </linearGradient>
-                </defs>
-                {[0, 0.25, 0.5, 0.75, 1].map((g) => (
-                  <line
-                    key={g}
-                    x1="0"
-                    y1={150 * g + 10}
-                    x2="600"
-                    y2={150 * g + 10}
-                    stroke="rgba(255,255,255,0.06)"
-                    strokeWidth="1"
-                  />
-                ))}
-                {(() => {
-                  const pts = trend.map((pt, i) => {
-                    const x = trend.length === 1 ? 300 : (i / (trend.length - 1)) * 580 + 10;
-                    const y = 160 - (pt.views / maxTrendViews) * 145;
-                    return { x, y, pt };
-                  });
-                  const linePath = pts.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
-                  const areaPath =
-                    pts.length >= 2
-                      ? `${linePath} L ${pts[pts.length - 1]!.x.toFixed(1)} 160 L ${pts[0]!.x.toFixed(1)} 160 Z`
-                      : "";
-                  return (
-                    <>
-                      {areaPath && <path d={areaPath} fill="url(#storiaViewsArea)" />}
+            <div className="relative w-full h-52 pt-2" onMouseLeave={() => setHoveredIdx(null)}>
+              {(() => {
+                const padLeft = 46;
+                const padRight = 14;
+                const plotW = 600 - padLeft - padRight;
+                const pts = trend.map((pt, i) => {
+                  const val = pt[trendMetric];
+                  const x = trend.length === 1 ? padLeft + plotW / 2 : padLeft + (i / (trend.length - 1)) * plotW;
+                  const y = 158 - (val / maxTrendVal) * 140;
+                  return { x, y, val, pt };
+                });
+                const linePath = pts.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
+                const areaPath =
+                  pts.length >= 2
+                    ? `${linePath} L ${pts[pts.length - 1]!.x.toFixed(1)} 158 L ${pts[0]!.x.toFixed(1)} 158 Z`
+                    : "";
+                const labelStep = Math.max(1, Math.ceil(pts.length / 7));
+                const activePt = hoveredIdx !== null ? pts[hoveredIdx] ?? null : null;
+                const slotW = pts.length <= 1 ? plotW : Math.max(18, plotW / (pts.length - 1));
+                return (
+                  <>
+                    {activePt && (
+                      <div
+                        className="absolute top-1 z-10 pointer-events-none px-2.5 py-1.5 rounded-lg text-[10.5px] shadow-lg backdrop-blur-md"
+                        style={{
+                          left: `clamp(12px, ${(activePt.x / 600) * 100}%, calc(100% - 132px))`,
+                          transform: "translateX(-50%)",
+                          background: "var(--bg-elevated, #14161c)",
+                          border: "1px solid var(--border-subtle)",
+                        }}
+                      >
+                        <div className="font-mono-code text-[9.5px]" style={{ color: "var(--text-muted)" }}>
+                          {activePt.pt.date}
+                        </div>
+                        <div className="font-mono-code tabular-nums font-semibold" style={{ color: activeMetricDef.color }}>
+                          {activeMetricDef.format(activePt.val)} {tx(activeMetricDef.label)}
+                        </div>
+                      </div>
+                    )}
+                    <svg viewBox="0 0 600 180" className="w-full h-full overflow-visible">
+                      <defs>
+                        <linearGradient id="storiaTrendArea" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor={activeMetricDef.color} stopOpacity="0.28" />
+                          <stop offset="100%" stopColor={activeMetricDef.color} stopOpacity="0.01" />
+                        </linearGradient>
+                      </defs>
+                      {[
+                        { frac: 1, label: activeMetricDef.format(maxTrendVal) },
+                        { frac: 0.5, label: activeMetricDef.format(maxTrendVal * 0.5) },
+                        { frac: 0, label: "0" },
+                      ].map((tick) => {
+                        const y = 158 - tick.frac * 140;
+                        return (
+                          <g key={tick.frac}>
+                            <line x1={padLeft} y1={y} x2={600 - padRight} y2={y} stroke="rgba(255,255,255,0.08)" strokeWidth="1" />
+                            <text x={padLeft - 8} y={y + 3} textAnchor="end" fontSize="9" fill="rgba(255,255,255,0.46)">
+                              {tick.label}
+                            </text>
+                          </g>
+                        );
+                      })}
+                      {areaPath && <path d={areaPath} fill="url(#storiaTrendArea)" />}
                       {pts.length >= 2 && (
-                        <path d={linePath} fill="none" stroke="var(--accent-primary)" strokeWidth="2" strokeLinecap="round" />
+                        <path d={linePath} fill="none" stroke={activeMetricDef.color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
                       )}
-                      {pts.map(({ x, y, pt }) => (
-                        <g key={pt.date}>
-                          <circle cx={x} cy={y} r="3.5" fill="var(--accent-primary)" stroke="#0d1017" strokeWidth="1.5" />
-                          <text
-                            x={x}
-                            y={176}
-                            textAnchor="middle"
-                            fontSize="9"
-                            fill="rgba(255,255,255,0.48)"
-                          >
-                            {pt.date.slice(5)}
-                          </text>
-                        </g>
-                      ))}
-                    </>
-                  );
-                })()}
-              </svg>
+                      {activePt && (
+                        <line
+                          x1={activePt.x}
+                          y1={14}
+                          x2={activePt.x}
+                          y2={158}
+                          stroke="rgba(255,255,255,0.22)"
+                          strokeDasharray="3 3"
+                          strokeWidth="1"
+                        />
+                      )}
+                      {pts.map((p, i) => {
+                        const isHovered = hoveredIdx === i;
+                        const showLabel = i % labelStep === 0 || i === pts.length - 1;
+                        return (
+                          <g key={p.pt.date}>
+                            <circle
+                              cx={p.x}
+                              cy={p.y}
+                              r={isHovered ? "5" : "3"}
+                              fill={activeMetricDef.color}
+                              stroke="#0d1017"
+                              strokeWidth="1.5"
+                            />
+                            {showLabel && (
+                              <text x={p.x} y={175} textAnchor="middle" fontSize="9" fill="rgba(255,255,255,0.48)">
+                                {p.pt.date.slice(5)}
+                              </text>
+                            )}
+                            <rect
+                              x={p.x - slotW / 2}
+                              y={10}
+                              width={slotW}
+                              height={155}
+                              fill="transparent"
+                              className="cursor-crosshair"
+                              onMouseEnter={() => setHoveredIdx(i)}
+                            />
+                          </g>
+                        );
+                      })}
+                    </svg>
+                  </>
+                );
+              })()}
             </div>
           )}
-        </div>
+        </section>
 
         {/* Platform Comparisons */}
-        <div className="lg:col-span-5 studio-panel p-5 flex flex-col gap-3">
+        <section className="lg:col-span-5 studio-panel p-5 flex flex-col gap-3">
           <span className="text-[12.5px] font-semibold">{tx("Platform Comparison")}</span>
           {byPlatform.length === 0 ? (
             <div className="flex-1 flex items-center justify-center text-[11.5px]" style={{ color: "var(--text-muted)" }}>
               {tx("No cross-platform data yet.")}{" "}</div>
           ) : (
-            <div className="flex flex-col gap-2.5">
+            <div className="flex flex-col gap-3">
               {byPlatform.map((row) => {
                 const caps = PLATFORM_CAPABILITIES[row.platform];
                 const barPct = Math.max(6, Math.round((row.views / maxPlatformViews) * 100));
+                const sharePct = totalPlatformViews > 0 ? Math.round((row.views / totalPlatformViews) * 100) : 0;
                 return (
                   <div key={row.platform} className="flex flex-col gap-1">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-semibold flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full" style={{ background: caps.accentColor }} />
-                        {tx(row.label)} ({row.posts})
+                    <div className="flex items-center justify-between text-[11px] gap-2">
+                      <span className="font-semibold flex items-center gap-1.5 min-w-0 truncate">
+                        <span className="w-2 h-2 rounded-full shrink-0" style={{ background: caps.accentColor }} />
+                        <span className="truncate">{tx(row.label)} ({row.posts})</span>
                       </span>
-                      <span className="font-mono-code text-[10.5px]">{formatCompact(row.views)} {tx("views")}</span>
+                      <span className="font-mono-code tabular-nums text-[10.5px] shrink-0">
+                        {formatCompact(row.views)} {tx("views")}
+                        <span className="ml-1.5 opacity-65">({sharePct}%)</span>
+                      </span>
                     </div>
                     <div className="h-2 rounded-full bg-black/35 overflow-hidden">
-                      <div className="h-full rounded-full" style={{ width: `${barPct}%`, background: caps.accentColor }} />
+                      <div className="h-full rounded-full transition-all" style={{ width: `${barPct}%`, background: caps.accentColor }} />
                     </div>
-                    <div className="flex items-center justify-between text-[9.5px] font-mono-code" style={{ color: "var(--text-muted)" }}>
+                    <div className="flex items-center justify-between text-[9.5px] font-mono-code tabular-nums" style={{ color: "var(--text-muted)" }}>
                       <span>{tx("Ret")}{" "}{row.avgRetentionRate}%</span>
                       <span>CTR {row.avgCtr}%</span>
                       <span>{tx("Eng")}{" "}{row.avgEngagementRate}%</span>
@@ -277,15 +471,44 @@ export const AnalyticsDashboardView: React.FC = () => {
               })}
             </div>
           )}
-        </div>
+        </section>
       </div>
 
       {/* Top Performing Videos */}
-      <div className="studio-panel p-4 flex flex-col gap-2.5">
-        <span className="text-[12.5px] font-semibold">{tx("Top-Performing Videos")}</span>
+      <section className="studio-panel p-4 flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[12.5px] font-semibold">
+            {tx("Top-Performing Videos")}
+            {topVideos.length > 0 && (
+              <span className="ml-1.5 font-mono-code tabular-nums text-[10.5px]" style={{ color: "var(--text-muted)" }}>
+                ({filteredTopVideos.length})
+              </span>
+            )}
+          </span>
+          {topVideos.length > 0 && (
+            <div className="relative">
+              <Search size={11} className="absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: "var(--text-muted)" }} />
+              <input
+                type="text"
+                value={videoSearch}
+                onChange={(e) => setVideoSearch(e.target.value)}
+                placeholder={tx("Buscar video...")}
+                className="studio-input !pl-7 !py-1 !text-[10.5px] w-48"
+              />
+            </div>
+          )}
+        </div>
         {topVideos.length === 0 ? (
-          <div className="py-6 text-center text-[11.5px]" style={{ color: "var(--text-muted)" }}>
-            {tx("Published videos will appear here with automatic retention, CTR, and engagement tracking.")}{" "}</div>
+          <div className="py-8 flex flex-col items-center gap-3 text-center text-[11.5px]" style={{ color: "var(--text-muted)" }}>
+            <span>{tx("Published videos will appear here with automatic retention, CTR, and engagement tracking.")}</span>
+            <button
+              type="button"
+              onClick={() => setActiveView("publisher")}
+              className="studio-btn studio-btn-accent !py-1.5 !px-3.5 !text-[11px]"
+            >
+              <Send size={11} /> {tx("Ir a Publisher")}
+            </button>
+          </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-[11px]">
@@ -293,16 +516,35 @@ export const AnalyticsDashboardView: React.FC = () => {
                 <tr className="border-b border-white/10" style={{ color: "var(--text-muted)" }}>
                   <th className="py-1.5 pr-2 font-medium">{tx("Platform")}</th>
                   <th className="py-1.5 pr-2 font-medium">{tx("Video Title")}</th>
-                  <th className="py-1.5 pr-2 font-medium text-right">{tx("Views")}</th>
-                  <th className="py-1.5 pr-2 font-medium text-right">{tx("Retention")}</th>
-                  <th className="py-1.5 pr-2 font-medium text-right">CTR</th>
-                  <th className="py-1.5 pr-2 font-medium text-right">{tx("Engagement")}</th>
-                  <th className="py-1.5 pr-2 font-medium text-right">{tx("Followers")}</th>
+                  {(
+                    [
+                      { key: "views", label: "Views" },
+                      { key: "retentionRate", label: "Retention" },
+                      { key: "ctr", label: "CTR" },
+                      { key: "engagementRate", label: "Engagement" },
+                      { key: "followersGained", label: "Followers" },
+                    ] as const
+                  ).map((col) => {
+                    const active = sortKey === col.key;
+                    return (
+                      <th key={col.key} className="py-1.5 pr-2 font-medium text-right">
+                        <button
+                          type="button"
+                          onClick={() => toggleSort(col.key)}
+                          className="inline-flex items-center gap-1 cursor-pointer hover:text-white transition-colors"
+                          style={{ color: active ? "var(--text-primary)" : undefined }}
+                        >
+                          <span>{tx(col.label)}</span>
+                          {active && (sortDir === "desc" ? <ArrowDown size={10} /> : <ArrowUp size={10} />)}
+                        </button>
+                      </th>
+                    );
+                  })}
                   <th className="py-1.5 font-medium text-right">{tx("Link")}</th>
                 </tr>
               </thead>
               <tbody>
-                {topVideos.map((v) => {
+                {filteredTopVideos.map((v) => {
                   const caps = PLATFORM_CAPABILITIES[v.platform];
                   return (
                     <tr key={v.publishedPostId} className="border-b border-white/5 hover:bg-white/[0.02]">
@@ -313,11 +555,11 @@ export const AnalyticsDashboardView: React.FC = () => {
                         </span>
                       </td>
                       <td className="py-2 pr-2 font-medium max-w-[260px] truncate">{tx(v.title)}</td>
-                      <td className="py-2 pr-2 text-right font-mono-code">{formatCompact(v.views)}</td>
-                      <td className="py-2 pr-2 text-right font-mono-code text-amber-300">{v.retentionRate}%</td>
-                      <td className="py-2 pr-2 text-right font-mono-code text-sky-300">{v.ctr}%</td>
-                      <td className="py-2 pr-2 text-right font-mono-code text-emerald-300">{v.engagementRate}%</td>
-                      <td className="py-2 pr-2 text-right font-mono-code text-violet-300">+{v.followersGained}</td>
+                      <td className="py-2 pr-2 text-right font-mono-code tabular-nums">{formatCompact(v.views)}</td>
+                      <td className="py-2 pr-2 text-right font-mono-code tabular-nums text-amber-300">{v.retentionRate}%</td>
+                      <td className="py-2 pr-2 text-right font-mono-code tabular-nums text-sky-300">{v.ctr}%</td>
+                      <td className="py-2 pr-2 text-right font-mono-code tabular-nums text-emerald-300">{v.engagementRate}%</td>
+                      <td className="py-2 pr-2 text-right font-mono-code tabular-nums" style={{ color: "var(--accent-primary)" }}>+{v.followersGained}</td>
                       <td className="py-2 text-right">
                         <a
                           href={v.externalUrl}
@@ -335,7 +577,7 @@ export const AnalyticsDashboardView: React.FC = () => {
             </table>
           </div>
         )}
-      </div>
-    </div>
+      </section>
+    </main>
   );
 };

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -1108,6 +1109,273 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   // ============================================================================
   // PROJECT ASSETS (Upload & Static Serving)
   // ============================================================================
+
+  // Global cross-project Assets Gallery (view used, created, local & library assets without opening the editor)
+  app.get("/api/assets/gallery", async (req) => {
+    const query = z
+      .object({
+        q: z.string().max(120).optional(),
+        kind: z.enum(["all", "svg", "image", "video", "audio", "font"]).optional().default("all"),
+        scope: z.enum(["all", "used", "unused", "created", "local", "library"]).optional().default("all"),
+        projectId: z.string().max(120).optional(),
+        sort: z.enum(["recent", "most_used", "name", "size"]).optional().default("recent"),
+        limit: z.coerce.number().int().min(1).max(500).optional().default(240),
+      })
+      .parse(req.query ?? {});
+
+    const summaries = await storage.list();
+    const projectSummaries: { id: string; name: string; assetCount: number }[] = [];
+    const allItems: {
+      uid: string;
+      id: string;
+      projectId: string;
+      projectName: string;
+      projectUpdatedAt: string;
+      name: string;
+      filename: string;
+      kind: "svg" | "image" | "video" | "audio" | "font";
+      rawKind: string;
+      mimeType: string;
+      url: string;
+      sizeBytes: number;
+      width?: number;
+      height?: number;
+      durationSec?: number;
+      scaleMode: "linear" | "nearest";
+      tags: string[];
+      origin: "created" | "local" | "library";
+      provenanceSource: string;
+      license?: string;
+      author?: string;
+      sourceUrl?: string;
+      usageCount: number;
+      usedInScenes: number;
+      sceneNames: string[];
+    }[] = [];
+
+    for (const summary of summaries) {
+      const proj = await storage.get(summary.id).catch(() => null);
+      if (!proj) continue;
+      projectSummaries.push({
+        id: proj.id,
+        name: proj.name,
+        assetCount: proj.assets.length,
+      });
+
+      const usageMap = new Map<string, { count: number; scenes: Set<string> }>();
+      const recordUse = (assetId: unknown, sceneLabel?: string) => {
+        if (typeof assetId !== "string" || !assetId) return;
+        const entry = usageMap.get(assetId) ?? { count: 0, scenes: new Set<string>() };
+        entry.count += 1;
+        if (sceneLabel) entry.scenes.add(sceneLabel);
+        usageMap.set(assetId, entry);
+      };
+
+      for (let si = 0; si < proj.scenes.length; si += 1) {
+        const sc = proj.scenes[si]!;
+        const scLabel = sc.name?.trim() || `Scene ${si + 1}`;
+        for (const layer of sc.layers) {
+          const rec = layer as Record<string, unknown>;
+          recordUse(rec.assetId, scLabel);
+          recordUse(rec.backgroundAssetId, scLabel);
+          recordUse(rec.fontAssetId, scLabel);
+        }
+      }
+      for (const track of proj.audioTracks ?? []) {
+        for (const clip of track.clips ?? []) {
+          recordUse((clip as Record<string, unknown>).assetId, track.name || track.role || "Audio");
+        }
+      }
+      recordUse((proj.subtitles?.style as Record<string, unknown> | undefined)?.fontAssetId, "Subtitles");
+
+      const assetsDir = path.resolve(storage.rootDir, proj.id, "assets");
+      for (const asset of proj.assets) {
+        const rawSrc = String(asset.src ?? "");
+        const filename = path.basename(rawSrc.replace(/\\/g, "/"));
+        if (!filename || filename.includes("..")) continue;
+        const ext = path.extname(filename).toLowerCase();
+        const isSvg =
+          asset.kind === "svg" ||
+          ext === ".svg" ||
+          (asset.mimeType ?? "").toLowerCase().includes("svg");
+        const galleryKind: "svg" | "image" | "video" | "audio" | "font" = isSvg
+          ? "svg"
+          : asset.kind === "video" || [".mp4", ".webm", ".mov"].includes(ext)
+            ? "video"
+            : asset.kind === "audio" || [".mp3", ".wav", ".ogg", ".m4a", ".aac", ".flac", ".opus", ".aiff", ".caf", ".weba"].includes(ext)
+              ? "audio"
+              : asset.kind === "font" || [".ttf", ".otf", ".woff", ".woff2"].includes(ext)
+                ? "font"
+                : "image";
+
+        let sizeBytes = 0;
+        const fullPath = path.resolve(assetsDir, filename);
+        if (fullPath.startsWith(assetsDir + path.sep)) {
+          const st = await fs.stat(fullPath).catch(() => null);
+          if (st?.isFile()) sizeBytes = st.size;
+        }
+
+        const provSource = asset.provenance?.source ?? "local";
+        const origin: "created" | "local" | "library" =
+          provSource === "generated"
+            ? "created"
+            : provSource === "local" || provSource === "imported_legacy"
+              ? "local"
+              : "library";
+
+        const use = usageMap.get(asset.id);
+        const url = rawSrc.startsWith("/api/")
+          ? rawSrc
+          : `/api/projects/${encodeURIComponent(proj.id)}/assets/${encodeURIComponent(filename)}`;
+
+        allItems.push({
+          uid: `${proj.id}::${asset.id}`,
+          id: asset.id,
+          projectId: proj.id,
+          projectName: proj.name,
+          projectUpdatedAt: proj.updatedAt,
+          name: asset.name,
+          filename,
+          kind: galleryKind,
+          rawKind: asset.kind,
+          mimeType: asset.mimeType ?? MIME_BY_EXT[ext] ?? "application/octet-stream",
+          url,
+          sizeBytes,
+          width: asset.width,
+          height: asset.height,
+          durationSec: asset.durationSec,
+          scaleMode: asset.scaleMode ?? "linear",
+          tags: Array.isArray(asset.tags) ? asset.tags : [],
+          origin,
+          provenanceSource: provSource,
+          license: asset.provenance?.license,
+          author: asset.provenance?.author,
+          sourceUrl: asset.provenance?.url,
+          usageCount: use?.count ?? 0,
+          usedInScenes: use?.scenes.size ?? 0,
+          sceneNames: use ? [...use.scenes].slice(0, 6) : [],
+        });
+      }
+    }
+
+    const q = (query.q ?? "").trim().toLowerCase();
+    const projectScoped = query.projectId && query.projectId !== "all"
+      ? allItems.filter((it) => it.projectId === query.projectId)
+      : allItems;
+
+    const counts = {
+      all: projectScoped.length,
+      svg: 0,
+      image: 0,
+      video: 0,
+      audio: 0,
+      font: 0,
+      used: 0,
+      unused: 0,
+      created: 0,
+      local: 0,
+      library: 0,
+    };
+    let totalBytes = 0;
+    for (const it of projectScoped) {
+      counts[it.kind] += 1;
+      if (it.usageCount > 0) counts.used += 1;
+      else counts.unused += 1;
+      counts[it.origin] += 1;
+      totalBytes += it.sizeBytes;
+    }
+
+    const filtered = projectScoped.filter((it) => {
+      if (query.kind !== "all" && it.kind !== query.kind) return false;
+      if (query.scope === "used" && it.usageCount === 0) return false;
+      if (query.scope === "unused" && it.usageCount > 0) return false;
+      if (query.scope === "created" && it.origin !== "created") return false;
+      if (query.scope === "local" && it.origin !== "local") return false;
+      if (query.scope === "library" && it.origin !== "library") return false;
+      if (!q) return true;
+      return (
+        it.name.toLowerCase().includes(q) ||
+        it.filename.toLowerCase().includes(q) ||
+        it.projectName.toLowerCase().includes(q) ||
+        it.provenanceSource.toLowerCase().includes(q) ||
+        it.tags.some((t) => t.toLowerCase().includes(q)) ||
+        (it.author?.toLowerCase().includes(q) ?? false)
+      );
+    });
+
+    filtered.sort((a, b) => {
+      if (query.sort === "most_used") return b.usageCount - a.usageCount || a.name.localeCompare(b.name);
+      if (query.sort === "name") return a.name.localeCompare(b.name);
+      if (query.sort === "size") return b.sizeBytes - a.sizeBytes;
+      return b.projectUpdatedAt.localeCompare(a.projectUpdatedAt) || b.usageCount - a.usageCount;
+    });
+
+    projectSummaries.sort((a, b) => b.assetCount - a.assetCount || a.name.localeCompare(b.name));
+    return {
+      items: filtered.slice(0, query.limit),
+      total: filtered.length,
+      counts,
+      totalBytes,
+      projects: projectSummaries,
+    };
+  });
+
+  app.post("/api/assets/gallery/copy", async (req, reply) => {
+    const body = z
+      .object({
+        sourceProjectId: IdSchema,
+        assetId: IdSchema,
+        targetProjectId: IdSchema,
+      })
+      .parse(req.body ?? {});
+
+    if (body.sourceProjectId === body.targetProjectId) {
+      return reply.status(400).send({ error: "same_project", message: "Source and target project are identical." });
+    }
+    const [srcProj, dstProj] = await Promise.all([
+      storage.get(body.sourceProjectId),
+      storage.get(body.targetProjectId),
+    ]);
+    if (!srcProj) return reply.status(404).send({ error: "source_not_found", message: "Source project not found." });
+    if (!dstProj) return reply.status(404).send({ error: "target_not_found", message: "Target project not found." });
+
+    const srcAsset = srcProj.assets.find((a) => a.id === body.assetId);
+    if (!srcAsset) return reply.status(404).send({ error: "asset_not_found", message: "Source asset not found." });
+
+    const srcFilename = path.basename(String(srcAsset.src ?? "").replace(/\\/g, "/"));
+    const srcDir = path.resolve(storage.rootDir, srcProj.id, "assets");
+    const srcFull = path.resolve(srcDir, srcFilename);
+    if (!srcFilename || !srcFull.startsWith(srcDir + path.sep)) {
+      return reply.status(400).send({ error: "invalid_filename", message: "Invalid source asset path." });
+    }
+    const buf = await fs.readFile(srcFull).catch(() => null);
+    if (!buf) return reply.status(404).send({ error: "asset_file_missing", message: "Source asset binary is missing on disk." });
+
+    const dstDir = path.resolve(storage.rootDir, dstProj.id, "assets");
+    await fs.mkdir(dstDir, { recursive: true });
+    const parsedName = path.parse(sanitizeFilename(srcFilename));
+    const uniqueSuffix = randomBytes(3).toString("hex");
+    const dstFilename = `${parsedName.name}_${uniqueSuffix}${parsedName.ext}`;
+    const dstFull = path.resolve(dstDir, dstFilename);
+    if (!dstFull.startsWith(dstDir + path.sep)) {
+      return reply.status(400).send({ error: "invalid_filename", message: "Unsafe target filename." });
+    }
+    await fs.writeFile(dstFull, buf);
+
+    const clonedAsset = {
+      ...srcAsset,
+      id: `asset_${randomBytes(6).toString("hex")}`,
+      src: `/api/projects/${encodeURIComponent(dstProj.id)}/assets/${encodeURIComponent(dstFilename)}`,
+    };
+    const nextDst: Project = {
+      ...dstProj,
+      assets: [...dstProj.assets, clonedAsset],
+      updatedAt: new Date().toISOString(),
+    };
+    const saved = await storage.save(nextDst);
+    broadcastProjectUpdate(saved, "api");
+    return reply.status(201).send({ ok: true, asset: clonedAsset, project: saved });
+  });
 
   app.get("/api/projects/:id/assets", async (req, reply) => {
     const { id } = z.object({ id: IdSchema }).parse(req.params);

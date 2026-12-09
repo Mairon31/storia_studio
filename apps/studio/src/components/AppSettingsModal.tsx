@@ -1654,7 +1654,7 @@ export const AppSettingsModal: React.FC = () => {
                           className="text-[10px] font-mono-code px-2 py-0.5 rounded-full"
                           style={{ background: "var(--glass-active)", color: "var(--accent-primary)" }}
                         >
-                          v0.2.3
+                          v0.2.5
                         </span>
                       </h3>
                       <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>

@@ -1832,6 +1832,36 @@ export const studioApi = {
     });
   },
 
+  async getAssetsGallery(params?: {
+    q?: string;
+    kind?: "all" | GalleryAssetKind;
+    scope?: "all" | "used" | "unused" | "created" | "local" | "library";
+    projectId?: string;
+    sort?: "recent" | "most_used" | "name" | "size";
+    limit?: number;
+  }): Promise<AssetsGalleryResponse> {
+    const sp = new URLSearchParams();
+    if (params?.q) sp.set("q", params.q);
+    if (params?.kind && params.kind !== "all") sp.set("kind", params.kind);
+    if (params?.scope && params.scope !== "all") sp.set("scope", params.scope);
+    if (params?.projectId && params.projectId !== "all") sp.set("projectId", params.projectId);
+    if (params?.sort) sp.set("sort", params.sort);
+    if (params?.limit) sp.set("limit", String(params.limit));
+    const qs = sp.toString();
+    return fetchJson<AssetsGalleryResponse>(`/api/assets/gallery${qs ? `?${qs}` : ""}`);
+  },
+
+  async copyAssetBetweenProjects(payload: {
+    sourceProjectId: string;
+    assetId: string;
+    targetProjectId: string;
+  }): Promise<{ ok: boolean; asset: Asset; project: Project }> {
+    return fetchJson("/api/assets/gallery/copy", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
   async listDirectorStyles(params?: {
     collection?: "all" | "storia" | "opuscar";
     category?: string;
@@ -2012,6 +2042,56 @@ export interface OnlineFontSearchResult {
   offlineFallback: boolean;
   sourceCounts: Record<"all" | OnlineFontSourceId, number>;
   warnings: string[];
+}
+
+export type GalleryAssetKind = "svg" | "image" | "video" | "audio" | "font";
+
+export interface GalleryAssetItem {
+  uid: string;
+  id: string;
+  projectId: string;
+  projectName: string;
+  projectUpdatedAt: string;
+  name: string;
+  filename: string;
+  kind: GalleryAssetKind;
+  rawKind: string;
+  mimeType: string;
+  url: string;
+  sizeBytes: number;
+  width?: number;
+  height?: number;
+  durationSec?: number;
+  scaleMode: "linear" | "nearest";
+  tags: string[];
+  origin: "created" | "local" | "library";
+  provenanceSource: string;
+  license?: string;
+  author?: string;
+  sourceUrl?: string;
+  usageCount: number;
+  usedInScenes: number;
+  sceneNames: string[];
+}
+
+export interface AssetsGalleryResponse {
+  items: GalleryAssetItem[];
+  total: number;
+  totalBytes: number;
+  counts: {
+    all: number;
+    svg: number;
+    image: number;
+    video: number;
+    audio: number;
+    font: number;
+    used: number;
+    unused: number;
+    created: number;
+    local: number;
+    library: number;
+  };
+  projects: { id: string; name: string; assetCount: number }[];
 }
 
 export type UpdateChannel = "stable" | "nightly";

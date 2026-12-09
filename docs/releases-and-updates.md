@@ -4,7 +4,7 @@ Storia Studio ships two official cross-platform release tracks (Windows, macOS, 
 
 | Channel | Trigger | Manifest | Best For |
 |---|---|---|---|
-| **Stable** | Tagged releases `v*` (e.g. `v0.2.3`) | `latest-stable.json` | Daily production stability. |
+| **Stable** | Tagged releases `v*` (e.g. `v0.2.5`) | `latest-stable.json` | Daily production stability. |
 | **Nightly** | Automatic on every code `push` to `master` | `latest-nightly.json` | Testing the newest features as soon as they land. |
 
 ## 1. Choosing a Channel & Updating In-App

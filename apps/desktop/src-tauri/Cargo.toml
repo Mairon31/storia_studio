@@ -1,6 +1,6 @@
 [package]
 name = "storia-studio-desktop"
-version = "0.2.3"
+version = "0.2.5"
 description = "Storia Studio — Native Cross-Platform 2D & Retro NLE Desktop App, Installer & Launcher"
 authors = ["Mairon Mayorga"]
 edition = "2021"

@@ -418,7 +418,7 @@ async function main() {
     path.join(RUNTIME_OUT, "build-info.json"),
     JSON.stringify(
       {
-        version: rootPkg.version || "0.2.3",
+        version: rootPkg.version || "0.2.5",
         channel: buildChannel,
         commitSha,
         commitShort,

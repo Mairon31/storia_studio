@@ -4,7 +4,7 @@ Storia Studio distribuye dos paquetes oficiales multiplataforma (Windows, macOS 
 
 | Canal | Cuándo se publica | Manifiesto | Ideal para |
 |---|---|---|---|
-| **Estable** | Al publicar una etiqueta `v*` (ej. `v0.2.0`) | `latest-stable.json` | Producción diaria y máxima estabilidad. |
+| **Estable** | Al publicar una etiqueta `v*` (ej. `v0.2.5`) | `latest-stable.json` | Producción diaria y máxima estabilidad. |
 | **Nightly** | Automáticamente en cada `push` de código a `master` | `latest-nightly.json` | Probar las últimas mejoras y funciones apenas se suben al repositorio. |
 
 ## 1. Elegir canal y actualizar desde la aplicación

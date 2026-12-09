@@ -611,7 +611,7 @@ const t = computed(() => COPY[locale.value]);
     <section class="st-hero">
       <div class="st-container">
         <div class="st-meta-row">
-          <span class="st-pill">v0.2.3</span>
+          <span class="st-pill">v0.2.5</span>
           <span class="st-meta-sep" aria-hidden="true">/</span>
           <span class="st-meta-text">{{ t.metaText }}</span>
         </div>

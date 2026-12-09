@@ -4,7 +4,7 @@ Storia Studio propose deux canaux officiels multiplateformes (Windows, macOS et 
 
 | Canal | Déclencheur | Manifeste | Idéal pour |
 |---|---|---|---|
-| **Stable** | Tags `v*` (ex. `v0.2.3`) | `latest-stable.json` | Stabilité en production quotidienne. |
+| **Stable** | Tags `v*` (ex. `v0.2.5`) | `latest-stable.json` | Stabilité en production quotidienne. |
 | **Nightly** | Automatique à chaque `push` de code sur `master` | `latest-nightly.json` | Tester les dernières nouveautés dès leur intégration. |
 
 ## 1. Choisir un canal et mettre à jour dans l'application

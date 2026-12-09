@@ -1,13 +1,16 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  Calendar as CalendarIcon,
+  ArrowRightLeft,
   ChevronLeft,
   ChevronRight,
   Clock,
+  ExternalLink,
+  Eye,
   GripVertical,
+  Plus,
   RefreshCw,
   Sparkles,
-  ArrowRightLeft,
+  X,
 } from "lucide-react";
 import {
   PLATFORM_CAPABILITIES,
@@ -58,6 +61,10 @@ export const ContentCalendarView: React.FC = () => {
   const [selectedPostIds, setSelectedPostIds] = useState<string[]>([]);
   const [bulkShiftHours, setBulkShiftHours] = useState<number>(24);
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
+  const [dropAccountId, setDropAccountId] = useState<string>("");
+  const [selectedBatchProjectId, setSelectedBatchProjectId] = useState<string>("");
+  const [schedulingSlotKey, setSchedulingSlotKey] = useState<string | null>(null);
+  const [inspectedPost, setInspectedPost] = useState<ScheduledPostRecord | null>(null);
 
   const flash = (msg: string) => {
     setBusyNotice(msg);
@@ -67,6 +74,21 @@ export const ContentCalendarView: React.FC = () => {
   useEffect(() => {
     void refreshAll().catch(() => {});
   }, [refreshAll]);
+
+  useEffect(() => {
+    if (accounts.length > 0 && !accounts.some((a) => a.id === dropAccountId)) {
+      setDropAccountId(accounts[0]!.id);
+    }
+  }, [accounts, dropAccountId]);
+
+  useEffect(() => {
+    if (!inspectedPost) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setInspectedPost(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [inspectedPost]);
 
   const visibleDays = useMemo(() => {
     const base = new Date(anchorDate);
@@ -153,7 +175,8 @@ export const ContentCalendarView: React.FC = () => {
     }
 
     if (projectId) {
-      if (accounts.length === 0) {
+      const targetAccount = accounts.find((a) => a.id === dropAccountId) ?? accounts[0];
+      if (!targetAccount) {
         flash(tx("Connect a social account in Accounts before dropping projects onto the calendar."));
         return;
       }
@@ -162,16 +185,54 @@ export const ContentCalendarView: React.FC = () => {
       try {
         await publisherApi.publishVideo({
           projectId,
-          accountIds: [accounts[0]!.id],
+          accountIds: [targetAccount.id],
           immediate: false,
           scheduledAt: nextDt.toISOString(),
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
         });
         await refreshAll();
-        flash(tx("Scheduled project on {{v0}} for {{v1}}.", { v0: accounts[0]!.displayName, v1: nextDt.toLocaleString(getLocaleBcp47()) }));
+        flash(tx("Scheduled project on {{v0}} for {{v1}}.", { v0: targetAccount.displayName, v1: nextDt.toLocaleString(getLocaleBcp47()) }));
       } catch (err) {
         flash(tx("Schedule failed: {{v0}}", { v0: err instanceof Error ? err.message : String(err) }));
       }
+    }
+  };
+
+  const handleQuickScheduleSlot = async (slotIsoUtc: string, slotPlatform: SocialPlatform, slotKey: string) => {
+    const projectId = selectedBatchProjectId || unscheduledBatch[0]?.id;
+    if (!projectId) {
+      flash(tx("No hay proyectos disponibles para programar."));
+      return;
+    }
+    const targetAccount =
+      accounts.find((a) => a.platform === slotPlatform && a.status === "connected") ??
+      accounts.find((a) => a.platform === slotPlatform) ??
+      accounts.find((a) => a.id === dropAccountId) ??
+      accounts[0];
+    if (!targetAccount) {
+      flash(tx("Connect a social account in Accounts before dropping projects onto the calendar."));
+      return;
+    }
+    setSchedulingSlotKey(slotKey);
+    try {
+      await publisherApi.publishVideo({
+        projectId,
+        accountIds: [targetAccount.id],
+        immediate: false,
+        scheduledAt: slotIsoUtc,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+      });
+      await refreshAll();
+      flash(
+        tx("Scheduled project on {{v0}} for {{v1}}.", {
+          v0: targetAccount.displayName,
+          v1: new Date(slotIsoUtc).toLocaleString(getLocaleBcp47()),
+        }),
+      );
+    } catch (err) {
+      flash(tx("Schedule failed: {{v0}}", { v0: err instanceof Error ? err.message : String(err) }));
+    } finally {
+      setSchedulingSlotKey(null);
     }
   };
 
@@ -214,12 +275,29 @@ export const ContentCalendarView: React.FC = () => {
     return projectsList.filter((p) => !scheduledProjIds.has(p.id) || p.status === "completed").slice(0, 12);
   }, [projectsList, calendarPosts]);
 
+  useEffect(() => {
+    if (unscheduledBatch.length > 0 && !unscheduledBatch.some((p) => p.id === selectedBatchProjectId)) {
+      setSelectedBatchProjectId(unscheduledBatch[0]!.id);
+    }
+  }, [unscheduledBatch, selectedBatchProjectId]);
+
+  const bucketCounts = useMemo(() => {
+    const base = platformFilter === "all" ? calendarPosts : calendarPosts.filter((p) => p.platform === platformFilter);
+    return {
+      upcoming: base.filter((p) => postMatchesBucket(p, "upcoming")).length,
+      published: base.filter((p) => postMatchesBucket(p, "published")).length,
+      failed: base.filter((p) => postMatchesBucket(p, "failed")).length,
+      draft: base.filter((p) => postMatchesBucket(p, "draft")).length,
+    };
+  }, [calendarPosts, platformFilter]);
+
   return (
-    <div className="studio-workspace-container flex flex-col gap-6 sm:gap-7">
-      {/* Minimal Header & Controls */}
+    <main className="studio-workspace-container flex flex-col gap-6 sm:gap-7">
+      {/* Header & Controls */}
       <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="flex flex-col gap-1.5">
-          <h1 className="text-[24px] font-semibold tracking-tight leading-tight">
+          <span className="studio-eyebrow">{tx("Planificación editorial · Arrastrar y soltar")}</span>
+          <h1 className="text-[26px] font-semibold tracking-[-0.025em] leading-tight">
             {tx("Content Calendar")}
           </h1>
           <div className="flex items-center gap-1.5">
@@ -310,6 +388,40 @@ export const ContentCalendarView: React.FC = () => {
         </div>
       </section>
 
+      {/* Clickable Status Summary Strip */}
+      <section className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {(
+          [
+            { id: "upcoming", label: "Próximas", count: bucketCounts.upcoming, dot: "#fbbf24" },
+            { id: "published", label: "Publicadas", count: bucketCounts.published, dot: "#34d399" },
+            { id: "failed", label: "Fallidas", count: bucketCounts.failed, dot: "#f87171" },
+            { id: "draft", label: "Borradores", count: bucketCounts.draft, dot: "#94a3b8" },
+          ] as const
+        ).map((item) => {
+          const active = statusBucket === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setStatusBucket((prev) => (prev === item.id ? "all" : item.id))}
+              className="studio-kpi-card text-left cursor-pointer transition-colors"
+              style={{
+                borderColor: active ? "var(--accent-primary)" : undefined,
+                background: active ? "var(--glass-active)" : undefined,
+              }}
+            >
+              <span className="flex items-center justify-between text-[11px]" style={{ color: "var(--text-muted)" }}>
+                <span>{tx(item.label)}</span>
+                <span className="w-2 h-2 rounded-full" style={{ background: item.dot }} />
+              </span>
+              <div className="text-[22px] font-semibold font-mono-code tabular-nums tracking-tight">
+                {item.count}
+              </div>
+            </button>
+          );
+        })}
+      </section>
+
       {/* Bulk Reschedule Bar (when posts selected) */}
       {selectedPostIds.length > 0 && (
         <div
@@ -382,6 +494,7 @@ export const ContentCalendarView: React.FC = () => {
                                 prev.includes(p.id) ? prev.filter((x) => x !== p.id) : [...prev, p.id],
                               )
                             }
+                            onInspect={() => setInspectedPost(p)}
                           />
                         ))
                       )}
@@ -391,96 +504,133 @@ export const ContentCalendarView: React.FC = () => {
               })}
             </div>
           ) : (
-            <div className={`grid grid-cols-7 gap-1.5 ${viewMode === "week" ? "min-h-[380px]" : ""}`}>
-              {WEEKDAYS.map((w) => (
-                <div key={w} className="text-[10px] font-semibold uppercase px-1.5 pb-1" style={{ color: "var(--text-muted)" }}>
-                  {tx(w)}
-                </div>
-              ))}
-              {visibleDays.map((day) => {
-                const key = toLocalDateKey(day);
-                const isToday = key === toLocalDateKey(new Date());
-                const dayPosts = postsByDateKey.get(key) ?? [];
-                return (
-                  <div
-                    key={key}
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      setDragOverKey(key);
-                    }}
-                    onDragLeave={() => setDragOverKey(null)}
-                    onDrop={(e) => void handleDropOnDate(e, day)}
-                    className={`rounded-xl p-1.5 flex flex-col gap-1 transition-all ${
-                      viewMode === "week" ? "min-h-[260px]" : "min-h-[96px]"
-                    }`}
-                    style={{
-                      background: dragOverKey === key ? "var(--glass-active)" : "rgba(0,0,0,0.22)",
-                      border: `1px solid ${
-                        dragOverKey === key
-                          ? "var(--accent-teal)"
-                          : isToday
-                            ? "var(--accent-primary)"
-                            : "var(--border-subtle)"
-                      }`,
-                    }}
-                  >
-                    <div className="flex items-center justify-between text-[10px] px-1">
-                      <span
-                        className={`font-mono-code font-semibold ${isToday ? "text-emerald-300" : ""}`}
-                        style={{ color: isToday ? undefined : "var(--text-secondary)" }}
-                      >
-                        {day.getDate()}
-                      </span>
-                      {dayPosts.length > 0 && (
-                        <span className="text-[9px] font-mono-code" style={{ color: "var(--text-muted)" }}>
-                          {dayPosts.length}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex flex-col gap-1 overflow-y-auto">
-                      {dayPosts.map((p) => (
-                        <CalendarPostCard
-                          key={p.id}
-                          post={p}
-                          compact={viewMode === "month"}
-                          selected={selectedPostIds.includes(p.id)}
-                          statusDot={statusColor(p.status)}
-                          onToggleSelect={() =>
-                            setSelectedPostIds((prev) =>
-                              prev.includes(p.id) ? prev.filter((x) => x !== p.id) : [...prev, p.id],
-                            )
-                          }
-                        />
-                      ))}
-                    </div>
+            <div className="overflow-x-auto pb-1">
+              <div className={`grid grid-cols-7 gap-1.5 min-w-[680px] ${viewMode === "week" ? "min-h-[380px]" : ""}`}>
+                {WEEKDAYS.map((w) => (
+                  <div key={w} className="text-[10px] font-semibold uppercase px-1.5 pb-1" style={{ color: "var(--text-muted)" }}>
+                    {tx(w)}
                   </div>
-                );
-              })}
+                ))}
+                {visibleDays.map((day) => {
+                  const key = toLocalDateKey(day);
+                  const isToday = key === toLocalDateKey(new Date());
+                  const isOutsideMonth = viewMode === "month" && day.getMonth() !== anchorDate.getMonth();
+                  const dayPosts = postsByDateKey.get(key) ?? [];
+                  return (
+                    <div
+                      key={key}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setDragOverKey(key);
+                      }}
+                      onDragLeave={() => setDragOverKey(null)}
+                      onDrop={(e) => void handleDropOnDate(e, day)}
+                      className={`rounded-xl p-1.5 flex flex-col gap-1 transition-all ${
+                        viewMode === "week" ? "min-h-[260px]" : "min-h-[96px]"
+                      } ${isOutsideMonth ? "opacity-45" : ""}`}
+                      style={{
+                        background: dragOverKey === key ? "var(--glass-active)" : "rgba(0,0,0,0.22)",
+                        border: `1px solid ${
+                          dragOverKey === key
+                            ? "var(--accent-teal)"
+                            : isToday
+                              ? "var(--accent-primary)"
+                              : "var(--border-subtle)"
+                        }`,
+                      }}
+                    >
+                      <div className="flex items-center justify-between text-[10px] px-0.5">
+                        <span
+                          className={`font-mono-code tabular-nums font-semibold ${
+                            isToday ? "w-5 h-5 rounded-full inline-flex items-center justify-center text-[9.5px]" : "px-0.5"
+                          }`}
+                          style={
+                            isToday
+                              ? { background: "var(--accent-primary)", color: "var(--accent-ink)" }
+                              : { color: "var(--text-secondary)" }
+                          }
+                        >
+                          {day.getDate()}
+                        </span>
+                        {dayPosts.length > 0 && (
+                          <span className="text-[9px] font-mono-code tabular-nums" style={{ color: "var(--text-muted)" }}>
+                            {dayPosts.length}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-col gap-1 overflow-y-auto">
+                        {dayPosts.map((p) => (
+                          <CalendarPostCard
+                            key={p.id}
+                            post={p}
+                            compact={viewMode === "month"}
+                            selected={selectedPostIds.includes(p.id)}
+                            statusDot={statusColor(p.status)}
+                            onToggleSelect={() =>
+                              setSelectedPostIds((prev) =>
+                                prev.includes(p.id) ? prev.filter((x) => x !== p.id) : [...prev, p.id],
+                              )
+                            }
+                            onInspect={() => setInspectedPost(p)}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
 
           {/* Content Batching Drag Tray */}
-          <div className="pt-2 border-t border-white/10 flex flex-col gap-1.5">
-            <span className="text-[10.5px] font-semibold" style={{ color: "var(--text-secondary)" }}>
-              {tx("Content Batching Tray — Drag any project onto a calendar day to schedule:")}{" "}</span>
+          <div className="pt-2.5 border-t border-white/10 flex flex-col gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[10.5px] font-semibold" style={{ color: "var(--text-secondary)" }}>
+                {tx("Content Batching Tray — Drag any project onto a calendar day to schedule:")}
+              </span>
+              {accounts.length > 0 && (
+                <label className="flex items-center gap-1.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
+                  <span>{tx("Cuenta destino:")}</span>
+                  <select
+                    value={dropAccountId}
+                    onChange={(e) => setDropAccountId(e.target.value)}
+                    className="studio-input !py-0.5 !px-2 !text-[10.5px]"
+                  >
+                    {accounts.map((acc) => (
+                      <option key={acc.id} value={acc.id} style={{ background: "#14161c", color: "#f3f4f6" }}>
+                        {acc.displayName} ({tx(acc.capabilities.shortLabel)})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
             <div className="flex flex-wrap gap-1.5">
-              {unscheduledBatch.map((proj) => (
-                <div
-                  key={proj.id}
-                  draggable
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData("application/x-storia-project", proj.id);
-                  }}
-                  className="px-2.5 py-1 rounded-lg text-[10.5px] flex items-center gap-1.5 cursor-grab active:cursor-grabbing"
-                  style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
-                >
-                  <GripVertical size={10} style={{ color: "var(--text-muted)" }} />
-                  <span className="font-medium">{proj.name}</span>
-                  <span className="font-mono-code text-[9.5px]" style={{ color: "var(--text-muted)" }}>
-                    {proj.durationSec}s
-                  </span>
-                </div>
-              ))}
+              {unscheduledBatch.map((proj) => {
+                const activeBatch = proj.id === selectedBatchProjectId;
+                return (
+                  <div
+                    key={proj.id}
+                    draggable
+                    onClick={() => setSelectedBatchProjectId(proj.id)}
+                    onDragStart={(e) => {
+                      setSelectedBatchProjectId(proj.id);
+                      e.dataTransfer.setData("application/x-storia-project", proj.id);
+                    }}
+                    className="px-2.5 py-1 rounded-lg text-[10.5px] flex items-center gap-1.5 cursor-grab active:cursor-grabbing transition-colors"
+                    style={{
+                      background: activeBatch ? "var(--glass-active)" : "var(--glass-hover)",
+                      border: `1px solid ${activeBatch ? "var(--accent-primary)" : "var(--border-subtle)"}`,
+                    }}
+                  >
+                    <GripVertical size={10} style={{ color: "var(--text-muted)" }} />
+                    <span className="font-medium">{proj.name}</span>
+                    <span className="font-mono-code tabular-nums text-[9.5px]" style={{ color: "var(--text-muted)" }}>
+                      {proj.durationSec}s
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -517,20 +667,33 @@ export const ContentCalendarView: React.FC = () => {
             {smartSlots.slice(0, 8).map((slot, idx) => {
               const caps = PLATFORM_CAPABILITIES[slot.platform];
               const dt = new Date(slot.recommendedIsoUtc);
+              const slotKey = `${slot.recommendedIsoUtc}-${idx}`;
+              const isScheduling = schedulingSlotKey === slotKey;
               return (
                 <div
-                  key={`${slot.recommendedIsoUtc}-${idx}`}
-                  className="rounded-lg p-2 flex flex-col gap-1"
+                  key={slotKey}
+                  className="rounded-lg p-2.5 flex flex-col gap-1"
                   style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}
                 >
-                  <div className="flex items-center justify-between text-[10.5px]">
+                  <div className="flex items-center justify-between gap-1 text-[10.5px]">
                     <span className="font-semibold flex items-center gap-1.5">
                       <span className="w-2 h-2 rounded-full" style={{ background: caps.accentColor }} />
                       {tx(caps.shortLabel)}
                     </span>
-                    <span className="font-mono-code text-[10px] text-emerald-300">★ {slot.score}/100</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono-code tabular-nums text-[10px] text-emerald-300">★ {slot.score}/100</span>
+                      <button
+                        type="button"
+                        disabled={isScheduling || accounts.length === 0 || unscheduledBatch.length === 0}
+                        onClick={() => void handleQuickScheduleSlot(slot.recommendedIsoUtc, slot.platform, slotKey)}
+                        className="studio-btn !p-1 !text-[9.5px]"
+                        title={tx("Programar proyecto seleccionado en este horario")}
+                      >
+                        <Plus size={10} />
+                      </button>
+                    </div>
                   </div>
-                  <div className="text-[10px] font-mono-code" style={{ color: "var(--text-secondary)" }}>
+                  <div className="text-[10px] font-mono-code tabular-nums" style={{ color: "var(--text-secondary)" }}>
                     <Clock size={9} className="inline mr-1" />
                     {dt.toLocaleDateString(getLocaleBcp47(), { weekday: "short", month: "short", day: "numeric" })}{" "}
                     {dt.toLocaleTimeString(getLocaleBcp47(), { hour: "2-digit", minute: "2-digit" })}
@@ -544,7 +707,95 @@ export const ContentCalendarView: React.FC = () => {
           </div>
         </div>
       </div>
-    </div>
+
+      {/* Quick Post Inspection Modal */}
+      {inspectedPost && (() => {
+        const caps = PLATFORM_CAPABILITIES[inspectedPost.platform];
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4"
+            onClick={() => setInspectedPost(null)}
+          >
+            <div
+              className="studio-panel max-w-md w-full p-5 flex flex-col gap-3.5"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex flex-col gap-1">
+                  <div className="flex items-center gap-2 text-[10.5px] font-mono-code">
+                    <span className="w-2 h-2 rounded-full" style={{ background: caps.accentColor }} />
+                    <span style={{ color: caps.accentColor }}>{tx(caps.label)}</span>
+                    <span className="px-1.5 py-0.5 rounded bg-white/10 capitalize" style={{ color: statusColor(inspectedPost.status) }}>
+                      {tx(inspectedPost.status)}
+                    </span>
+                  </div>
+                  <h3 className="text-[15px] font-semibold leading-snug">
+                    {inspectedPost.title || inspectedPost.projectName}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInspectedPost(null)}
+                  className="studio-btn !p-1.5 shrink-0"
+                  aria-label={tx("Cerrar")}
+                >
+                  <X size={13} />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 text-[11px] rounded-xl p-3" style={{ background: "var(--glass-hover)", border: "1px solid var(--border-subtle)" }}>
+                <div>
+                  <div className="text-[9.5px] uppercase font-mono-code" style={{ color: "var(--text-muted)" }}>{tx("Programado")}</div>
+                  <div className="font-mono-code tabular-nums mt-0.5">
+                    {inspectedPost.scheduledAt ? new Date(inspectedPost.scheduledAt).toLocaleString(getLocaleBcp47()) : tx("Draft")}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[9.5px] uppercase font-mono-code" style={{ color: "var(--text-muted)" }}>{tx("Account")}</div>
+                  <div className="truncate mt-0.5">{inspectedPost.accountDisplayName || inspectedPost.accountId}</div>
+                </div>
+              </div>
+
+              {inspectedPost.caption && (
+                <div className="flex flex-col gap-1">
+                  <span className="text-[10px] uppercase font-mono-code" style={{ color: "var(--text-muted)" }}>{tx("Caption")}</span>
+                  <p className="text-[11.5px] leading-relaxed whitespace-pre-wrap max-h-36 overflow-y-auto" style={{ color: "var(--text-secondary)" }}>
+                    {inspectedPost.caption}
+                  </p>
+                </div>
+              )}
+
+              {inspectedPost.hashtags.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {inspectedPost.hashtags.map((tag, i) => (
+                    <span
+                      key={`${tag}-${i}`}
+                      className="text-[10px] font-mono-code px-2 py-0.5 rounded-full"
+                      style={{ background: "rgba(255,255,255,0.06)", color: "var(--accent-teal)" }}
+                    >
+                      {tag.startsWith("#") ? tag : `#${tag}`}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {inspectedPost.externalUrl && (
+                <div className="flex justify-end pt-1">
+                  <a
+                    href={inspectedPost.externalUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="studio-btn studio-btn-accent !py-1.5 !px-3 !text-[11px]"
+                  >
+                    <ExternalLink size={11} /> {tx("Abrir publicación")}
+                  </a>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+    </main>
   );
 };
 
@@ -554,7 +805,8 @@ const CalendarPostCard: React.FC<{
   selected: boolean;
   statusDot: string;
   onToggleSelect: () => void;
-}> = ({ post, compact = false, selected, statusDot, onToggleSelect }) => {
+  onInspect: () => void;
+}> = ({ post, compact = false, selected, statusDot, onToggleSelect, onInspect }) => {
   useUiText();
   const caps = PLATFORM_CAPABILITIES[post.platform];
   const timeStr = post.scheduledAt
@@ -567,7 +819,7 @@ const CalendarPostCard: React.FC<{
         e.dataTransfer.setData("application/x-storia-post", post.id);
       }}
       onClick={onToggleSelect}
-      className="rounded-lg px-2 py-1 text-[10px] cursor-grab active:cursor-grabbing transition-all"
+      className="group rounded-lg px-2 py-1 text-[10px] cursor-grab active:cursor-grabbing transition-all"
       style={{
         background: selected ? "var(--glass-active)" : "var(--glass-hover)",
         border: `1px solid ${selected ? "var(--accent-teal)" : `${caps.accentColor}44`}`,
@@ -575,13 +827,27 @@ const CalendarPostCard: React.FC<{
       title={tx("{{v0}} · {{v1}} ({{v2}}) · Drag to reschedule", { v0: caps.label, v1: post.title, v2: post.status })}
     >
       <div className="flex items-center justify-between gap-1">
-        <span className="flex items-center gap-1 font-mono-code text-[9.5px]" style={{ color: caps.accentColor }}>
+        <span className="flex items-center gap-1 font-mono-code tabular-nums text-[9.5px]" style={{ color: caps.accentColor }}>
           <span className="w-1.5 h-1.5 rounded-full" style={{ background: statusDot }} />
           {timeStr}
         </span>
-        <span className="text-[8.5px] font-mono-code uppercase" style={{ color: "var(--text-muted)" }}>
-          {caps.shortLabel.slice(0, 4)}
-        </span>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onInspect();
+            }}
+            className="opacity-60 group-hover:opacity-100 hover:text-white cursor-pointer transition-opacity"
+            style={{ color: "var(--text-muted)" }}
+            title={tx("Ver detalles")}
+          >
+            <Eye size={10} />
+          </button>
+          <span className="text-[8.5px] font-mono-code uppercase" style={{ color: "var(--text-muted)" }}>
+            {caps.shortLabel.slice(0, 4)}
+          </span>
+        </div>
       </div>
       <div className={`font-medium truncate ${compact ? "text-[9.5px]" : "text-[10.5px] mt-0.5"}`}>
         {post.title || post.projectName}

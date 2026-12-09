@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Check,
@@ -12,6 +12,7 @@ import {
   Link2,
   Plus,
   RefreshCw,
+  Search,
   Shield,
   Trash2,
   Unlink,
@@ -71,6 +72,9 @@ export const AccountsCenterView: React.FC = () => {
   const [dailyLimit, setDailyLimit] = useState(10);
 
   const [busy, setBusy] = useState(false);
+  const [validatingAll, setValidatingAll] = useState(false);
+  const [accountSearch, setAccountSearch] = useState("");
+  const [accountFilter, setAccountFilter] = useState<"all" | "connected" | "attention">("all");
   const [copiedRedirect, setCopiedRedirect] = useState(false);
 
   useEffect(() => {
@@ -291,6 +295,42 @@ export const AccountsCenterView: React.FC = () => {
     window.setTimeout(() => setCopiedRedirect(false), 1800);
   };
 
+  const handleValidateAll = async () => {
+    if (accounts.length === 0) return;
+    setValidatingAll(true);
+    try {
+      const results = await Promise.allSettled(accounts.map((a) => publisherApi.validateAccount(a.id)));
+      const ok = results.filter((r) => r.status === "fulfilled" && r.value.account.status === "connected").length;
+      const failed = accounts.length - ok;
+      await refreshAccounts();
+      flash(tx("Validación completada: {{v0}} conectadas, {{v1}} requieren atención.", { v0: ok, v1: failed }));
+    } finally {
+      setValidatingAll(false);
+    }
+  };
+
+  const healthStats = useMemo(() => {
+    const connected = accounts.filter((a) => a.status === "connected").length;
+    const autoRefresh = accounts.filter((a) => !a.bridgeProvider && a.connectionMode === "oauth" && a.status === "connected").length;
+    const attention = accounts.filter((a) => ["expired", "expiring_soon", "revoked", "error"].includes(a.status)).length;
+    const quotaUsed = accounts.reduce((sum, a) => sum + a.dailyPostsUsed, 0);
+    const quotaLimit = accounts.reduce((sum, a) => sum + a.dailyPostLimit, 0);
+    const quotaPct = quotaLimit > 0 ? Math.min(100, Math.round((quotaUsed / quotaLimit) * 100)) : 0;
+    return { connected, autoRefresh, attention, quotaUsed, quotaLimit, quotaPct };
+  }, [accounts]);
+
+  const filteredAccounts = useMemo(() => {
+    const needle = accountSearch.trim().toLowerCase();
+    return accounts.filter((acc) => {
+      if (accountFilter === "connected" && acc.status !== "connected") return false;
+      if (accountFilter === "attention" && acc.status === "connected") return false;
+      if (!needle) return true;
+      return `${acc.displayName} ${acc.handle ?? ""} ${acc.capabilities.label} ${acc.bridgeProvider ?? acc.connectionMode}`
+        .toLowerCase()
+        .includes(needle);
+    });
+  }, [accounts, accountSearch, accountFilter]);
+
   const caps = PLATFORM_CAPABILITIES[selectedPlatform];
   const appCfg = oauthApps[selectedPlatform];
   const devPortal = DEV_PORTAL_LINKS[selectedPlatform];
@@ -299,24 +339,37 @@ export const AccountsCenterView: React.FC = () => {
   const redirectUri = `${window.location.origin}/api/publisher/oauth/callback`;
 
   return (
-    <div className="studio-workspace-container flex flex-col gap-6 sm:gap-7">
-      {/* Minimal Header */}
+    <main className="studio-workspace-container flex flex-col gap-6 sm:gap-7">
+      {/* Header */}
       <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[24px] font-semibold tracking-tight leading-tight">
+        <div className="flex flex-col gap-1">
+          <span className="studio-eyebrow">{tx("OAuth 2.0 · Auto-Refresh")}</span>
+          <h1 className="text-[26px] font-semibold tracking-[-0.025em] leading-tight">
             {tx("Social Account Center")}
           </h1>
-          <p className="text-[12.5px] mt-1 max-w-[68ch]" style={{ color: "var(--text-muted)" }}>
+          <p className="text-[12.5px] max-w-[68ch]" style={{ color: "var(--text-muted)" }}>
             {tx("Connect multiple YouTube channels, TikTok creators, Instagram Reels accounts, Facebook Pages, X, LinkedIn, and Pinterest profiles.")}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span
             className="text-[10.5px] font-mono-code px-2.5 py-1.5 rounded-lg flex items-center gap-1.5"
             style={{ background: "var(--glass-surface)", color: "var(--text-secondary)", border: "1px solid var(--border-subtle)" }}
           >
             <Shield size={11} style={{ color: "var(--accent-teal)" }} /> {tx("AES-256-GCM Vault Active")}
           </span>
+          {accounts.length > 0 && (
+            <button
+              type="button"
+              disabled={busy || validatingAll}
+              className="studio-btn !py-1.5 !px-3 !text-[11.5px]"
+              style={{ borderColor: "var(--border-subtle)" }}
+              onClick={() => void handleValidateAll()}
+            >
+              <CheckCircle2 size={12} style={{ color: "var(--accent-teal)" }} className={validatingAll ? "animate-pulse" : ""} />
+              {tx("Validate All")}
+            </button>
+          )}
           <button
             type="button"
             className="studio-btn !py-1.5 !px-3 !text-[11.5px]"
@@ -325,6 +378,53 @@ export const AccountsCenterView: React.FC = () => {
           >
             <RefreshCw size={12} /> {tx("Refresh")}
           </button>
+        </div>
+      </section>
+
+      {/* Account Health KPI Strip */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="studio-kpi-card">
+          <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>{tx("Conectadas")}</span>
+          <div className="text-[22px] font-semibold font-mono-code tabular-nums tracking-tight" style={{ color: "var(--accent-teal)" }}>
+            {healthStats.connected}
+            <span className="text-[12px] font-normal ml-1" style={{ color: "var(--text-muted)" }}>/{accounts.length}</span>
+          </div>
+        </div>
+        <div className="studio-kpi-card">
+          <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>{tx("Auto-renovación OAuth")}</span>
+          <div className="text-[22px] font-semibold font-mono-code tabular-nums tracking-tight">
+            {healthStats.autoRefresh}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setAccountFilter((f) => (f === "attention" ? "all" : "attention"))}
+          className="studio-kpi-card text-left cursor-pointer transition-colors"
+          style={{ borderColor: accountFilter === "attention" ? "#fbbf24" : undefined }}
+        >
+          <span className="text-[11px] flex items-center justify-between" style={{ color: "var(--text-muted)" }}>
+            <span>{tx("Requieren atención")}</span>
+            {healthStats.attention > 0 && <AlertTriangle size={12} className="text-amber-300" />}
+          </span>
+          <div className="text-[22px] font-semibold font-mono-code tabular-nums tracking-tight" style={{ color: healthStats.attention > 0 ? "#fde047" : undefined }}>
+            {healthStats.attention}
+          </div>
+        </button>
+        <div className="studio-kpi-card">
+          <div className="flex items-center justify-between text-[11px]" style={{ color: "var(--text-muted)" }}>
+            <span>{tx("Cuota diaria usada")}</span>
+            <span className="font-mono-code tabular-nums text-[10px]">{healthStats.quotaPct}%</span>
+          </div>
+          <div className="text-[20px] font-semibold font-mono-code tabular-nums tracking-tight">
+            {healthStats.quotaUsed}
+            <span className="text-[12px] font-normal ml-1" style={{ color: "var(--text-muted)" }}>/{healthStats.quotaLimit}</span>
+          </div>
+          <div className="h-1 rounded-full bg-black/35 overflow-hidden mt-1">
+            <div
+              className="h-full rounded-full transition-all"
+              style={{ width: `${healthStats.quotaPct}%`, background: healthStats.quotaPct >= 90 ? "#f87171" : "var(--accent-primary)" }}
+            />
+          </div>
         </div>
       </section>
 
@@ -781,15 +881,57 @@ export const AccountsCenterView: React.FC = () => {
         </div>
 
         {/* RIGHT COLUMN: Connected Accounts Dashboard */}
-        <div className="lg:col-span-7 studio-panel p-5 flex flex-col gap-3.5">
-          <div className="flex items-center justify-between gap-2">
+        <section className="lg:col-span-7 studio-panel p-5 flex flex-col gap-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-[13.5px] font-semibold">
-              {tx("Connected Accounts (")}{accounts.length})
+              {tx("Connected Accounts (")}{filteredAccounts.length}{accounts.length !== filteredAccounts.length ? `/${accounts.length}` : ""})
             </h2>
             <span className="text-[10.5px]" style={{ color: "var(--text-muted)" }}>
               {tx("Tokens encrypted with AES-256-GCM · Auto-refreshed before publish")}
             </span>
           </div>
+
+          {accounts.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="relative flex-1 min-w-[180px]">
+                <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: "var(--text-muted)" }} />
+                <input
+                  type="text"
+                  value={accountSearch}
+                  onChange={(e) => setAccountSearch(e.target.value)}
+                  placeholder={tx("Buscar cuenta, @usuario o red...")}
+                  className="studio-input !pl-8 !py-1.5 !text-[11px] w-full"
+                />
+              </div>
+              <div className="flex items-center gap-1 text-[10.5px]">
+                {(
+                  [
+                    { id: "all", label: "Todas", count: accounts.length },
+                    { id: "connected", label: "Conectadas", count: healthStats.connected },
+                    { id: "attention", label: "Atención", count: healthStats.attention },
+                  ] as const
+                ).map((chip) => {
+                  const active = accountFilter === chip.id;
+                  return (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      onClick={() => setAccountFilter(chip.id)}
+                      className="px-2 py-1 rounded-lg cursor-pointer inline-flex items-center gap-1 transition-colors"
+                      style={{
+                        background: active ? "var(--glass-active)" : "var(--glass-hover)",
+                        color: active ? "var(--text-primary)" : "var(--text-muted)",
+                        border: `1px solid ${active ? "var(--accent-primary)" : "var(--border-subtle)"}`,
+                      }}
+                    >
+                      <span>{tx(chip.label)}</span>
+                      <span className="font-mono-code tabular-nums text-[9.5px] opacity-75">{chip.count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {accounts.length === 0 ? (
             <div
@@ -798,9 +940,16 @@ export const AccountsCenterView: React.FC = () => {
             >
               <div>{tx("No social accounts connected yet. Pick a platform above to connect a YouTube channel, TikTok account, Instagram Reels profile, or Facebook Page.")}</div>
             </div>
+          ) : filteredAccounts.length === 0 ? (
+            <div
+              className="rounded-xl p-8 text-center text-[11.5px]"
+              style={{ background: "rgba(0,0,0,0.14)", border: "1px dashed var(--border-subtle)", color: "var(--text-muted)" }}
+            >
+              {tx("No hay cuentas que coincidan con el filtro.")}
+            </div>
           ) : (
             <div className="flex flex-col gap-2.5">
-              {accounts.map((acc) => {
+              {filteredAccounts.map((acc) => {
                 const quotaPct = Math.min(100, Math.round((acc.dailyPostsUsed / Math.max(1, acc.dailyPostLimit)) * 100));
                 const isOk = acc.status === "connected";
                 const isWarn = acc.status === "expiring_soon";
@@ -861,6 +1010,14 @@ export const AccountsCenterView: React.FC = () => {
                             >
                               {modeLabel}
                             </span>
+                            {!acc.bridgeProvider && acc.connectionMode === "oauth" && isOk && (
+                              <span
+                                className="text-[9px] font-mono-code px-1.5 py-0.5 rounded"
+                                style={{ background: "rgba(76,230,200,0.12)", color: "var(--accent-teal)" }}
+                              >
+                                {tx("auto-refresh")}
+                              </span>
+                            )}
                           </div>
                           <div className="text-[10px] flex flex-wrap items-center gap-2.5 mt-0.5" style={{ color: "var(--text-muted)" }}>
                             <span>{tx(acc.capabilities.label)}</span>
@@ -944,8 +1101,21 @@ export const AccountsCenterView: React.FC = () => {
                     </div>
 
                     {acc.lastError && (
-                      <div className="text-[10px] font-mono-code text-rose-300 bg-rose-500/10 px-2.5 py-1.5 rounded-lg">
-                        {acc.lastError}
+                      <div className="text-[10px] font-mono-code text-rose-300 bg-rose-500/10 px-2.5 py-1.5 rounded-lg flex flex-wrap items-center justify-between gap-2">
+                        <span className="min-w-0 flex-1 break-words">{acc.lastError}</span>
+                        {!acc.bridgeProvider &&
+                          acc.connectionMode === "oauth" &&
+                          (acc.status === "revoked" || acc.status === "expired") && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void handleLaunchOAuthBrowser(acc.platform)}
+                              className="studio-btn !py-0.5 !px-2 !text-[10px] font-sans shrink-0"
+                              style={{ borderColor: "rgba(252,165,165,0.4)", color: "#fecaca" }}
+                            >
+                              <Link2 size={10} /> {tx("Re-autorizar")}
+                            </button>
+                          )}
                       </div>
                     )}
                   </div>
@@ -953,8 +1123,8 @@ export const AccountsCenterView: React.FC = () => {
               })}
             </div>
           )}
-        </div>
+        </section>
       </div>
-    </div>
+    </main>
   );
 };
