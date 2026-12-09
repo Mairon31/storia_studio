@@ -4,7 +4,7 @@
 
 # Storia Studio
 
-**本地优先（Local-first）的 2D 与复古风格视频剪辑及动画工作室：60 FPS WebGL2 渲染引擎、23 种全管线动画风格，以及基于 MCP 的实时 AI 协同创作。**
+**本地优先（Local-first）的 2D 与复古风格视频剪辑及动画工作室：60 FPS WebGL2 渲染引擎、107 种视觉艺术与 AI 导演风格（9 款旗舰 + 98 款 Lemo-Opuscar）、全局离线字体管理器，以及基于 MCP 的实时 AI 协同创作。**
 
 <p>
   <a href="../../README.md">English</a> ·
@@ -58,7 +58,7 @@
     </td>
     <td align="center" width="50%">
       <img src="../assets/screenshots/styles-customization.png" alt="全流程动画风格" width="100%" />
-      <br /><sub><strong>全流程动画风格</strong> — 一键切换角色、背景、字幕与着色器（Kurzgesagt、3D 黏土、赛璐璐动画、PSX 1998、剪纸）。</sub>
+      <br /><sub><strong>107 种视觉艺术与导演风格</strong> — 主界面的专属<strong>风格总览</strong>：<strong>9 款 Storia 旗舰风格</strong>（Storia Editorial 2D、Cartoon &amp; 3D World、Kurzgesagt、3D Clay、Paper Cutout、Sci-Tech Lab、Editorial Cutaway、Cozy Storytelling、Historical Cartoon）+ <strong>98 款 Lemo-Opuscar 电影风格</strong>。</sub>
     </td>
   </tr>
   <tr>
@@ -88,7 +88,8 @@
 | 功能模块 | 特性说明 |
 |---|---|
 | **60 FPS WebGL2 渲染引擎** | 支持 `9:16`、`16:9`、`1:1` 及最高 **4K** 确定性预览，配备磁吸多轨时间线、Web Audio 波形、实时 SVG 代码编辑器以及原子级撤销/重做。 |
-| **23 种全管线动画风格** | 一键切换即可同步重构角色、场景、精灵、矢量图形、字幕和 GPU 着色器：**3D 黏土卡通**、**Kurzgesagt 科普矢量**、**日系赛璐璐**、**1998 PSX 复古 3D**、**剪纸拼贴**、**16-bit 像素剧场**、**1930s 橡皮管**、**黑色电影**、**希腊神话**及 Stickman A1–B8。 |
+| **107 种视觉艺术与 AI 导演风格** | 独立于编辑器的主界面**风格总览**：**9 款 Storia 旗舰风格**（专属 SVG 封面与深度 `SKILL.md` 导演指南：**Storia Editorial 2D**、**Cozy Storytelling**、**Historical Cartoon**、**3D Clay & Toon Studio**、**Kurzgesagt**、**Paper Cutout**、**Sci-Tech Lab**、**Editorial Cutaway** 及改编自 `mromidev/claude-animated-shorts` 的 **Cartoon & 3D World**）+ **98 款 Lemo-Opuscar 电影风格**（15 个分类，文档遵循 CC BY-NC 4.0，封面遵循 CC BY 4.0）。 |
+| **全局离线字体管理器** | 在 **设置 › 字体** 中拖拽导入多字重本地字体（`.ttf`、`.otf`、`.woff2`、`.woff`），或免 API Key 实时预览并下载来自 **Google Fonts**、**Fontshare** 与 **Fontsource** 的 **2,290+ 款免费字体**，离线保存至 `<modelsDir>/fonts/`，在编辑器与 FFmpeg 导出中 1:1 同步渲染。 |
 | **2D 骨骼角色系统** | 反向动力学（IK）、24 种职业服饰、26+ 发型、姿态与表情平滑过渡，并支持自定义模块化精灵。 |
 | **字幕、Whisper 与 12 引擎语音 TTS** | 内置 39 套动态卡拉 OK 字幕预设、离线 **Whisper** 语音转字幕，以及 **12 种 TTS 引擎**（**Windows SAPI**、**macOS Say**、**Edge-TTS 免费神经语音**、**Hugging Face TTS 模型中心 [BETA]**、**Google Gemini TTS**、**Google Cloud Chirp 3 HD**、**Piper ONNX**、**Kokoro-82M**、**ElevenLabs**、**VoiceStudio**、**OpenAI**、**自定义 HTTP API**），支持按本机 GPU/VRAM 评分下载本地模型。 |
 | **1:1 FFmpeg 专业导出** | 多进程并行渲染、GPU（`NVENC`）或 CPU（`libx264`）编码、子帧动态模糊，以及两遍扫描 **`-16 LUFS`** 响度母带处理。 |
@@ -119,7 +120,7 @@ pnpm dev
 完整的安装与技术文档位于 [`docs/`](../README.md)：
 
 - **[快速入门与安装](../getting-started.md)** — 环境要求、首次引导、开发命令与环境变量。
-- **[架构与创作引擎](../architecture.md)** — Monorepo 结构、23 种动画风格、骨骼系统与 FFmpeg 导出管线。
+- **[架构与创作引擎](../architecture.md)** — Monorepo 结构、107 种视觉艺术风格、字体管理 API、骨骼系统与 FFmpeg 导出管线。
 - **[MCP 与远程访问](../mcp-and-remote.md)** — `stdio` / HTTP `/mcp` 配置、OAuth 2.1、隧道与零信任安全。
 - **[发布通道与自动更新](../releases-and-updates.md)** — Stable / Nightly 机制与 Rust 桌面端构建指南。
 - **[安全策略](../../SECURITY.md)** — 加密保险库、本地管理隔离与漏洞反馈流程。

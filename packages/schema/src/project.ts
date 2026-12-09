@@ -26,7 +26,7 @@ import {
   PoseCueSchema,
   ReactionNodSchema,
 } from "./rig.js";
-import { AnimationStyleIdSchema } from "./styles.js";
+import { CompatibleAnimationStyleIdSchema } from "./styles.js";
 import { SubtitleTrackSchema } from "./subtitles.js";
 
 // ============================================================================
@@ -565,6 +565,8 @@ export const CharacterLayerSchema = BaseLayerSchema.extend({
 
 export const TextLayerSchema = BaseLayerSchema.extend({
   type: z.literal("text"),
+  /** Text overlays/titles default to fixed screen-space HUD (0) so camera framing & zoom keep them centered. */
+  parallaxDepth: z.number().min(0).max(3).default(0),
   variant: z
     .enum([
       "free",
@@ -989,8 +991,8 @@ export const ProjectSchema = z.object({
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
   canvas: CanvasConfigSchema.default({}),
-  /** Global animation style pack (Storia Editorial + A1-A8 + B1-B8 Stickman Director styles). */
-  animationStyle: AnimationStyleIdSchema.default("storia_editorial"),
+  /** Active curated visual art & AI direction style (retired legacy IDs auto-normalize on load). */
+  animationStyle: CompatibleAnimationStyleIdSchema.default("storia_editorial"),
   cast: z.array(CharacterDefinitionSchema).default([]),
   assets: z.array(AssetSchema).default([]),
   scenes: z.array(SceneSchema).min(1),
@@ -1036,4 +1038,86 @@ export function resolveSceneAtTime(
     cursor = end;
   }
   return null;
+}
+
+export interface CameraFramingFollowWeights {
+  x: number;
+  y: number;
+}
+
+/** Subject-tracking interpolation weights for camera framing presets. */
+export function getCameraFramingFollowWeights(framing: CameraFraming): CameraFramingFollowWeights {
+  switch (framing) {
+    case "medium":
+      return { x: 0.45, y: 0.35 };
+    case "closeup":
+      return { x: 0.72, y: 0.65 };
+    case "extreme_closeup":
+      return { x: 0.85, y: 0.78 };
+    case "over_shoulder":
+      return { x: 0.55, y: 0.45 };
+    default:
+      return { x: 0, y: 0 };
+  }
+}
+
+/**
+ * Resolve the base camera center `(x, y)` and `zoom` for a scene's framing preset.
+ * Shared across the deterministic renderer, Viewport drag/snap, and MCP project auditor.
+ */
+export function resolveCameraFramingBase(
+  camera: Pick<CameraConfig, "framing" | "framingTargetLayerId" | "x" | "y" | "zoom">,
+  layers: readonly { id: string; type: Layer["type"]; visible: boolean; x: number; y: number }[],
+): { x: number; y: number; zoom: number; targetLayerId: string | null } {
+  const framing = camera.framing;
+  if (framing === "default") {
+    return { x: camera.x, y: camera.y, zoom: camera.zoom, targetLayerId: null };
+  }
+  const target = camera.framingTargetLayerId
+    ? layers.find((l) => l.id === camera.framingTargetLayerId)
+    : layers.find((l) => l.type === "character" && l.visible);
+
+  const tx = target ? target.x : 0.5;
+  const ty = target ? target.y - 0.14 : 0.5;
+  const targetLayerId = target ? target.id : null;
+  const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+
+  switch (framing) {
+    case "establishing":
+      return { x: 0.5, y: 0.48, zoom: Math.max(1.0, camera.zoom), targetLayerId: null };
+    case "wide":
+      return { x: 0.5, y: 0.5, zoom: Math.max(1.02, camera.zoom), targetLayerId: null };
+    case "medium":
+      return { x: mix(0.5, tx, 0.45), y: mix(0.5, ty, 0.35), zoom: Math.max(1.12, camera.zoom), targetLayerId };
+    case "closeup":
+      return { x: mix(0.5, tx, 0.72), y: mix(0.5, ty - 0.06, 0.65), zoom: Math.max(1.26, camera.zoom), targetLayerId };
+    case "extreme_closeup":
+      return { x: mix(0.5, tx, 0.85), y: mix(0.5, ty - 0.1, 0.78), zoom: Math.max(1.38, camera.zoom), targetLayerId };
+    case "low_angle":
+      return { x: 0.5, y: 0.45, zoom: Math.max(1.1, camera.zoom), targetLayerId: null };
+    case "over_shoulder":
+      return { x: mix(0.5, tx, 0.55), y: mix(0.5, ty - 0.03, 0.45), zoom: Math.max(1.18, camera.zoom), targetLayerId };
+  }
+}
+
+/**
+ * Project a normalized world-space layer coordinate into normalized screen-space `[0..1]`.
+ * Layers with `parallaxDepth <= 0.001` are fixed screen-space HUD layers unaffected by camera pan/zoom.
+ */
+export function projectLayerToScreen(
+  nx: number,
+  ny: number,
+  parallaxDepth: number,
+  camera: { x: number; y: number; zoom: number; parallaxStrength: number },
+): { x: number; y: number; scale: number } {
+  if (parallaxDepth <= 0.001) {
+    return { x: nx, y: ny, scale: 1 };
+  }
+  const effDepth = 1 + (parallaxDepth - 1) * camera.parallaxStrength;
+  const scale = 1 + (camera.zoom - 1) * effDepth;
+  return {
+    x: (nx - camera.x) * scale + 0.5,
+    y: (ny - camera.y) * scale + 0.5,
+    scale,
+  };
 }

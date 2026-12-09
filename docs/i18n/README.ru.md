@@ -4,7 +4,7 @@
 
 # Storia Studio
 
-**Локальная студия видеомонтажа и 2D/ретро-анимации (*local-first*) на движке WebGL2 (60 FPS) с 23 полноценными стилями анимации и живым управлением через ИИ (MCP).**
+**Локальная студия видеомонтажа и 2D/ретро-анимации (*local-first*) на движке WebGL2 (60 FPS) со 107 стилями визуального искусства и ИИ-режиссуры (9 флагманских + 98 Lemo-Opuscar), глобальным офлайн-менеджером шрифтов и живым управлением через ИИ (MCP).**
 
 <p>
   <a href="../../README.md">English</a> ·
@@ -58,7 +58,7 @@
     </td>
     <td align="center" width="50%">
       <img src="../assets/screenshots/styles-customization.png" alt="Сквозные стили анимации" width="100%" />
-      <br /><sub><strong>Сквозные стили анимации</strong> — Переключайте персонажей, фоны, субтитры и шейдеры в 1 клик (Kurzgesagt, 3D Clay, Anime Cel, PSX 1998, Paper Cutout).</sub>
+      <br /><sub><strong>107 стилей визуального искусства</strong> — Отдельный обзор <strong>Стили</strong> на главном экране: <strong>9 флагманских стилей Storia</strong> (Storia Editorial 2D, Cartoon &amp; 3D World, Kurzgesagt, 3D Clay, Paper Cutout, Sci-Tech Lab, Editorial Cutaway, Cozy Storytelling, Historical Cartoon) + <strong>98 киностилей Lemo-Opuscar</strong>.</sub>
     </td>
   </tr>
   <tr>
@@ -88,7 +88,8 @@
 | Возможность | Что входит |
 |---|---|
 | **Движок WebGL2 (60 FPS)** | Детерминированный предпросмотр в `9:16`, `16:9`, `1:1` и до **4K**, магнитный многодорожечный таймлайн с формами волн Web Audio, живой редактор SVG-кода и атомарная история Undo/Redo. |
-| **23 комплексных стиля анимации** | Переключение стиля преобразует персонажей, фоны, спрайты, фигуры, типографику, субтитры и GPU-шейдеры: **3D Clay & Toon**, **Kurzgesagt Vector**, **Anime Cel**, **Retro PSX 1998**, **Paper Cutout**, **Pixel 16-bit**, **Rubber Hose 1930s**, **Noir**, **Мифология** и Stickman A1–B8. |
+| **107 стилей визуального искусства и ИИ-режиссуры** | Выделенный раздел **Стили** на главном экране: **9 флагманских стилей Storia** с SVG-обложками и подробными гайдами `SKILL.md` (**Storia Editorial 2D**, **Cozy Storytelling**, **Historical Cartoon**, **3D Clay & Toon Studio**, **Kurzgesagt**, **Paper Cutout**, **Sci-Tech Lab**, **Editorial Cutaway** и **Cartoon & 3D World** на базе `mromidev/claude-animated-shorts`), а также **98 киностилей Lemo-Opuscar** в 15 категориях (гайды `STYLE.md` — CC BY-NC 4.0, обложки — CC BY 4.0). |
+| **Глобальный офлайн-менеджер шрифтов** | В **Настройки › Шрифты** можно импортировать локальные шрифты (`.ttf`, `.otf`, `.woff2`, `.woff`) или искать, просматривать в реальном времени и скачивать без API-ключа **2 290+ бесплатных шрифтов** из **Google Fonts**, **Fontshare** и **Fontsource** в `<modelsDir>/fonts/` с офлайн-паритетом 1:1 при экспорте FFmpeg. |
 | **Артикулированные 2D-риги** | Инверсная кинематика (IK), 24 комплекта одежды по ролям, более 26 причёсок, позы, эмоции и поддержка модульных спрайтов. |
 | **Субтитры, Whisper и TTS (12 провайдеров)** | 39 пресетов в стиле CapCut/Reels с пословной подсветкой караоке, офлайн-транскрибация **Whisper** и **12 движков TTS** (**Windows SAPI**, **macOS Say**, **Edge-TTS Neural $0**, **Hugging Face TTS Hub [BETA]**, **Google Gemini TTS**, **Google Cloud Chirp 3 HD**, **Piper ONNX**, **Kokoro-82M**, **ElevenLabs**, **VoiceStudio**, **OpenAI**, **Custom HTTP API**) с оценкой совместимости GPU/VRAM. |
 | **Экспорт 1:1 через FFmpeg** | Параллельный рендеринг на GPU (`NVENC`) или CPU (`libx264`), субкадровое размытие движения и двухпроходная нормализация громкости **`-16 LUFS`**. |
@@ -119,7 +120,7 @@ pnpm dev
 Подробные руководства находятся в папке [`docs/`](../README.md):
 
 - **[Начало работы и установка](../getting-started.md)** — Требования, Onboarding, команды разработки и переменные окружения.
-- **[Архитектура и движок](../architecture.md)** — Структура монорепозитория, 23 стиля анимации, риги и экспорт FFmpeg.
+- **[Архитектура и движок](../architecture.md)** — Структура монорепозитория, 107 стилей визуального искусства, API шрифтов, риги и экспорт FFmpeg.
 - **[MCP для ИИ и удалённый доступ](../mcp-and-remote.md)** — Настройка `stdio` и HTTP `/mcp`, OAuth 2.1, туннели и модель Zero-Trust.
 - **[Релизы, каналы и обновления](../releases-and-updates.md)** — Автообновление Stable/Nightly и локальная сборка на Rust.
 - **[Политика безопасности](../../SECURITY.md)** — Шифрование, изоляция локального администрирования и сообщения об уязвимостях.

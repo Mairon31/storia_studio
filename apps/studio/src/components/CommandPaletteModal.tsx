@@ -24,6 +24,7 @@ import {
   Settings,
   Shapes,
   Sparkles,
+  Type,
   Undo2,
   Volume2,
 } from "lucide-react";
@@ -326,9 +327,9 @@ export const CommandPaletteModal: React.FC = () => {
       {
         id: "tab-styles",
         group: "Paneles",
-        label: "Cambiar Estilo de Animación (23 estilos)",
+        label: "Explorar Estilos Visuales y Skills IA (107 estilos)",
         icon: <Palette size={14} />,
-        run: () => setActiveLeftTab("styles"),
+        run: () => setActiveView("styles"),
       },
       {
         id: "tab-audio",
@@ -357,6 +358,13 @@ export const CommandPaletteModal: React.FC = () => {
         label: "Abrir Librería Vectorial",
         icon: <Shapes size={14} />,
         run: () => setActiveLeftTab("vectors"),
+      },
+      {
+        id: "settings-fonts",
+        group: "Configuración",
+        label: "Importar o buscar fuentes gratuitas (Google Fonts, Fontshare)",
+        icon: <Type size={14} />,
+        run: () => setSettingsModalOpen(true, "fonts"),
       },
       {
         id: "community-packs",

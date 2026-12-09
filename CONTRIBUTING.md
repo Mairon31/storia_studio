@@ -67,7 +67,7 @@ pnpm dev
 
 | Ruta | Qué contiene |
 |---|---|
-| `packages/schema` | Esquemas Zod, operaciones atómicas de proyecto, 23 estilos y 36 presets de subtítulos. |
+| `packages/schema` | Esquemas Zod, operaciones atómicas de proyecto, 107 estilos de arte visual (9 Insignia + 98 Lemo-Opuscar) y 39 presets de subtítulos. |
 | `packages/renderer` | Motor WebGL2 PixiJS v8, shaders GLSL, rigs articulados y render determinista. |
 | `apps/studio` | Interfaz web NLE en React 19 + Vite (escritorio y móvil). |
 | `apps/server` | Servidor Fastify, persistencia, librerías, TTS, OAuth 2.1/MCP, actualizador y exportador FFmpeg. |

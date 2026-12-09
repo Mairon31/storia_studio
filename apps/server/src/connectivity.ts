@@ -2255,8 +2255,8 @@ ${harnessExtraNote}
 Una vez conectado el servidor \`storia_studio\`, dispones de control completo en tiempo real (los cambios se reflejan en vivo vía WebSocket en el editor):
 
 1. **Dirección Autónoma Completa (Stickman Director + Storia):**
-   - \`list_animation_styles\`: lista los **28 estilos** (Storia Editorial 2D + Studio Pro C1–C10 + A1–A8 + B1–B8: 3D Clay, Kurzgesagt, Anime Cel, Retro PSX, Paper Cutout, Sci-Tech, Diorama 2.5D, True 3D, Hybrid 2D/3D, Minimal Paper Grid, Modern Pop, Rubber Hose 1930s, Studio Ghibli, Retro TV, Survival Thriller, Meme Story, Pixel Theater, Greek Mythology), las fuentes OFL y las guías de dirección.
-   - \`get_style_direction_guide\`: lee las reglas de dirección de cualquier estilo (\`c2-kurzgesagt.md\`, \`b1-minimal-handdrawn.md\`, \`b8-greek-mythology.md\`, \`rubber-hose.md\`, etc.).
+   - \`list_animation_styles\`: lista los **107 estilos con skills de arte IA** (**9 Insignia Storia** + **98 Lemo-Opuscar Film Library** en 15 categorías, excl. Clawd; admite filtros \`collection\`, \`category\`, \`query\` y modo \`compact\`), políticas de elenco, fuentes OFL y guías.
+   - \`get_style_direction_guide\`: lee la \`SKILL.md\` / \`STYLE.md\` íntegra de cualquier estilo pasando \`styleId\` o \`filename\` (\`storia-editorial.md\`, \`cartoon-3d-world.md\`, \`opuscar/blueprint.md\`, \`opuscar/ink-wash.md\`, etc.), además de las guías globales \`opuscar-director.md\` y \`opuscar-technique.md\`.
    - \`recommend_style_audio\`: recomienda BGM y SFX del catálogo local de 890 audios por estilo y beat narrativo.
    - \`direct_and_assemble_video\`: ensambla un proyecto multi-escena completo en una sola llamada (reparto con 26 peinados, 12 barbas/bigotes, 30 sombreros, 12 vestimentas, 24 roles automáticos, poses con IK de 2 huesos, cámara, titulares, TTS + subtítulos Whisper, música con ducking y SFX).
    - \`apply_animation_style\`: cambia en vivo el estilo global de un proyecto.

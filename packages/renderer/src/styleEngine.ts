@@ -1,4 +1,9 @@
-import type { AnimationStyleId } from "@storia/schema";
+import {
+  type AnimationStyleId,
+  type FlagshipAnimationStyleId,
+  getAnimationStylePreset,
+  normalizeAnimationStyleId,
+} from "@storia/schema";
 
 export type SpriteStyleTreatment =
   | "none"
@@ -128,14 +133,64 @@ const DEFAULT_PROFILE: StyleRenderProfile = {
   shader: {},
 };
 
-const STYLE_PROFILES: Partial<Record<AnimationStyleId, Partial<StyleRenderProfile>>> = {
+const STYLE_PROFILES: Record<FlagshipAnimationStyleId, Partial<StyleRenderProfile>> = {
   storia_editorial: {
     spriteTreatment: "none",
     shapeTreatment: "clean",
     textTreatment: "clean",
     inkColor: "#141622",
     accentColor: "#ffd447",
-    shader: { celContrast: 0.08 },
+    castFloorShadow: true,
+    rimLightColor: "#ffe49e",
+    rimLightStrength: 0.24,
+    rimLightAngleDeg: -36,
+    ambientTint: "#1a223b",
+    ambientMix: 0.06,
+    shader: {
+      celContrast: 0.12,
+      filmicStrength: 0.14,
+      vignetteStrength: 0.22,
+    },
+  },
+
+  a4_cozy: {
+    spriteTreatment: "none",
+    shapeTreatment: "clean",
+    textTreatment: "clean",
+    inkColor: "#1c1821",
+    accentColor: "#f4a261",
+    castFloorShadow: true,
+    rimLightColor: "#ffdca8",
+    rimLightStrength: 0.28,
+    rimLightAngleDeg: -34,
+    ambientTint: "#4a3244",
+    ambientMix: 0.06,
+    shader: {
+      halationStrength: 0.3,
+      halationTint: [1.0, 0.76, 0.52],
+      grainStrength: 0.04,
+      vignetteStrength: 0.2,
+    },
+  },
+
+  a5_historical: {
+    spriteTreatment: "none",
+    shapeTreatment: "comic_ink",
+    textTreatment: "clean",
+    inkColor: "#141318",
+    accentColor: "#e0b64e",
+    castFloorShadow: true,
+    rimLightColor: "#ffe8a3",
+    rimLightStrength: 0.3,
+    rimLightAngleDeg: -32,
+    ambientTint: "#2d2820",
+    ambientMix: 0.05,
+    shader: {
+      celContrast: 0.18,
+      sepiaStrength: 0.06,
+      grainStrength: 0.04,
+      vignetteStrength: 0.22,
+    },
   },
 
   c1_stylized_3d: {
@@ -146,15 +201,15 @@ const STYLE_PROFILES: Partial<Record<AnimationStyleId, Partial<StyleRenderProfil
     accentColor: "#38bdf8",
     castFloorShadow: true,
     rimLightColor: "#7dd3fc",
-    rimLightStrength: 0.45,
+    rimLightStrength: 0.48,
     rimLightAngleDeg: -38,
     ambientTint: "#1c2d54",
     ambientMix: 0.08,
     backgroundDofPx: 1.4,
     shader: {
       celContrast: 0.22,
-      filmicStrength: 0.32,
-      halationStrength: 0.3,
+      filmicStrength: 0.34,
+      halationStrength: 0.28,
       halationTint: [0.42, 0.78, 1.0],
       vignetteStrength: 0.24,
     },
@@ -166,64 +221,19 @@ const STYLE_PROFILES: Partial<Record<AnimationStyleId, Partial<StyleRenderProfil
     textTreatment: "kurzgesagt",
     inkColor: "#16213e",
     accentColor: "#00b8a9",
-    paperBorderColor: "#f0f0f0",
+    paperBorderColor: "#f0f4ff",
     castFloorShadow: true,
     rimLightColor: "#4facfe",
-    rimLightStrength: 0.42,
+    rimLightStrength: 0.38,
     rimLightAngleDeg: -38,
-    ambientTint: "#1a1a2e",
-    ambientMix: 0.08,
+    ambientTint: "#132242",
+    ambientMix: 0.07,
     shader: {
-      celContrast: 0.24,
+      celContrast: 0.22,
       halationStrength: 0.26,
       halationTint: [0.31, 0.67, 1.0],
-      grainStrength: 0.03,
-      vignetteStrength: 0.24,
-    },
-  },
-
-  c3_anime_cel: {
-    spriteTreatment: "anime_cel",
-    shapeTreatment: "anime_cel",
-    textTreatment: "anime_cel",
-    inkColor: "#141a2e",
-    accentColor: "#ff477e",
-    castFloorShadow: true,
-    rimLightColor: "#ffd4a8",
-    rimLightStrength: 0.56,
-    rimLightAngleDeg: -30,
-    ambientTint: "#2d1f44",
-    ambientMix: 0.08,
-    backgroundDofPx: 1.2,
-    shader: {
-      celContrast: 0.32,
-      filmicStrength: 0.24,
-      halationStrength: 0.38,
-      halationTint: [1.0, 0.72, 0.56],
-      anamorphicStrength: 0.22,
-      chromaPx: 0.9,
+      grainStrength: 0.025,
       vignetteStrength: 0.22,
-    },
-  },
-
-  c4_retro_psx: {
-    forceNearestSampling: true,
-    applyPostFxToHudAndSubtitles: true,
-    pixelSnapVirtualHeight: 240,
-    spriteTreatment: "psx",
-    shapeTreatment: "psx",
-    textTreatment: "psx_retro",
-    inkColor: "#060814",
-    accentColor: "#22d3ee",
-    shader: {
-      pixelateOn: 1,
-      virtualHeight: 240,
-      colorLevels: 31,
-      ditherStrength: 0.68,
-      scanlines: 0.24,
-      ntscBleed: 0.26,
-      chromaPx: 1.4,
-      vignetteStrength: 0.34,
     },
   },
 
@@ -237,282 +247,28 @@ const STYLE_PROFILES: Partial<Record<AnimationStyleId, Partial<StyleRenderProfil
     paperBorderColor: "#fbf7ef",
     castFloorShadow: true,
     rimLightColor: "#fff4dc",
-    rimLightStrength: 0.25,
+    rimLightStrength: 0.24,
     rimLightAngleDeg: -42,
     shader: {
-      paperStrength: 0.34,
-      boilStrength: 0.18,
-      grainStrength: 0.08,
-      vignetteStrength: 0.2,
-    },
-  },
-
-  b7_pixel_theater: {
-    forceNearestSampling: true,
-    applyPostFxToHudAndSubtitles: true,
-    pixelSnapVirtualHeight: 270,
-    spriteTreatment: "pixel",
-    shapeTreatment: "pixel",
-    textTreatment: "pixel_crisp",
-    inkColor: "#0b0e1c",
-    accentColor: "#ffd447",
-    shader: {
-      pixelateOn: 1,
-      virtualHeight: 270,
-      colorLevels: 20,
-      ditherStrength: 0.28,
-      scanlines: 0.06,
-      vignetteStrength: 0.24,
-    },
-  },
-
-  b3_retro_tv: {
-    applyPostFxToHudAndSubtitles: true,
-    spriteTreatment: "retro_tv",
-    shapeTreatment: "neon_glow",
-    textTreatment: "retro_glow",
-    inkColor: "#080b14",
-    accentColor: "#60a5fa",
-    shader: {
-      scanlines: 0.32,
-      ntscBleed: 0.22,
-      chromaPx: 1.8,
-      halationStrength: 0.36,
-      halationTint: [0.42, 0.68, 1.0],
-      vignetteStrength: 0.42,
-    },
-  },
-
-  b1_minimal_handdrawn: {
-    applyPostFxToHudAndSubtitles: true,
-    spriteTreatment: "handdrawn",
-    shapeTreatment: "handdrawn",
-    textTreatment: "clean",
-    inkColor: "#181a1f",
-    accentColor: "#e11d48",
-    shader: {
-      paperStrength: 0.22,
-      boilStrength: 0.28,
-      vignetteStrength: 0,
-    },
-  },
-
-  b2_colorful_handdrawn: {
-    applyPostFxToHudAndSubtitles: true,
-    spriteTreatment: "handdrawn",
-    shapeTreatment: "handdrawn",
-    textTreatment: "clean",
-    inkColor: "#24201c",
-    accentColor: "#d97757",
-    shader: {
       paperStrength: 0.28,
-      boilStrength: 0.24,
-      vignetteStrength: 0.08,
-    },
-  },
-
-  b5_avatar_explainer: {
-    spriteTreatment: "handdrawn",
-    shapeTreatment: "handdrawn",
-    textTreatment: "comic_pop",
-    inkColor: "#19191f",
-    accentColor: "#dc2626",
-    shader: {
-      paperStrength: 0.16,
       boilStrength: 0.14,
-      vignetteStrength: 0.06,
-    },
-  },
-
-  b6_dynamic_meme: {
-    spriteTreatment: "handdrawn",
-    shapeTreatment: "comic_ink",
-    textTreatment: "comic_pop",
-    inkColor: "#111116",
-    accentColor: "#f97316",
-    shader: {
-      celContrast: 0.18,
-      boilStrength: 0.15,
-    },
-  },
-
-  a7_rubber_hose: {
-    applyPostFxToHudAndSubtitles: true,
-    spriteTreatment: "vintage_1930s",
-    shapeTreatment: "handdrawn",
-    textTreatment: "comic_pop",
-    inkColor: "#1b1a18",
-    accentColor: "#b84a39",
-    shader: {
-      paperStrength: 0.26,
-      sepiaStrength: 0.24,
-      grainStrength: 0.16,
-      boilStrength: 0.34,
-      vignetteStrength: 0.38,
-    },
-  },
-
-  a8_ghibli: {
-    spriteTreatment: "none",
-    shapeTreatment: "clean",
-    textTreatment: "clean",
-    inkColor: "#1e2e3d",
-    accentColor: "#f6c968",
-    castFloorShadow: true,
-    rimLightColor: "#ffe4a0",
-    rimLightStrength: 0.4,
-    rimLightAngleDeg: -34,
-    ambientTint: "#2d4c5c",
-    ambientMix: 0.06,
-    shader: {
-      paperStrength: 0.14,
-      filmicStrength: 0.28,
-      halationStrength: 0.44,
-      halationTint: [1.0, 0.84, 0.56],
-      celContrast: 0.14,
-      vignetteStrength: 0.2,
-    },
-  },
-
-  a6_amber_noir: {
-    spriteTreatment: "noir_thriller",
-    shapeTreatment: "clean",
-    textTreatment: "clean",
-    inkColor: "#0c0a0e",
-    accentColor: "#f59e0b",
-    castFloorShadow: true,
-    rimLightColor: "#ffb84d",
-    rimLightStrength: 0.62,
-    rimLightAngleDeg: -26,
-    ambientTint: "#1a1109",
-    ambientMix: 0.12,
-    shader: {
-      filmicStrength: 0.5,
-      halationStrength: 0.46,
-      halationTint: [1.0, 0.62, 0.18],
-      anamorphicStrength: 0.28,
-      grainStrength: 0.15,
-      vignetteStrength: 0.5,
-      celContrast: 0.2,
-    },
-  },
-
-  b4_survival_thriller: {
-    spriteTreatment: "noir_thriller",
-    shapeTreatment: "comic_ink",
-    textTreatment: "extrude_3d",
-    inkColor: "#090b10",
-    accentColor: "#ef4444",
-    shader: {
-      noirStrength: 0.35,
-      grainStrength: 0.18,
-      chromaPx: 1.5,
-      vignetteStrength: 0.52,
-      celContrast: 0.24,
-    },
-  },
-
-  a2_modern_pop: {
-    spriteTreatment: "kurzgesagt",
-    shapeTreatment: "neon_glow",
-    textTreatment: "kurzgesagt",
-    inkColor: "#141824",
-    accentColor: "#06b6d4",
-    shader: {
-      celContrast: 0.15,
-      vignetteStrength: 0,
-    },
-  },
-
-  a1_classic_dark: {
-    spriteTreatment: "none",
-    shapeTreatment: "neon_glow",
-    textTreatment: "clean",
-    inkColor: "#ffffff",
-    accentColor: "#38bdf8",
-    shader: {
-      halationStrength: 0.18,
-      halationTint: [0.35, 0.78, 1.0],
-      vignetteStrength: 0.12,
-    },
-  },
-
-  a1_classic_light: {
-    spriteTreatment: "handdrawn",
-    shapeTreatment: "handdrawn",
-    textTreatment: "clean",
-    inkColor: "#111111",
-    accentColor: "#ef4444",
-    shader: {
-      vignetteStrength: 0,
-    },
-  },
-
-  a3_prehistoric: {
-    spriteTreatment: "handdrawn",
-    shapeTreatment: "handdrawn",
-    textTreatment: "comic_pop",
-    inkColor: "#1c1008",
-    accentColor: "#ff7a2e",
-    shader: {
-      paperStrength: 0.2,
-      halationStrength: 0.42,
-      halationTint: [1.0, 0.52, 0.2],
-      grainStrength: 0.14,
-      vignetteStrength: 0.42,
-    },
-  },
-
-  a4_cozy: {
-    spriteTreatment: "none",
-    shapeTreatment: "clean",
-    textTreatment: "clean",
-    inkColor: "#241b2b",
-    accentColor: "#f4a261",
-    shader: {
-      halationStrength: 0.34,
-      halationTint: [1.0, 0.74, 0.5],
-      grainStrength: 0.08,
-      vignetteStrength: 0.24,
-    },
-  },
-
-  a5_historical: {
-    spriteTreatment: "none",
-    shapeTreatment: "comic_ink",
-    textTreatment: "clean",
-    inkColor: "#18141c",
-    accentColor: "#e0b64e",
-    shader: {
-      paperStrength: 0.14,
-      sepiaStrength: 0.12,
-      celContrast: 0.16,
-      grainStrength: 0.1,
-      vignetteStrength: 0.3,
-    },
-  },
-
-  b8_greek_mythology: {
-    spriteTreatment: "anime_cel",
-    shapeTreatment: "comic_ink",
-    textTreatment: "extrude_3d",
-    inkColor: "#2a180d",
-    accentColor: "#e5b84b",
-    shader: {
-      paperStrength: 0.18,
-      celContrast: 0.24,
-      halationStrength: 0.34,
-      halationTint: [1.0, 0.78, 0.34],
-      vignetteStrength: 0.32,
+      grainStrength: 0.06,
+      vignetteStrength: 0.18,
     },
   },
 
   c6_scitech_infographic: {
-    spriteTreatment: "kurzgesagt",
+    spriteTreatment: "none",
     shapeTreatment: "neon_glow",
     textTreatment: "clean",
     inkColor: "#f4f6fa",
     accentColor: "#ccff00",
+    castFloorShadow: false,
+    rimLightColor: "#ccff00",
+    rimLightStrength: 0.14,
+    rimLightAngleDeg: -40,
+    ambientTint: "#0b0d12",
+    ambientMix: 0.04,
     shader: {
       celContrast: 0.14,
       halationStrength: 0.16,
@@ -529,112 +285,90 @@ const STYLE_PROFILES: Partial<Record<AnimationStyleId, Partial<StyleRenderProfil
     accentColor: "#f5c24b",
     castFloorShadow: true,
     rimLightColor: "#fde68a",
-    rimLightStrength: 0.34,
+    rimLightStrength: 0.36,
     rimLightAngleDeg: -35,
+    ambientTint: "#1d182e",
+    ambientMix: 0.08,
     shader: {
-      celContrast: 0.16,
-      filmicStrength: 0.22,
+      celContrast: 0.18,
+      filmicStrength: 0.24,
       halationStrength: 0.28,
       halationTint: [0.96, 0.76, 0.3],
       vignetteStrength: 0.32,
     },
   },
 
-  // ============================================================================
-  // FLAGSHIP 2.5D / TRUE 3D / POLISHED 2D-CHARACTERS-IN-3D-WORLD STYLES
-  // ============================================================================
-
-  c8_diorama_25d: {
-    spriteTreatment: "diorama_25d",
-    shapeTreatment: "stylized_3d",
-    textTreatment: "extrude_3d",
-    inkColor: "#0d1324",
-    accentColor: "#fbbf24",
-    paperBorderColor: "#fdf8ed",
-    castFloorShadow: true,
-    rimLightColor: "#ffd278",
-    rimLightStrength: 0.72,
-    rimLightAngleDeg: -32,
-    ambientTint: "#1a2847",
-    ambientMix: 0.08,
-    backgroundDofPx: 0,
-    shader: {
-      dofStrength: 0.32,
-      dofFocusY: 0.58,
-      filmicStrength: 0.44,
-      halationStrength: 0.38,
-      halationTint: [1.0, 0.78, 0.36],
-      celContrast: 0.16,
-      grainStrength: 0.015,
-      vignetteStrength: 0.28,
-    },
-  },
-
-  c9_true_3d: {
-    spriteTreatment: "true_3d",
-    shapeTreatment: "stylized_3d",
-    textTreatment: "extrude_3d",
-    inkColor: "#050914",
-    accentColor: "#38bdf8",
-    castFloorShadow: true,
-    rimLightColor: "#56d3ff",
-    rimLightStrength: 0.78,
-    rimLightAngleDeg: -40,
-    ambientTint: "#0d1f40",
-    ambientMix: 0.09,
-    backgroundDofPx: 0,
-    shader: {
-      filmicStrength: 0.6,
-      anamorphicStrength: 0.48,
-      halationStrength: 0.36,
-      halationTint: [0.3, 0.78, 1.0],
-      celContrast: 0.2,
-      chromaPx: 0.55,
-      grainStrength: 0.012,
-      vignetteStrength: 0.28,
-    },
-  },
-
   c10_hybrid_2d3d: {
     spriteTreatment: "hybrid_2d3d",
-    shapeTreatment: "anime_cel",
-    textTreatment: "anime_cel",
-    inkColor: "#0c1020",
-    accentColor: "#ff5c8a",
+    shapeTreatment: "comic_ink",
+    textTreatment: "clean",
+    inkColor: "#241726",
+    accentColor: "#ffd08a",
     castFloorShadow: true,
-    rimLightColor: "#ff9ec4",
-    rimLightStrength: 0.85,
-    rimLightAngleDeg: -34,
-    ambientTint: "#1b2852",
-    ambientMix: 0.1,
-    backgroundDofPx: 0.45,
+    rimLightColor: "#ffd2a8",
+    rimLightStrength: 0.22,
+    rimLightAngleDeg: -38,
+    ambientTint: "#444380",
+    ambientMix: 0.08,
+    backgroundDofPx: 1.8,
     shader: {
-      dofStrength: 0.16,
+      dofStrength: 0.22,
       dofFocusY: 0.62,
-      filmicStrength: 0.46,
-      anamorphicStrength: 0.36,
-      halationStrength: 0.34,
-      halationTint: [1.0, 0.48, 0.72],
-      celContrast: 0.24,
-      halftoneStrength: 0.05,
-      chromaPx: 0.55,
-      grainStrength: 0.015,
-      vignetteStrength: 0.24,
+      celContrast: 0.18,
+      filmicStrength: 0.18,
+      halationStrength: 0.24,
+      halationTint: [1.0, 0.82, 0.54],
+      // Strictly OFF per mromidev/claude-animated-shorts SKILL.md (zero grain, crisp painted surfaces)
+      grainStrength: 0,
+      vignetteStrength: 0.16,
     },
   },
 };
 
-export function getStyleRenderProfile(styleId?: AnimationStyleId): StyleRenderProfile {
-  const id = styleId ?? "storia_editorial";
-  const override = STYLE_PROFILES[id];
-  if (!override) return { ...DEFAULT_PROFILE, id };
-  return {
-    ...DEFAULT_PROFILE,
-    ...override,
-    id,
-    shader: {
-      ...DEFAULT_PROFILE.shader,
-      ...(override.shader ?? {}),
-    },
-  };
+export function getStyleRenderProfile(styleId?: AnimationStyleId | string): StyleRenderProfile {
+  const id = normalizeAnimationStyleId(styleId);
+  const flagshipOverride = (STYLE_PROFILES as Partial<Record<AnimationStyleId, Partial<StyleRenderProfile>>>)[id];
+  if (flagshipOverride) {
+    return {
+      ...DEFAULT_PROFILE,
+      ...flagshipOverride,
+      id,
+      shader: {
+        ...DEFAULT_PROFILE.shader,
+        ...(flagshipOverride.shader ?? {}),
+      },
+    };
+  }
+
+  // All 98 Lemo-Opuscar film styles carry calibrated per-style GPU renderHints
+  const preset = getAnimationStylePreset(id);
+  const rh = preset.renderHint;
+  if (rh) {
+    return {
+      ...DEFAULT_PROFILE,
+      id,
+      forceNearestSampling: Boolean(rh.forceNearestSampling),
+      applyPostFxToHudAndSubtitles: Boolean(rh.applyPostFxToHudAndSubtitles),
+      pixelSnapVirtualHeight: rh.pixelSnapVirtualHeight ?? 0,
+      spriteTreatment: rh.spriteTreatment,
+      shapeTreatment: rh.shapeTreatment,
+      textTreatment: rh.textTreatment,
+      inkColor: preset.palette.ink,
+      accentColor: preset.palette.accent,
+      paperBorderColor: rh.paperBorderColor ?? DEFAULT_PROFILE.paperBorderColor,
+      castFloorShadow: Boolean(rh.castFloorShadow),
+      rimLightColor: rh.rimLightColor ?? preset.palette.accent,
+      rimLightStrength: rh.rimLightStrength ?? 0,
+      rimLightAngleDeg: rh.rimLightAngleDeg ?? DEFAULT_PROFILE.rimLightAngleDeg,
+      ambientTint: rh.ambientTint ?? preset.palette.bg,
+      ambientMix: rh.ambientMix ?? 0,
+      backgroundDofPx: rh.backgroundDofPx ?? 0,
+      shader: {
+        ...DEFAULT_PROFILE.shader,
+        ...(rh.shader ?? {}),
+      },
+    };
+  }
+
+  return { ...DEFAULT_PROFILE, id };
 }

@@ -107,12 +107,23 @@ Storia Studio expone **7 herramientas MCP dedicadas de TTS y Hub de Modelos** (*
 
 ---
 
-## 6. Límites de seguridad Zero-Trust
+## 6. Skills de dirección de arte visual y auditoría automatizada
+
+Los agentes MCP acceden a las **107 skills visuales integradas** (9 estilos Insignia Storia + 98 estilos de cine Lemo-Opuscar en 15 categorías, documentación CC BY-NC 4.0):
+
+- **`list_animation_styles({ collection, category, query, compact })`** — filtra por `collection` (`"all"`, `"storia"` u `"opuscar"`), categoría o texto. `compact` está activo por defecto en `"all"` / `"opuscar"` para ahorrar tokens.
+- **`get_style_direction_guide({ styleId, filename })`** — devuelve la guía completa `SKILL.md` / `STYLE.md` íntegra (con adaptador nativo de ejecución para Storia Studio) o las guías globales de Opuscar (`opuscar-director.md`, `opuscar-technique.md`, `opuscar-credits.md`).
+- **Reglas de auditoría visual (`audit.ts`):** detecta `text_shifted_by_camera_parallax` (títulos/HUD desplazados por paralaje de cámara), `repetitive_procedural_prop` (reutilización excesiva de props genéricos), `solo_host_monotony` (monotonía de presentador fijo cuando conviene un diagrama o escena) y `flat_framing_variety` (falta de variación de encuadres).
+- **Fuentes disponibles:** `GET /api/fonts` expone tanto fuentes OFL incluidas como todas las fuentes importadas o descargadas desde **Ajustes › Fuentes**.
+
+---
+
+## 7. Límites de seguridad Zero-Trust
 
 - **Bóveda cifrada de secretos (`AES-256-GCM`):** las claves de API de TTS, los tokens de túnel, las API keys de Publer/Buffer/Metricool y los tokens OAuth2 sociales se cifran en disco con una clave local de 256 bits (`~/.storia-studio/.vault.key`). Nunca se exponen en texto plano por REST.
 - **Aislamiento estricto de administración local:** las modificaciones de credenciales, puentes, OAuth social, túneles, librerías, onboarding, idioma y actualizaciones exigen peticiones loopback directas desde `127.0.0.1` sin cabeceras de proxy ni de MCP (`403 Forbidden` en cualquier otro caso).
 - **Restricción de disco en HTTP `/mcp`:** las herramientas de lectura/escritura arbitraria en el sistema de archivos del host están deshabilitadas sobre HTTP `/mcp` remoto.
-- **Anti-SSRF y Anti-XSS:** las descargas externas validan HTTPS + DNS en cada salto de redirección, y los SVG subidos se sanitizan y sirven con cabeceras CSP en modo sandbox.
+- **Anti-SSRF y Anti-XSS:** las descargas externas validan HTTPS + DNS en cada salto de redirección; la descarga de fuentes gratuitas se limita a una allowlist explícita de CDNs HTTPS con verificación manual de redirecciones y *magic bytes*; los SVG subidos se sanitizan y sirven con cabeceras CSP en modo sandbox.
 
 Consulta la **[Política de seguridad](./security.md)** completa y el **[Centro de ayuda y solución de problemas](./troubleshooting.md)**.
 

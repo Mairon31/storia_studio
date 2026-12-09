@@ -1,0 +1,247 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <!-- Moody Twilight Indigo Surface Sky -->
+    <linearGradient id="ct-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#110e21"/>
+      <stop offset="60%" stop-color="#221b3d"/>
+      <stop offset="100%" stop-color="#3c2a4d"/>
+    </linearGradient>
+    <!-- Distinct Geological Cross-Section Rock Strata -->
+    <linearGradient id="ct-soil" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3d2818"/>
+      <stop offset="100%" stop-color="#2a1b10"/>
+    </linearGradient>
+    <linearGradient id="ct-clay" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#5c3a21"/>
+      <stop offset="100%" stop-color="#3e2616"/>
+    </linearGradient>
+    <linearGradient id="ct-limestone" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3f3b4a"/>
+      <stop offset="100%" stop-color="#282634"/>
+    </linearGradient>
+    <linearGradient id="ct-basalt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1d1e2b"/>
+      <stop offset="100%" stop-color="#0f1018"/>
+    </linearGradient>
+    <!-- Vaulted Underground Cavern Interior -->
+    <radialGradient id="ct-vault" cx="50%" cy="62%" r="58%">
+      <stop offset="0%" stop-color="#3b2f24"/>
+      <stop offset="48%" stop-color="#1e1b26"/>
+      <stop offset="100%" stop-color="#0b0c12"/>
+    </radialGradient>
+    <!-- Dramatic Volumetric Golden-Amber Light Shaft -->
+    <linearGradient id="ct-beam" x1="0.46" y1="0" x2="0.54" y2="1">
+      <stop offset="0%" stop-color="#ffe799" stop-opacity="0.62"/>
+      <stop offset="35%" stop-color="#f5c24b" stop-opacity="0.34"/>
+      <stop offset="78%" stop-color="#f5c24b" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#f5c24b" stop-opacity="0.02"/>
+    </linearGradient>
+    <!-- Emerald-Turquoise Underground Mirror Pool -->
+    <linearGradient id="ct-pool" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2aa198"/>
+      <stop offset="45%" stop-color="#145258"/>
+      <stop offset="100%" stop-color="#08242b"/>
+    </linearGradient>
+    <radialGradient id="ct-lantern" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff5c2" stop-opacity="0.95"/>
+      <stop offset="32%" stop-color="#f5c24b" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#f5c24b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ct-vignette" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#06070c" stop-opacity="0.28"/>
+      <stop offset="50%" stop-color="#06070c" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#06070c" stop-opacity="0.56"/>
+    </linearGradient>
+    <filter id="ct-blur" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="8"/>
+    </filter>
+    <filter id="ct-soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="2.5"/>
+    </filter>
+    <clipPath id="ct-chamber-clip">
+      <path d="M 310 668 L 310 508 Q 310 416 440 398 L 580 388 L 606 220 L 664 220 L 692 388 L 840 398 Q 970 416 970 508 L 970 668 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- UPPER THIRD: Moody Twilight Surface World -->
+  <rect x="0" y="0" width="1280" height="240" fill="url(#ct-sky)"/>
+  <!-- Twilight stars -->
+  <g fill="#f8f2dc">
+    <circle cx="142" cy="54" r="1.8" opacity="0.8"/>
+    <circle cx="284" cy="92" r="1.3" opacity="0.55"/>
+    <circle cx="436" cy="48" r="2.1" opacity="0.85"/>
+    <circle cx="812" cy="64" r="1.7" opacity="0.72"/>
+    <circle cx="964" cy="42" r="2.2" opacity="0.88"/>
+    <circle cx="1118" cy="86" r="1.5" opacity="0.65"/>
+    <circle cx="696" cy="44" r="1.4" opacity="0.6"/>
+  </g>
+  <!-- Distant twilight hills -->
+  <path d="M 0 210 Q 240 144 490 186 Q 760 138 1020 176 Q 1160 158 1280 178 L 1280 236 L 0 236 Z" fill="#1a152e"/>
+  <!-- Silhouetted pine trees -->
+  <g fill="#120f21">
+    <polygon points="108,216 128,136 148,216"/>
+    <polygon points="154,218 170,156 186,218"/>
+    <polygon points="212,218 228,164 244,218"/>
+    <polygon points="1044,216 1062,148 1080,216"/>
+    <polygon points="1096,218 1118,128 1140,218"/>
+    <polygon points="1156,218 1174,160 1192,218"/>
+  </g>
+  <!-- Weathered Ancient Stone Ruin Archway directly above subterranean shaft! -->
+  <g fill="#2e2a42" stroke="#110f1c" stroke-width="3">
+    <rect x="526" y="138" width="28" height="82"/>
+    <rect x="716" y="138" width="28" height="82"/>
+    <path d="M 526 150 A 109 64 0 0 1 744 150 L 716 150 A 81 44 0 0 0 554 150 Z"/>
+    <rect x="518" y="128" width="52" height="14" rx="2" fill="#3a3552"/>
+    <rect x="702" y="128" width="50" height="14" rx="2" fill="#3a3552"/>
+    <!-- Eroded stepped stone cap -->
+    <polygon points="562,92 678,92 708,118 548,118" fill="#38334f"/>
+  </g>
+  <!-- Warm moonlight / beacon highlight on arch rim -->
+  <circle cx="635" cy="212" r="46" fill="#f5c24b" opacity="0.24" filter="url(#ct-blur)"/>
+
+  <!-- LOWER TWO-THIRDS: Full-Bleed Geological Cross-Section Strata -->
+  <!-- Surface turf edge -->
+  <path d="M 0 214 Q 200 206 420 216 L 606 218 L 664 218 L 860 214 Q 1080 206 1280 216 L 1280 242 L 0 242 Z" fill="#294238"/>
+  <!-- Stratum 1: Topsoil & Roots -->
+  <path d="M 0 228 Q 220 220 480 232 Q 780 224 1040 230 L 1280 226 L 1280 306 Q 940 296 640 310 Q 320 298 0 310 Z" fill="url(#ct-soil)"/>
+  <!-- Stratum 2: Ochre Clay Band -->
+  <path d="M 0 304 Q 320 292 640 304 Q 940 290 1280 302 L 1280 392 Q 960 408 640 390 Q 320 406 0 394 Z" fill="url(#ct-clay)"/>
+  <!-- Stratum 3: Fractured Limestone -->
+  <path d="M 0 388 Q 320 402 640 386 Q 960 404 1280 388 L 1280 518 Q 960 502 640 520 Q 320 504 0 516 Z" fill="url(#ct-limestone)"/>
+  <!-- Stratum 4: Deep Volcanic Basalt -->
+  <path d="M 0 512 Q 320 500 640 516 Q 960 498 1280 512 L 1280 720 L 0 720 Z" fill="url(#ct-basalt)"/>
+
+  <!-- Geological fracture lines, embedded pebbles & subtle mineral veins -->
+  <g stroke="#0e0c14" stroke-width="2" opacity="0.48" fill="none">
+    <path d="M 64 268 L 182 262 L 244 274"/>
+    <path d="M 88 346 L 210 356 L 274 342"/>
+    <path d="M 1018 340 L 1126 354 L 1218 344"/>
+    <path d="M 74 446 L 154 468 L 222 452 L 266 474"/>
+    <path d="M 1020 456 L 1098 442 L 1178 466 L 1246 452"/>
+    <path d="M 96 584 L 194 612 L 258 594"/>
+    <path d="M 1034 602 L 1128 580 L 1212 616"/>
+  </g>
+  <g fill="#231710" opacity="0.55">
+    <ellipse cx="146" cy="284" rx="18" ry="8"/>
+    <ellipse cx="384" cy="276" rx="14" ry="6"/>
+    <ellipse cx="894" cy="282" rx="22" ry="9"/>
+    <ellipse cx="1142" cy="270" rx="16" ry="7"/>
+    <polygon points="168,426 196,422 204,440 176,444" fill="#514d61" opacity="0.5"/>
+    <polygon points="1084,424 1116,418 1124,438 1090,442" fill="#514d61" opacity="0.5"/>
+  </g>
+  <!-- Subtle glittering golden pyrite flecks in rock strata -->
+  <g fill="#f5c24b" opacity="0.72">
+    <polygon points="194,548 198,544 202,548 198,552"/>
+    <polygon points="242,488 245,485 248,488 245,491"/>
+    <polygon points="1056,544 1060,540 1064,544 1060,548"/>
+    <polygon points="1164,498 1167,495 1170,498 1167,501"/>
+    <polygon points="148,644 152,640 156,644 152,648"/>
+    <polygon points="1116,648 1120,644 1124,648 1120,652"/>
+  </g>
+
+  <!-- MONUMENTAL SUBTERRANEAN CUTAWAY SHAFT & VAULTED STONE CISTERN -->
+  <g clip-path="url(#ct-chamber-clip)">
+    <rect x="290" y="210" width="700" height="470" fill="url(#ct-vault)"/>
+
+    <!-- Background vaulted stone arches & monumental carved pillars -->
+    <g fill="#191926" stroke="#0b0c12" stroke-width="2.5">
+      <rect x="382" y="420" width="38" height="186"/>
+      <rect x="514" y="410" width="34" height="196"/>
+      <rect x="732" y="410" width="34" height="196"/>
+      <rect x="860" y="420" width="38" height="186"/>
+      <!-- Carved stone ribs -->
+      <path d="M 382 478 A 66 56 0 0 1 548 478" fill="none" stroke="#2f2d3e" stroke-width="10"/>
+      <path d="M 514 468 A 126 74 0 0 1 766 468" fill="none" stroke="#3a364a" stroke-width="12"/>
+      <path d="M 732 478 A 66 56 0 0 1 898 478" fill="none" stroke="#2f2d3e" stroke-width="10"/>
+    </g>
+
+    <!-- Carved Stone Shaft Wall Bricks descending from surface -->
+    <g fill="#2b2636" stroke="#11101a" stroke-width="1.5" opacity="0.82">
+      <rect x="602" y="232" width="14" height="18"/>
+      <rect x="654" y="232" width="14" height="18"/>
+      <rect x="600" y="268" width="14" height="18"/>
+      <rect x="656" y="268" width="14" height="18"/>
+      <rect x="598" y="304" width="14" height="18"/>
+      <rect x="658" y="304" width="14" height="18"/>
+      <rect x="594" y="340" width="14" height="18"/>
+      <rect x="662" y="340" width="14" height="18"/>
+    </g>
+
+    <!-- Emerald Underground Mirror Pool & Stone Walkways -->
+    <rect x="300" y="600" width="680" height="72" fill="url(#ct-pool)"/>
+    <!-- Golden reflected light shimmer across water -->
+    <ellipse cx="640" cy="618" rx="135" ry="11" fill="#f5c24b" opacity="0.28" filter="url(#ct-soft)"/>
+    <line x1="560" y1="628" x2="720" y2="628" stroke="#ffe799" stroke-width="2" opacity="0.45"/>
+    <line x1="590" y1="642" x2="690" y2="642" stroke="#5eead4" stroke-width="1.6" opacity="0.38"/>
+    <!-- Left & Right carved stone ledges -->
+    <polygon points="300,596 472,596 490,612 300,612" fill="#3a3646"/>
+    <rect x="300" y="612" width="190" height="58" fill="#1e1d28"/>
+    <polygon points="790,596 980,596 980,612 772,612" fill="#3a3646"/>
+    <rect x="772" y="612" width="208" height="58" fill="#1e1d28"/>
+    <!-- Ancient central stone altar plinth emerging from water -->
+    <polygon points="596,602 684,602 696,616 584,616" fill="#4f4859"/>
+    <rect x="614" y="574" width="52" height="28" fill="#3e394a"/>
+    <polygon points="628,574 640,548 652,574" fill="#f5c24b" opacity="0.9"/>
+
+    <!-- DRAMATIC VOLUMETRIC GOLDEN LIGHT CONE pouring from surface opening -->
+    <polygon points="608,216 662,216 838,616 446,616" fill="url(#ct-beam)"/>
+
+    <!-- Tiny Shimmering Pyrite / Dust Motes ONLY inside volumetric beam! -->
+    <g fill="#fff2b2">
+      <circle cx="626" cy="312" r="2.2" opacity="0.85"/>
+      <circle cx="652" cy="368" r="1.8" opacity="0.72"/>
+      <circle cx="598" cy="434" r="2.6" opacity="0.88" filter="url(#ct-soft)"/>
+      <circle cx="684" cy="462" r="2.1" opacity="0.78"/>
+      <circle cx="642" cy="496" r="3" opacity="0.9" filter="url(#ct-soft)"/>
+      <circle cx="556" cy="534" r="2" opacity="0.68"/>
+      <circle cx="722" cy="542" r="2.4" opacity="0.74"/>
+      <circle cx="614" cy="558" r="1.9" opacity="0.78"/>
+    </g>
+
+    <!-- TINY DISTANT EXPLORER SILHOUETTE WITH WARM LANTERN (Monumental Scale Reference!) -->
+    <g transform="translate(444, 596)">
+      <circle cx="16" cy="-24" r="46" fill="url(#ct-lantern)"/>
+      <circle cx="0" cy="-36" r="5" fill="#090a10"/>
+      <path d="M -5 -30 L 5 -30 L 6 -12 L -6 -12 Z" fill="#090a10"/>
+      <path d="M -3 -12 L -5 0 M 3 -12 L 5 0" stroke="#090a10" stroke-width="3" stroke-linecap="round"/>
+      <path d="M 4 -26 L 14 -24" stroke="#090a10" stroke-width="2.6" stroke-linecap="round"/>
+      <circle cx="16" cy="-24" r="3.4" fill="#fff7cc"/>
+    </g>
+  </g>
+
+  <!-- Crisp Cutaway Chamber Thick Rim Contour + Subtle Inner Warm Rim -->
+  <path d="M 310 668 L 310 508 Q 310 416 440 398 L 580 388 L 606 218 M 664 218 L 692 388 L 840 398 Q 970 416 970 508 L 970 668 Z" fill="none" stroke="#090a10" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M 315 664 L 315 508 Q 315 421 440 403 L 584 393 L 610 220 M 660 220 L 688 393 L 840 403 Q 965 421 965 508 L 965 664" fill="none" stroke="#f5c24b" stroke-width="1.6" opacity="0.28"/>
+
+  <!-- Editorial Architectural Dimension Ruler & Precision Cobalt 4-Node Figma Selection Box (ZERO text!) -->
+  <g stroke="#3b82f6" stroke-width="1.8" fill="none" opacity="0.88">
+    <rect x="568" y="528" width="144" height="98" stroke-dasharray="5 4"/>
+    <rect x="563" y="523" width="10" height="10" fill="#12131a" stroke="#3b82f6" stroke-width="2"/>
+    <rect x="707" y="523" width="10" height="10" fill="#12131a" stroke="#3b82f6" stroke-width="2"/>
+    <rect x="563" y="621" width="10" height="10" fill="#12131a" stroke="#3b82f6" stroke-width="2"/>
+    <rect x="707" y="621" width="10" height="10" fill="#12131a" stroke="#3b82f6" stroke-width="2"/>
+  </g>
+  <!-- Vertical depth measurement ruler along right side of shaft -->
+  <g stroke="#f5c24b" stroke-width="1.6" opacity="0.72">
+    <line x1="1016" y1="220" x2="1016" y2="600"/>
+    <line x1="1006" y1="220" x2="1026" y2="220"/>
+    <line x1="1010" y1="304" x2="1022" y2="304"/>
+    <line x1="1010" y1="390" x2="1022" y2="390"/>
+    <line x1="1010" y1="514" x2="1022" y2="514"/>
+    <line x1="1006" y1="600" x2="1026" y2="600"/>
+  </g>
+  <!-- Abstract dark-glass doc_pill telemetry indicators (zero text!) -->
+  <g>
+    <rect x="1038" y="378" width="104" height="24" rx="12" fill="#12131a" fill-opacity="0.9" stroke="#f5c24b" stroke-width="1.6"/>
+    <circle cx="1054" cy="390" r="4" fill="#f5c24b"/>
+    <rect x="1066" y="387.5" width="58" height="5" rx="2.5" fill="#f8fafc" opacity="0.82"/>
+
+    <rect x="138" y="440" width="112" height="24" rx="12" fill="#12131a" fill-opacity="0.9" stroke="#3b82f6" stroke-width="1.6"/>
+    <circle cx="154" cy="452" r="4" fill="#3b82f6"/>
+    <rect x="166" y="449.5" width="66" height="5" rx="2.5" fill="#f8fafc" opacity="0.82"/>
+    <line x1="250" y1="452" x2="310" y2="452" stroke="#3b82f6" stroke-width="1.2" stroke-dasharray="3 4" opacity="0.7"/>
+  </g>
+
+  <!-- Subtle Cinematic Vignette -->
+  <rect width="1280" height="720" fill="url(#ct-vignette)"/>
+</svg>

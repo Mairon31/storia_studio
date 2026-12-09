@@ -1,0 +1,110 @@
+# Lemo-Opuscar Attribution & Credits
+
+This folder bundles 98 film style prompts (`STYLE.md`), `DIRECTOR.md`, and `TECHNIQUE.md` from
+[lemomo-ai/lemo-opuscar](https://github.com/lemomo-ai/lemo-opuscar) created by **Lemomo**
+(Copyright © 2026 SecondFirst Pty Ltd, trading as LemoLab).
+
+- **Markdown style prompts & guides (`*.md`)**: licensed under **CC BY-NC 4.0** (Non-Commercial; commercial use requires permission from LemoLab).
+- **Cover frames (`apps/studio/public/style-covers/opuscar/*.jpg`)**: licensed under **CC BY 4.0** (third-party footage/data inside specific demo frames retain their respective licenses listed below and in `REUSE.toml`).
+- **Excluded style**: `living-screencast` (*Mascot Screencast*) is omitted because it contains Anthropic's Clawd mascot and third-party marks excluded from license.
+
+## Per-Style Contributors & Cover Image Credits
+
+- **#01 Caption News** (`caption-news`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0 AND CC-BY-3.0 AND CC-BY-2.0 AND LicenseRef-PublicDomain` · Third-party cover credits: Altena TV (A-TV); Phonon.b; Martin J. Calabrese; Midsummer Bees; vastateparksstaff (Virginia State Parks)
+- **#02 1920s Newsreel** (`newsreel`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0 AND LicenseRef-PublicDomain`
+- **#03 Live Countdown Split-screen** (`countdown`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0 AND LicenseRef-PublicDomain`
+- **#04 City Symphony** (`city-symphony`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0 AND CC-BY-3.0 AND CC-BY-2.0 AND LicenseRef-PublicDomain` · Third-party cover credits: Scott Herder; David Schwab; Longfellow Films; Joe Cavallini; 350.org; Branded Cities; Steven Kelley; Jason Eppink; Sunny Ripert
+- **#05 Visual Investigation** (`visual-investigation`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0 AND LicenseRef-PublicDomain`
+- **#06 Constructivist Montage** (`kino-montage`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0 AND LicenseRef-PublicDomain AND CC0-1.0`
+- **#07 Sports Telestrator** (`telestrator`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0 AND CC-BY-3.0 AND CC-BY-2.0 AND CC0-1.0` · Third-party cover credits: beIN SPORTS Türkiye; Thomas Rodenbücher
+- **#08 Broadcast News Package** (`news-package`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0 AND LicenseRef-PublicDomain`
+- **#09 Crayon Picture Book** (`crayon-book`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#10 Watercolor Brush** (`watercolor`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0 AND LicenseRef-PublicDomain`
+- **#11 Impasto Oil Painting** (`impasto`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#12 Urban Sketch · Pen & Wash** (`urban-sketch`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#13 Colored-Pencil Science Illustration** (`colored-pencil`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#14 One-line Drawing** (`one-line`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#15 Whiteboard Explainer** (`whiteboard`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#16 Chalkboard** (`chalkboard`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#17 Sketchnote** (`sketchnote`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#18 Stick-figure Explainer** (`stick-explainer`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#19 Tablet Sketch Explainer** (`ipad-sketch`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#20 Marker on Paper** (`marker-paper`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#21 Chinese Ink Wash** (`ink-wash`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#22 Shadow Puppetry** (`shadow-puppet`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#23 Ukiyo-e** (`ukiyoe`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#24 Red Paper-cut** (`papercut-red`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#25 Paper-cut Lightbox** (`paper-lantern`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#26 Stained Glass** (`stained-glass`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#27 Gilded Illumination** (`gilded-illumination`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#28 Risograph Print** (`risograph`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#29 Halftone Dossier** (`halftone-dossier`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#30 Woodcut Print** (`woodcut`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0 AND CC0-1.0`
+- **#31 Copperplate Engraving** (`engraving`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#32 Silkscreen Travel Poster** (`silkscreen-poster`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#33 Scratchboard Long Take** (`printed-long-take`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#34 Pop Art** (`pop-art`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#35 Vintage Engraving Collage** (`vintage-collage`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0 AND LicenseRef-PublicDomain`
+- **#36 Swiss Motion Graphics** (`swiss-motion`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#37 60s Spy Title Sequence** (`spy-titles`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#38 Art Deco** (`art-deco`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#39 Pictogram Motion** (`pictogram-motion`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#40 Bauhaus Shapes** (`bauhaus-shapes`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#41 Scale Zoom Explainer** (`flat-space-explainer`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#42 Text Flash Cuts** (`text-flash-cuts`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#43 Silhouette Rhythm** (`silhouette-rhythm`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#44 Blueprint** (`blueprint`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#45 Isometric Infographic** (`iso-infographic`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#46 Exploded Teardown** (`teardown`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0` · Third-party cover credits: foostan (Corne keyboard, github.com/foostan/crkbd)
+- **#47 Line-Art Cutaway** (`hardcore-info`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#48 Color-Coded Mechanism** (`precise-mechanism`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#49 Instruction Manual Art** (`instruction-manual`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#50 Pen Plotter** (`pen-plotter`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0 AND CC0-1.0`
+- **#51 Assembly-Line Diagram** (`assembly-line-diagram`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#52 1930s Rubber Hose Cartoon** (`rubber-hose`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#53 80s Cel Anime** (`cel-anime-80s`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#54 Sci-Fi Sitcom Toon** (`scifi-toon`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#55 Mid-century Cartoon** (`midcentury-toon`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#56 Comic History Cartoon** (`comic-history`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0 AND LicenseRef-PublicDomain`
+- **#57 Manga Panels** (`manga-panels`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#58 16-bit Pixel RPG** (`pixel-rpg`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#59 2.5D Pixel Art** (`hd-2d`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#60 Microgame Frenzy** (`microgame`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#61 Rhythm Game Show** (`game-show`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#62 CRT ASCII Terminal** (`ascii-crt`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#63 1920s Silent Film** (`silent-film`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#64 Liminal Found Footage** (`backrooms`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#65 Scratch Film** (`scratch-film`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#66 Double Exposure** (`double-exposure`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0 AND LicenseRef-PublicDomain AND CC0-1.0`
+- **#67 Dark Tech Keynote** (`dark-keynote`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#69 Sci-fi Hologram HUD** (`hologram-hud`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#70 Tabletop App Flythrough** (`desktop-flythrough`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#71 Spreadsheet Film** (`spreadsheet`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#72 1-bit Dither** (`one-bit-dither`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#73 Circuit Board** (`circuit-board`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#74 Firefly Pointillism** (`firefly-pointillism`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#75 Flow-field Wind Lines** (`flow-field`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0 AND LicenseRef-IBTrACS AND LicenseRef-PublicDomain AND CC0-1.0` · Third-party cover credits: China Meteorological Administration (best track), distributed by NOAA NCEI in IBTrACS v04r01
+- **#76 Oscilloscope Math** (`oscilloscope-math`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#77 Neon Tubes** (`neon-tubes`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#78 Brick Toy** (`brick-toy`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0 AND CC0-1.0`
+- **#79 Paper Pop-up Book** (`paper-popup`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0 AND CC0-1.0`
+- **#80 Tilt-Shift Miniature** (`tilt-shift`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#81 Low-poly Isometric Island** (`lowpoly-island`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#82 Glass Product Render** (`glass-product`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#83 Memphis Diorama** (`memphis-diorama`) — Author: EianLu & Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0` · Third-party cover credits: 2026 EianLu
+- **#84 Isometric People Scene** (`isometric-picture-book`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#85 Crayon World 3D** (`crayon-world`) — Author: 2nd1st & Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0` · Third-party cover credits: 2026 2nd1st
+- **#86 Satellite Briefing** (`satellite-briefing`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0 AND LicenseRef-PublicDomain`
+- **#87 Engineering Briefing Board** (`briefing-board`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0 AND CC-BY-2.0 AND CC0-1.0 AND LicenseRef-PublicDomain` · Third-party cover credits: BAW – Bundesanstalt für Wasserbau; Russ ("Bear mountain bridge west II")
+- **#88 LiDAR Survey** (`lidar-survey`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0 AND LicenseRef-PublicDomain`
+- **#89 Under the Microscope** (`microscope`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0 AND CC0-1.0`
+- **#90 Archive Light Table** (`archive-lighttable`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0 AND LicenseRef-PublicDomain`
+- **#91 Security X-ray** (`security-xray`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#92 Radar Sweep Documentary** (`dark-documentary`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#93 Thermal Camera** (`thermal-camera`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#94 Data Storytelling** (`dataviz`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0 AND LicenseRef-PublicDomain`
+- **#95 Projection-Mapped Model** (`white-model`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0 AND CC0-1.0` · Third-party cover credits: 3DGI and the 3D geoinformation research group, TU Delft (3DBAG)
+- **#96 Data Physicalization** (`data-physical`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0 AND CC0-1.0` · Third-party cover credits: IRENA (2026), processed by Our World in Data
+- **#97 Transit Map** (`transit-map`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`
+- **#98 3D Map Explainer** (`map-explainer`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0 AND LicenseRef-PublicDomain` · Third-party cover credits: EOX IT Services GmbH (Sentinel-2 cloudless 2016, https://s2maps.eu); Contains modified Copernicus Sentinel data (2016, 2017); OpenStreetMap contributors (shipping lanes); Mapzen / Tilezen terrain tiles (AWS Open Data)
+- **#99 Blob Simulation** (`pip-simulation`) — Author: Lemomo (LemoLab) · Docs: `CC-BY-NC-4.0` · Cover: `CC-BY-4.0`

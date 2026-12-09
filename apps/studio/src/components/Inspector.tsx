@@ -33,6 +33,7 @@ import {
   CharacterPose,
   CharacterRenderStyle,
   EasingType,
+  evaluateKeyframes,
   EyeStyle,
   FaceShape,
   FacialHairStyle,
@@ -47,6 +48,8 @@ import {
   OutfitStyle,
   PantsStyle,
   ProjectOperation,
+  projectLayerToScreen,
+  resolveCameraFramingBase,
   resolveSceneAtTime,
   ShapeKind,
   TransitionType,
@@ -1551,7 +1554,7 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                   />
                 </label>
                 <label className="flex flex-col gap-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                  {tx("Paralaje (")}{layer.parallaxDepth.toFixed(2)})
+                  {tx("Paralaje (")}{layer.parallaxDepth.toFixed(2)}{layer.parallaxDepth <= 0.001 ? " · HUD)" : ")"}
                   <input
                     type="range"
                     min={0}
@@ -1562,6 +1565,61 @@ export const Inspector: React.FC<InspectorProps> = ({ embedded = false }) => {
                   />
                 </label>
               </div>
+
+              {layer.type === "text" && layer.parallaxDepth > 0.001 && (() => {
+                const localT = resolved?.scene.id === scene.id ? resolved.localTime : 0;
+                const fb = resolveCameraFramingBase(
+                  scene.camera,
+                  scene.layers.map((l) => {
+                    const lEnd = l.duration !== undefined ? l.start + l.duration : scene.duration;
+                    const lLocal = Math.max(0, localT - l.start);
+                    return {
+                      id: l.id,
+                      type: l.type,
+                      visible: l.visible && localT >= l.start && localT <= lEnd,
+                      x: evaluateKeyframes(l.keyframes.x, lLocal, l.transform.x),
+                      y: evaluateKeyframes(l.keyframes.y, lLocal, l.transform.y),
+                    };
+                  }),
+                );
+                const camX = evaluateKeyframes(scene.camera.keyframes.cameraX, localT, fb.x);
+                const camY = evaluateKeyframes(scene.camera.keyframes.cameraY, localT, fb.y);
+                const camZoom = evaluateKeyframes(scene.camera.keyframes.cameraZoom, localT, fb.zoom);
+                const proj = projectLayerToScreen(layer.transform.x, layer.transform.y, layer.parallaxDepth, {
+                  x: camX,
+                  y: camY,
+                  zoom: camZoom,
+                  parallaxStrength: scene.camera.parallaxStrength,
+                });
+                const shifted =
+                  Math.abs(proj.x - layer.transform.x) > 0.01 ||
+                  Math.abs(proj.y - layer.transform.y) > 0.01 ||
+                  Math.abs(proj.scale - 1) > 0.03;
+                if (!shifted) return null;
+                return (
+                  <div
+                    className="rounded-lg px-2 py-1.5 flex items-center justify-between gap-2 text-[10px]"
+                    style={{
+                      background: "rgba(255, 212, 71, 0.1)",
+                      border: "1px solid rgba(255, 212, 71, 0.35)",
+                      color: "var(--accent-gold)",
+                    }}
+                  >
+                    <span className="leading-tight">
+                      {tx("La cámara desplaza este texto (X {{v0}}%). Fíjalo como HUD.", {
+                        v0: (proj.x * 100).toFixed(1),
+                      })}
+                    </span>
+                    <button
+                      type="button"
+                      className="studio-btn !py-0.5 !px-2 !text-[10px] shrink-0"
+                      onClick={() => updateLayer({ parallaxDepth: 0, transform: { x: 0.5 } })}
+                    >
+                      {tx("HUD y centrar")}
+                    </button>
+                  </div>
+                );
+              })()}
 
               <div className="flex items-center justify-between gap-2 text-[10px]">
                 <label className="flex items-center gap-1 cursor-pointer">

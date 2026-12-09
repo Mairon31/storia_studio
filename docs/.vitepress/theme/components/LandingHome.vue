@@ -71,7 +71,7 @@ const COPY: Record<LocaleCode, LandingCopy> = {
     leadBefore: "Storia Studio",
     leadEm: "local-first",
     leadAfter:
-      "non-linear video studio (NLE) with a 60 FPS WebGL2 engine, 23 animation styles, 1:1 FFmpeg export, and live AI control via MCP.",
+      "non-linear video studio (NLE) with a 60 FPS WebGL2 engine, 107 visual art styles, global offline Fonts Manager, 1:1 FFmpeg export, and live AI control via MCP.",
     ctaDocs: "View Documentation",
     ctaDiscord: "Join Discord",
     kvChannels: "Channels",
@@ -102,9 +102,9 @@ const COPY: Record<LocaleCode, LandingCopy> = {
       {
         index: "02",
         label: "Animation styles",
-        value: "23 pipelines",
+        value: "107 styles",
         detail:
-          "Transform characters, backgrounds, typography, subtitles, and GPU shaders in one step: 3D Clay, Kurzgesagt, Anime Cel, Retro PSX 1998, and Paper Cutout.",
+          "Browse 9 Flagship Storia skills (Storia Editorial 2D, Cartoon & 3D World, Kurzgesagt, 3D Clay, Paper Cutout, Sci-Tech Lab, Editorial Cutaway, Cozy, Historical) + 98 Lemo-Opuscar film styles from the Workspace Styles Overview.",
       },
       {
         index: "03",
@@ -175,7 +175,7 @@ const COPY: Record<LocaleCode, LandingCopy> = {
       {
         step: "07",
         title: "Architecture & Creative Engine",
-        desc: "Monorepo layout, 23 full-pipeline styles, articulated 2D rigs, Auto Publisher SQLite engine, and FFmpeg pipeline.",
+        desc: "Monorepo layout, 107 visual art & direction styles, Fonts Manager API, articulated 2D rigs, Auto Publisher SQLite engine, and FFmpeg pipeline.",
         href: "/architecture",
       },
       {
@@ -205,7 +205,7 @@ const COPY: Record<LocaleCode, LandingCopy> = {
     leadBefore: "Storia Studio",
     leadEm: "local-first",
     leadAfter:
-      "con motor WebGL2 a 60 FPS, 23 estilos de animación, exportación 1:1 con FFmpeg y control en vivo por IA mediante MCP.",
+      "con motor WebGL2 a 60 FPS, 107 estilos de arte visual, gestor de fuentes offline, exportación 1:1 con FFmpeg y control en vivo por IA mediante MCP.",
     ctaDocs: "Ver documentación",
     ctaDiscord: "Unirse al Discord",
     kvChannels: "Canales",
@@ -236,9 +236,9 @@ const COPY: Record<LocaleCode, LandingCopy> = {
       {
         index: "02",
         label: "Estilos de animación",
-        value: "23 pipelines",
+        value: "107 estilos",
         detail:
-          "Transforma personajes, escenarios, tipografía, subtítulos y shaders GPU en un paso: 3D Clay, Kurzgesagt, Anime Cel, Retro PSX 1998 y Paper Cutout.",
+          "Explora 9 estilos Insignia Storia (Storia Editorial 2D, Cartoon & 3D World, Kurzgesagt, 3D Clay, Paper Cutout, Sci-Tech Lab, Editorial Cutaway, Cozy, Historical) + 98 estilos de cine Lemo-Opuscar desde la vista Estilos.",
       },
       {
         index: "03",
@@ -309,7 +309,7 @@ const COPY: Record<LocaleCode, LandingCopy> = {
       {
         step: "07",
         title: "Arquitectura y motor creativo",
-        desc: "Estructura del monorepo, los 23 estilos integrales, rigs 2D, motor SQLite del Auto Publisher y exportación FFmpeg.",
+        desc: "Estructura del monorepo, 107 estilos de arte visual y dirección IA, API de fuentes, rigs 2D, motor SQLite del Auto Publisher y exportación FFmpeg.",
         href: "/architecture",
       },
       {
@@ -339,7 +339,7 @@ const COPY: Record<LocaleCode, LandingCopy> = {
     leadBefore: "Storia Studio",
     leadEm: "local-first",
     leadAfter:
-      "com motor WebGL2 a 60 FPS, 23 estilos de animação, exportação 1:1 com FFmpeg e controle ao vivo por IA via MCP.",
+      "com motor WebGL2 a 60 FPS, 107 estilos de arte visual, gerenciador de fontes offline, exportação 1:1 com FFmpeg e controle ao vivo por IA via MCP.",
     ctaDocs: "Ver documentação",
     ctaDiscord: "Entrar no Discord",
     kvChannels: "Canais",
@@ -370,9 +370,9 @@ const COPY: Record<LocaleCode, LandingCopy> = {
       {
         index: "02",
         label: "Estilos de animação",
-        value: "23 pipelines",
+        value: "107 estilos",
         detail:
-          "Transforme personagens, cenários, tipografia, legendas e shaders GPU em um clique: 3D Clay, Kurzgesagt, Anime Cel, Retro PSX 1998 e Paper Cutout.",
+          "Explore 9 estilos Principais Storia (Storia Editorial 2D, Cartoon & 3D World, Kurzgesagt, 3D Clay, Paper Cutout, Sci-Tech Lab, Editorial Cutaway, Cozy, Historical) + 98 estilos de cinema Lemo-Opuscar na aba Estilos.",
       },
       {
         index: "03",
@@ -443,7 +443,7 @@ const COPY: Record<LocaleCode, LandingCopy> = {
       {
         step: "07",
         title: "Arquitetura e motor criativo",
-        desc: "Estrutura do monorepo, 23 estilos integrados, rigs 2D, motor SQLite do Auto Publisher e pipeline FFmpeg.",
+        desc: "Estrutura do monorepo, 107 estilos de arte visual e direção IA, API de fontes, rigs 2D, motor SQLite do Auto Publisher e pipeline FFmpeg.",
         href: "/architecture",
       },
       {
@@ -473,7 +473,7 @@ const COPY: Record<LocaleCode, LandingCopy> = {
     leadBefore: "Storia Studio",
     leadEm: "local-first",
     leadAfter:
-      "doté d'un moteur WebGL2 à 60 FPS, de 23 styles d'animation, d'un export 1:1 FFmpeg et d'un pilotage IA en direct via MCP.",
+      "doté d'un moteur WebGL2 à 60 FPS, de 107 styles d'art visuel, d'un gestionnaire de polices hors ligne, d'un export 1:1 FFmpeg et d'un pilotage IA en direct via MCP.",
     ctaDocs: "Voir la documentation",
     ctaDiscord: "Rejoindre Discord",
     kvChannels: "Canaux",
@@ -504,9 +504,9 @@ const COPY: Record<LocaleCode, LandingCopy> = {
       {
         index: "02",
         label: "Styles d'animation",
-        value: "23 pipelines",
+        value: "107 styles",
         detail:
-          "Transformez personnages, décors, typographie, sous-titres et shaders GPU en un geste : 3D Clay, Kurzgesagt, Anime Cel, Retro PSX 1998 et Paper Cutout.",
+          "Parcourez 9 styles Phares Storia (Storia Editorial 2D, Cartoon & 3D World, Kurzgesagt, 3D Clay, Paper Cutout, Sci-Tech Lab, Editorial Cutaway, Cozy, Historical) + 98 styles cinéma Lemo-Opuscar depuis la vue Styles.",
       },
       {
         index: "03",
@@ -577,7 +577,7 @@ const COPY: Record<LocaleCode, LandingCopy> = {
       {
         step: "07",
         title: "Architecture et moteur créatif",
-        desc: "Structure du monorepo, 23 styles complets, rigs 2D, moteur SQLite Auto Publisher et pipeline FFmpeg.",
+        desc: "Structure du monorepo, 107 styles d'art visuel et direction IA, API des polices, rigs 2D, moteur SQLite Auto Publisher et pipeline FFmpeg.",
         href: "/architecture",
       },
       {

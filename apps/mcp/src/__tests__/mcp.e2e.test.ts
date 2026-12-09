@@ -7,7 +7,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import WebSocket from "ws";
 import { buildServer } from "@storia/server/dist/app.js";
-import { createDemoProject } from "@storia/schema";
+import { createDemoProject, LayerSchema } from "@storia/schema";
 import { auditProject } from "../audit.js";
 import { createStoriaMcpServer, normalizePosixPath, resolveCrossPlatformPath } from "../server.js";
 
@@ -113,6 +113,29 @@ describe("@storia/mcp — End-to-End Bidirectional Live Sync, Audit & capture_fr
     const ikIssue = report.issues.find((i) => i.code === "rig_ik_target_unreachable");
     expect(ikIssue?.characterId).toBeTruthy();
     expect(typeof ikIssue?.timeSec).toBe("number");
+  });
+
+  it("flags text layers shifted off-center or outside safe zones by camera framing parallax", () => {
+    const demo = createDemoProject("audit_text_parallax_test");
+    const sc2 = demo.scenes[1]!; // medium framing targeting char_layer_02b at x=0.66
+    const shiftedTitle = LayerSchema.parse({
+      id: "txt_shifted",
+      type: "text",
+      name: "Título desplazado",
+      text: "APARECEN EN MASA",
+      parallaxDepth: 1,
+      transform: { x: 0.5, y: 0.15 },
+    });
+    sc2.layers.push(shiftedTitle);
+
+    const warnReport = auditProject(demo);
+    expect(warnReport.issues.some((i) => i.code === "text_shifted_by_camera_parallax" && i.layerId === "txt_shifted")).toBe(true);
+    expect(warnReport.issues.some((i) => i.code === "layer_outside_safe_zone" && i.layerId === "txt_shifted")).toBe(true);
+
+    shiftedTitle.parallaxDepth = 0;
+    const cleanReport = auditProject(demo);
+    expect(cleanReport.issues.some((i) => i.code === "text_shifted_by_camera_parallax" && i.layerId === "txt_shifted")).toBe(false);
+    expect(cleanReport.issues.some((i) => i.code === "layer_outside_safe_zone" && i.layerId === "txt_shifted")).toBe(false);
   });
 
   it("synchronizes edits bidirectionally between Browser WebSocket <-> MCP, supports dryRun, receipts, snapshot rollback, and local asset import", async () => {
@@ -335,7 +358,7 @@ describe("@storia/mcp — End-to-End Bidirectional Live Sync, Audit & capture_fr
       name: "edit_audit_and_render",
       arguments: {
         projectId: "e2e_live_sync",
-        animationStyleId: "b2_colorful_handdrawn",
+        animationStyleId: "c5_paper_cutout",
         subtitlePresetId: "vox_explainer_yellow",
         operations: [
           { op: "project.updateMeta", name: "One-Shot Batch Workflow" },
@@ -692,5 +715,93 @@ describe("@storia/mcp — End-to-End Bidirectional Live Sync, Audit & capture_fr
     );
     expect(hfModelDetail.model.repoId).toBe("facebook/mms-tts-spa");
     expect(hfModelDetail.model.compatibility.score).toBeGreaterThan(0);
+
+    // 7. Full 107 visual art skills (9 Flagship Storia + 98 Lemo-Opuscar) & styleId-based SKILL.md retrieval
+    const styleCatalog = parseJsonToolResult<{
+      flagshipCount: number;
+      opuscarCount: number;
+      styles: { id: string; name: string; directionGuideFile: string }[];
+    }>(
+      await mcpClient.callTool({ name: "list_animation_styles", arguments: {} }),
+    );
+    expect(styleCatalog.styles).toHaveLength(107);
+    expect(styleCatalog.flagshipCount).toBe(9);
+    expect(styleCatalog.opuscarCount).toBe(98);
+    expect(styleCatalog.styles.find((s) => s.id === "c10_hybrid_2d3d")?.name).toBe("Cartoon & 3D World");
+
+    const opusFiltered = parseJsonToolResult<{ styles: { id: string }[] }>(
+      await mcpClient.callTool({
+        name: "list_animation_styles",
+        arguments: { collection: "opuscar", query: "blueprint" },
+      }),
+    );
+    expect(opusFiltered.styles.some((s) => s.id === "opuscar_blueprint")).toBe(true);
+
+    const storiaSkill = parseJsonToolResult<{ filename: string; content: string }>(
+      await mcpClient.callTool({
+        name: "get_style_direction_guide",
+        arguments: { styleId: "storia_editorial" },
+      }),
+    );
+    expect(storiaSkill.filename).toBe("storia-editorial.md");
+    expect(storiaSkill.content.length).toBeGreaterThan(1000);
+
+    const cartoon3dSkill = parseJsonToolResult<{ filename: string; content: string }>(
+      await mcpClient.callTool({
+        name: "get_style_direction_guide",
+        arguments: { styleId: "c10_hybrid_2d3d" },
+      }),
+    );
+    expect(cartoon3dSkill.filename).toBe("cartoon-3d-world.md");
+    expect(cartoon3dSkill.content).toContain("cartoon_bean_2d");
+
+    const blueprintSkill = parseJsonToolResult<{ filename: string; content: string; truncated: boolean }>(
+      await mcpClient.callTool({
+        name: "get_style_direction_guide",
+        arguments: { styleId: "opuscar_blueprint" },
+      }),
+    );
+    expect(blueprintSkill.filename).toBe("opuscar/blueprint.md");
+    expect(blueprintSkill.truncated).toBe(false);
+    expect(blueprintSkill.content.length).toBeGreaterThan(10000);
+    expect(blueprintSkill.content).toContain("Storia Studio Native Execution Adapter");
   }, 60_000);
+
+  it("flags repetitive procedural props, solo-host monotony, and flat framing in auditProject", async () => {
+    const { auditProject } = await import("../audit.js");
+    const { createDemoProject, LayerSchema } = await import("@storia/schema");
+    const base = createDemoProject();
+    const charId = base.cast[0]!.id;
+    const bg = base.scenes[0]!.layers.find((l) => l.type === "background")!;
+    const makeScene = (idx: number) => ({
+      ...base.scenes[0]!,
+      id: `sc_${idx}`,
+      name: `Scene ${idx}`,
+      camera: { ...base.scenes[0]!.camera, framing: "medium" as const },
+      layers: [
+        bg,
+        LayerSchema.parse({
+          id: `chr_${idx}`,
+          type: "character",
+          name: "Host",
+          characterId: charId,
+        }),
+        LayerSchema.parse({
+          id: `prop_${idx}`,
+          type: "sprite",
+          name: "Bird Cliché",
+          proceduralProp: "kurzgesagt_bird",
+          widthNorm: 0.18,
+        }),
+      ],
+    });
+    const report = auditProject({
+      ...base,
+      scenes: [1, 2, 3, 4, 5].map(makeScene),
+    });
+    const codes = report.issues.map((i) => i.code);
+    expect(codes).toContain("repetitive_procedural_prop");
+    expect(codes).toContain("solo_host_monotony");
+    expect(codes).toContain("flat_framing_variety");
+  });
 });

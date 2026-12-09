@@ -20,7 +20,10 @@ import {
   ZoomOut,
 } from "lucide-react";
 import {
+  getCameraFramingFollowWeights,
   getProjectDuration,
+  projectLayerToScreen,
+  resolveCameraFramingBase,
   resolveCanvasDimensions,
   resolveSafeZones,
   resolveSceneAtTime,
@@ -41,6 +44,12 @@ interface DragState {
   startClientY: number;
   origX: number;
   origY: number;
+  origScreenX: number;
+  origScreenY: number;
+  dragScaleX: number;
+  dragScaleY: number;
+  stageWidth: number;
+  stageHeight: number;
   origScaleX: number;
   origScaleY: number;
   origRot: number;
@@ -385,22 +394,24 @@ export const Viewport: React.FC<ViewportProps> = ({
       if (!d) return;
 
       if (d.mode === "move" && d.layerId) {
-        let nx = d.origX + (e.clientX - d.startClientX) / Math.max(1, stageBox.width);
-        let ny = d.origY + (e.clientY - d.startClientY) / Math.max(1, stageBox.height);
+        let sx = d.origScreenX + (e.clientX - d.startClientX) / d.stageWidth;
+        let sy = d.origScreenY + (e.clientY - d.startClientY) / d.stageHeight;
         let vGuide: number | null = null;
         let hGuide: number | null = null;
         if (snapEnabled) {
           for (const target of [0.5, 0.25, 0.75]) {
-            if (Math.abs(nx - target) < 0.014) {
-              nx = target;
+            if (Math.abs(sx - target) < 0.014) {
+              sx = target;
               vGuide = target;
             }
-            if (Math.abs(ny - target) < 0.014) {
-              ny = target;
+            if (Math.abs(sy - target) < 0.014) {
+              sy = target;
               hGuide = target;
             }
           }
         }
+        const nx = d.origX + (sx - d.origScreenX) / d.dragScaleX;
+        const ny = d.origY + (sy - d.origScreenY) / d.dragScaleY;
         setGuides({ v: vGuide, h: hGuide });
         dispatchOps([
           {
@@ -411,8 +422,8 @@ export const Viewport: React.FC<ViewportProps> = ({
           },
         ]);
       } else if (d.mode === "subtitle") {
-        let nx = Math.max(0.1, Math.min(0.9, d.origX + (e.clientX - d.startClientX) / Math.max(1, stageBox.width)));
-        let ny = Math.max(0.08, Math.min(0.94, d.origY + (e.clientY - d.startClientY) / Math.max(1, stageBox.height)));
+        let nx = Math.max(0.1, Math.min(0.9, d.origX + (e.clientX - d.startClientX) / d.stageWidth));
+        let ny = Math.max(0.08, Math.min(0.94, d.origY + (e.clientY - d.startClientY) / d.stageHeight));
         let vGuide: number | null = null;
         if (snapEnabled && Math.abs(nx - 0.5) < 0.018) {
           nx = 0.5;
@@ -473,7 +484,7 @@ export const Viewport: React.FC<ViewportProps> = ({
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
     };
-  }, [stageBox.width, stageBox.height, snapEnabled, dispatchOps, endHistoryBatch]);
+  }, [snapEnabled, dispatchOps, endHistoryBatch]);
 
   const startLayerDrag = (
     e: React.PointerEvent,
@@ -490,16 +501,68 @@ export const Viewport: React.FC<ViewportProps> = ({
     if (!rect) return;
     const cx = rect.left + b.x * rect.width;
     const cy = rect.top + b.y * rect.height;
+    const stageWidth = Math.max(1, rect.width);
+    const stageHeight = Math.max(1, rect.height);
+    const scene = activeResolved.scene;
+    const lastFrame = rendererRef.current?.getLastEvaluatedFrame();
+    const evalLayers =
+      lastFrame && lastFrame.scene.id === scene.id
+        ? lastFrame.layers.map((el) => ({
+            id: el.layer.id,
+            type: el.layer.type,
+            visible: el.visibleAtTime,
+            x: el.transform.x,
+            y: el.transform.y,
+          }))
+        : scene.layers.map((l) => ({
+            id: l.id,
+            type: l.type,
+            visible: l.visible,
+            x: l.transform.x,
+            y: l.transform.y,
+          }));
+    const framingBase = resolveCameraFramingBase(scene.camera, evalLayers);
+    const activeCam =
+      lastFrame && lastFrame.scene.id === scene.id
+        ? {
+            x: lastFrame.camera.x,
+            y: lastFrame.camera.y,
+            zoom: lastFrame.camera.zoom,
+            parallaxStrength: lastFrame.camera.parallaxStrength,
+          }
+        : {
+            x: framingBase.x,
+            y: framingBase.y,
+            zoom: framingBase.zoom,
+            parallaxStrength: scene.camera.parallaxStrength,
+          };
+    const proj = projectLayerToScreen(layer.transform.x, layer.transform.y, layer.parallaxDepth, activeCam);
+    const follow =
+      layer.parallaxDepth > 0.001 && framingBase.targetLayerId === layer.id
+        ? getCameraFramingFollowWeights(scene.camera.framing)
+        : { x: 0, y: 0 };
+    const wx = (scene.camera.keyframes.cameraX?.length ?? 0) > 0 ? 0 : follow.x;
+    const wy = (scene.camera.keyframes.cameraY?.length ?? 0) > 0 ? 0 : follow.y;
+    const rawScaleX = proj.scale * (1 - wx);
+    const rawScaleY = proj.scale * (1 - wy);
+    const dragScaleX = Math.abs(rawScaleX) < 0.05 ? (rawScaleX < 0 ? -0.05 : 0.05) : rawScaleX;
+    const dragScaleY = Math.abs(rawScaleY) < 0.05 ? (rawScaleY < 0 ? -0.05 : 0.05) : rawScaleY;
 
     beginHistoryBatch();
     dragRef.current = {
       mode,
-      sceneId: activeResolved.scene.id,
+      sceneId: scene.id,
       layerId: layer.id,
       startClientX: e.clientX,
       startClientY: e.clientY,
       origX: layer.transform.x,
       origY: layer.transform.y,
+      origScreenX: proj.x,
+      origScreenY: proj.y,
+      dragScaleX,
+      dragScaleY,
+      stageWidth,
+      stageHeight,
       origScaleX: layer.transform.scaleX,
       origScaleY: layer.transform.scaleY,
       origRot: layer.transform.rotation,
@@ -671,6 +734,7 @@ export const Viewport: React.FC<ViewportProps> = ({
                   e.stopPropagation();
                   if (!activeResolved) return;
                   beginHistoryBatch();
+                  const subRect = canvasHostRef.current?.getBoundingClientRect();
                   dragRef.current = {
                     mode: "subtitle",
                     sceneId: activeResolved.scene.id,
@@ -679,6 +743,12 @@ export const Viewport: React.FC<ViewportProps> = ({
                     startClientY: e.clientY,
                     origX: project.subtitles.style.position.x,
                     origY: project.subtitles.style.position.y,
+                    origScreenX: project.subtitles.style.position.x,
+                    origScreenY: project.subtitles.style.position.y,
+                    dragScaleX: 1,
+                    dragScaleY: 1,
+                    stageWidth: Math.max(1, subRect?.width ?? stageBox.width * previewZoom),
+                    stageHeight: Math.max(1, subRect?.height ?? stageBox.height * previewZoom),
                     origScaleX: 1,
                     origScaleY: 1,
                     origRot: 0,

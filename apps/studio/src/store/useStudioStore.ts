@@ -43,7 +43,7 @@ const DEFAULT_ENABLED_LIBRARIES: Record<LibraryId, boolean> = {
   local_workspace: false,
 };
 
-export type LeftTab = "scenes" | "assets" | "media" | "vectors" | "audio" | "tts" | "transitions" | "effects" | "cast" | "subtitles" | "fx" | "styles";
+export type LeftTab = "scenes" | "assets" | "media" | "vectors" | "audio" | "tts" | "transitions" | "effects" | "cast" | "subtitles" | "fx";
 
 export type ReplaceTarget =
   | { kind: "layer"; sceneId: string; layerId: string }
@@ -51,6 +51,7 @@ export type ReplaceTarget =
 export type ThemeMode = "dark" | "light";
 export type StudioView =
   | "home"
+  | "styles"
   | "editor"
   | "assets"
   | "ai"

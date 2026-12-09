@@ -4,7 +4,7 @@
 
 # Storia Studio
 
-**लोकल-फर्स्ट (Local-first) 2D और रेट्रो वीडियो एडिटिंग व एनीमेशन स्टूडियो — 60 FPS WebGL2 इंजन, 23 फुल-पाइपलाइन एनीमेशन स्टाइल और MCP के ज़रिए लाइव AI नियंत्रण के साथ।**
+**लोकल-फर्स्ट (Local-first) 2D और रेट्रो वीडियो एडिटिंग व एनीमेशन स्टूडियो — 60 FPS WebGL2 इंजन, 107 विज़ुअल आर्ट व AI डायरेक्शन स्टाइल (9 फ़्लैगशिप + 98 Lemo-Opuscar), ग्लोबल ऑफ़लाइन फ़ॉन्ट मैनेजर और MCP के ज़रिए लाइव AI नियंत्रण के साथ।**
 
 <p>
   <a href="../../README.md">English</a> ·
@@ -58,7 +58,7 @@
     </td>
     <td align="center" width="50%">
       <img src="../assets/screenshots/styles-customization.png" alt="फ़ुल-पाइपलाइन एनीमेशन स्टाइल" width="100%" />
-      <br /><sub><strong>फ़ुल-पाइपलाइन एनीमेशन स्टाइल</strong> — एक क्लिक में कैरेक्टर, बैकग्राउंड, सबटाइटल और शेडर बदलें (Kurzgesagt, 3D Clay, Anime Cel, PSX 1998, Paper Cutout)।</sub>
+      <br /><sub><strong>107 विज़ुअल आर्ट व डायरेक्शन स्टाइल</strong> — होम स्क्रीन पर समर्पित <strong>Styles</strong> ओवरव्यू: <strong>9 Storia फ़्लैगशिप स्टाइल</strong> (Storia Editorial 2D, Cartoon &amp; 3D World, Kurzgesagt, 3D Clay, Paper Cutout, Sci-Tech Lab, Editorial Cutaway, Cozy Storytelling, Historical Cartoon) + <strong>98 Lemo-Opuscar फ़िल्म स्टाइल</strong>।</sub>
     </td>
   </tr>
   <tr>
@@ -88,7 +88,8 @@
 | क्षमता | विवरण |
 |---|---|
 | **60 FPS WebGL2 इंजन** | `9:16`, `16:9`, `1:1` और **4K** तक सटीक प्रीव्यू, मैग्नेटिक मल्टी-ट्रैक टाइमलाइन, Web Audio वेवफॉर्म, लाइव SVG कोड एडिटर और एटॉमिक Undo/Redo। |
-| **23 फुल-पाइपलाइन एनीमेशन स्टाइल** | एक क्लिक में कैरेक्टर, बैकग्राउंड, स्प्राइट, शेप, सबटाइटल और GPU शेडर बदलें: **3D Clay & Toon**, **Kurzgesagt Vector**, **Anime Cel**, **Retro PSX 1998**, **Paper Cutout**, **Pixel 16-bit**, **Rubber Hose 1930s**, **Noir**, **Mythology** और Stickman A1–B8। |
+| **107 विज़ुअल आर्ट व AI डायरेक्शन स्टाइल** | होम स्क्रीन पर समर्पित **Styles** सेक्शन: **9 Storia फ़्लैगशिप स्टाइल** (`SKILL.md` गाइड और कस्टम SVG कवर के साथ: **Storia Editorial 2D**, **Cozy Storytelling**, **Historical Cartoon**, **3D Clay & Toon Studio**, **Kurzgesagt**, **Paper Cutout**, **Sci-Tech Lab**, **Editorial Cutaway**, और **Cartoon & 3D World**), साथ ही 15 श्रेणियों में **98 Lemo-Opuscar फ़िल्म स्टाइल** (`STYLE.md` CC BY-NC 4.0, कवर CC BY 4.0)। |
+| **ग्लोबल ऑफ़लाइन फ़ॉन्ट मैनेजर** | **Settings › Fonts** से लोकल फ़ॉन्ट (`.ttf`, `.otf`, `.woff2`, `.woff`) इम्पोर्ट करें या बिना API Key के **Google Fonts**, **Fontshare** और **Fontsource** से **2,290+ मुफ़्त फ़ॉन्ट** लाइव प्रीव्यू व डाउनलोड कर ऑफ़लाइन एडिटर और FFmpeg एक्सपोर्ट में उपयोग करें। |
 | **आर्टिकुलेटेड 2D कैरेक्टर रिग्स** | लेग और आर्म IK, 24 रोल-आधारित आउटफिट, 26+ हेयरस्टाइल, पोज़, एक्सप्रेशन और मॉड्यूलर स्प्राइट सपोर्ट। |
 | **सबटाइटल, Whisper और 12-प्रोवाइडर TTS** | शब्द-दर-शब्द कराओके हाइलाइटिंग के साथ 39 CapCut/Reels प्रीसेट, ऑफ़लाइन **Whisper** ट्रांसक्रिप्शन, और **12 TTS इंजन** (**Windows SAPI**, **macOS Say**, **Edge-TTS Neural $0**, **Hugging Face TTS Hub [BETA]**, **Google Gemini TTS**, **Google Cloud Chirp 3 HD**, **Piper ONNX**, **Kokoro-82M**, **ElevenLabs**, **VoiceStudio**, **OpenAI**, **Custom HTTP API**) हार्डवेयर VRAM संगतता स्कोरिंग के साथ। |
 | **1:1 FFmpeg एक्सपोर्ट** | GPU (`NVENC`) या CPU (`libx264`) पैरेलल रेंडरिंग, सब-फ़्रेम मोशन ब्लर और 2-पास **`-16 LUFS`** ऑडियो मास्टरिंग। |
@@ -119,7 +120,7 @@ pnpm dev
 पूरी तकनीकी गाइड [`docs/`](../README.md) फ़ोल्डर में उपलब्ध है:
 
 - **[शुरुआत और इंस्टॉलेशन](../getting-started.md)** — आवश्यकताएँ, Onboarding, डेवलपमेंट कमांड्स और एनवायरनमेंट वेरिएबल्स।
-- **[आर्किटेक्चर और क्रिएटिव इंजन](../architecture.md)** — मोनोरेपो संरचना, 23 एनीमेशन स्टाइल, रिग्स और FFmpeg पाइपलाइन।
+- **[आर्किटेक्चर और क्रिएटिव इंजन](../architecture.md)** — मोनोरेपो संरचना, 107 विज़ुअल आर्ट स्टाइल, फ़ॉन्ट API, रिग्स और FFmpeg पाइपलाइन।
 - **[AI के लिए MCP और रिमोट एक्सेस](../mcp-and-remote.md)** — `stdio` / HTTP `/mcp`, OAuth 2.1, टनल और Zero-Trust सुरक्षा।
 - **[रिलीज़, चैनल और ऑटो-अपडेट](../releases-and-updates.md)** — Stable/Nightly चैनल और Rust डेस्कटॉप बिल्ड।
 - **[सुरक्षा नीति](../../SECURITY.md)** — एन्क्रिप्शन वॉल्ट और वल्नरेबिलिटी रिपोर्टिंग।

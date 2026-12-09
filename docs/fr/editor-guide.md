@@ -14,7 +14,8 @@ Ce guide présente l'espace de travail unifié, les couvertures de projet et les
 
 Storia Studio sépare la gestion de l'espace de travail du montage vidéo en plein écran :
 
-- **Barre latérale de l'espace de travail** — rail minimaliste et épuré offrant un accès instantané en 1 clic à **Projets**, **Éditeur**, **Assets**, **IA et MCP**, **Publicateur (Publisher)**, **Calendrier**, **Analytique** et **Comptes**.
+- **Barre latérale de l'espace de travail** — rail minimaliste et épuré offrant un accès instantané en 1 clic à **Projets**, **Styles**, **Éditeur**, **Assets**, **IA et MCP**, **Publicateur (Publisher)**, **Calendrier**, **Analytique** et **Comptes**.
+- **Vue dédiée des Styles (*Overview*)** — parcourez les **107 styles d'art visuel et de direction IA** depuis l'accueil (**Phares Storia (9)** avec couvertures SVG `1280×720` et **Opuscar Film Library (98)** avec recherche et filtre sur 15 catégories) sans encombrer la barre de l'Éditeur.
 - **Éditeur plein écran sans distraction** — dès que vous ouvrez un projet dans l'**Éditeur**, la barre latérale de l'espace de travail **se masque automatiquement**, offrant 100 % de votre écran au viewport WebGL2 à 60 FPS, à l'inspecteur et à la timeline multipiste (cliquez sur **Projets** dans la barre supérieure à tout moment pour revenir).
 - **Aperçus automatiques de couverture de projet** — chaque carte de projet affiche un véritable aperçu visuel capturé automatiquement depuis le viewport WebGL2 lorsque vous travaillez dans l'Éditeur (ou rendu à la demande via **Miniature / Couverture**).
 - **Interface 100 % multilingue** — basculez en toute fluidité entre **English**, **Español**, **Português** et **Français** depuis la barre supérieure sans perdre votre travail non enregistré.
@@ -23,8 +24,8 @@ Storia Studio sépare la gestion de l'espace de travail du montage vidéo en ple
 
 ## 2. Panneaux latéraux gauche de l'éditeur
 
-![Panneau des styles d'animation](../assets/screenshots/styles-customization.png)
-*Le panneau **Styles** (`3D · Kurz · Anime`) transforme personnages, décors, typographie, sous-titres et shaders en 1 clic.*
+![Galerie dédiée des Styles avec Storia Phares et Lemo-Opuscar](../assets/screenshots/styles-customization.png)
+*Explorez les **9 styles Phares Storia** et **98 styles cinéma Lemo-Opuscar** depuis la section dédiée **Styles** de l'accueil.*
 
 ![Panneau Cast et Inspecteur des rigs 2D](../assets/screenshots/editor-inspector-cast.png)
 *Panneau **Cast** couplé à l'**Inspecteur** droit : poses, expressions, tenues, transformation (`X`/`Y`/`Échelle`/`Rotation`), parallaxe et images-clés.*
@@ -35,7 +36,7 @@ Storia Studio sépare la gestion de l'espace de travail du montage vidéo en ple
 | Onglet latéral | Ce que vous pouvez faire |
 |---|---|
 | **Scènes** | Créer, réordonner, dupliquer et ajuster la durée, l'ambiance, les transitions et le cadrage caméra par scène. |
-| **Assets** | Importer vos propres fichiers (`SVG`, `PNG`, `JPG`, `WebP`, `GIF`, vidéo B-roll `MP4`/`WebM`, audio et polices `.ttf`/`.otf`/`.woff2`), activer le rendu Pixel-Art (`nearest`) et ouvrir l'**Éditeur de code SVG en direct**. |
+| **Assets** | Importer vos propres fichiers de projet (`SVG`, `PNG`, `JPG`, `WebP`, `GIF`, vidéo B-roll `MP4`/`WebM`, audio et polices `.ttf`/`.otf`/`.woff`/`.woff2`), activer le rendu Pixel-Art (`nearest`) et ouvrir l'**Éditeur de code SVG en direct**. Pour des polices globales réutilisables, utilisez **Paramètres › Polices**. |
 | **Stock & Wiki** | Rechercher et insérer **photos réelles, vidéos stock B-roll HD MP4, portraits de figures historiques/publiques réelles, personnages de wikis Fandom et image boards SFW** : **Pexels** (clé API gratuite), **Pixabay** (clé API gratuite), **Wikipédia** (`ES`/`EN`/`PT`/`FR`), **Wikimedia Commons Photos**, **Fandom Wikis** (`*.fandom.com`), **Safebooru (SFW)** et **Wallhaven (SFW)** — insérez en **carte Polaroid/PiP**, **Sprite**, **Arrière-plan** ou **Vidéo B-roll** avec attribution automatique dans `credits.txt`. |
 | **Vecteurs** | Rechercher et importer des millions de ressources gratuites (`Openverse`, `Iconify`, `Game & Pixel Art Sprites`, `OpenMoji`, `Wikimedia Commons` et arrière-plans SVG inclus). |
 | **Audio** | Importer vos propres **Audios, SFX et Musiques** (via sélecteur natif ou glisser-déposer) et explorer les bibliothèques gratuites ou **Mes Audios / Local**. |
@@ -45,11 +46,22 @@ Storia Studio sépare la gestion de l'espace de travail du montage vidéo en ple
 | **Casting** | Créer des personnages 2D articulés avec tenues par rôle, coiffures, chapeaux, lunettes, poses, clignement/respiration organiques, IK, ombres portées 3D en perspective et rim-light GPU. |
 | **Sous-titres** | Éditer les sous-titres, importer `.srt`/`.vtt`, transcrire hors ligne avec **Whisper** et choisir parmi 39 préréglages CapCut/Reels et Explicatifs (dont **Kurzgesagt Explicatif**, **Editorial Selection Box** et **Sci-Tech Acid Lime**). |
 | **Look** | Activer les shaders GPU WebGL2 (`PSX 1998`, `Pixel Art`, `Cinematic`, `Noir`, Tilt-Shift DoF, ACES Filmic, bloom anamorphique, halation, grain, vignettage) et restaurer des instantanés depuis les reçus d'édition. |
-| **Styles** | Basculer entre **28 styles d'animation complets** — dont **Kurzgesagt Science Vector (`c2`)** à parité complète `video-skill` (4 mondes thématiques Cosmos/Océan/Biologie/Énergie, 8 sprites scientifiques dont l'oiseau Kurzgesagt, 6 graphiques/flèches de force, `kurzgesagt_card` et guide `c2-kurzgesagt.md`), **HD-2D / Diorama 2.5D (`c8`)**, **Cinéma 3D Volumétrique Réel (`c9`)** et **Personnages 2D en Monde 3D (`c10`)**. |
+
+> **Où sont passés les Styles ?** La galerie **Styles** a quitté la barre latérale de l'éditeur pour rejoindre une section dédiée **Styles** dans l'espace principal (`StylesOverviewView`), avec **9 styles Phares Storia** et **98 styles cinéma Lemo-Opuscar** sur 15 catégories.
 
 ---
 
-## 3. Importer vos propres Audios, SFX et Musiques
+## 3. Gestionnaire global de polices hors ligne (**Paramètres › Polices**)
+
+Ouvrez **Paramètres › Polices** (ou cliquez sur **`+ Polices`** dans le sélecteur typographique de l'**Inspecteur** / des **Sous-titres**, ou via `Ctrl + K`) :
+
+- **Mes polices (import local) :** glissez-déposez ou sélectionnez un ou plusieurs fichiers multi-graisses (`.ttf`, `.otf`, `.woff2`, `.woff`, max `15 Mo` chacun ; Web et Tauri Desktop). Famille, graisse (`100`–`900`) et italique sont détectés automatiquement, avec renommage, édition de catégorie et suppression par graisse ou famille entière.
+- **Explorer les bibliothèques gratuites (sans clé API) :** recherchez et prévisualisez en direct **2 290+ polices gratuites** avec texte d'essai et curseur de taille sur **Google Fonts** (~1 995, repli CSS2), **Fontshare** (100 polices ITF gratuites : *Satoshi*, *Clash Display*, *Cabinet Grotesk*, *General Sans*, *Switzer*) et **Fontsource Open Source** (~198 polices OFL/MIT : *0xProto*, *Cascadia Code*, *Monaspace Neon*, etc.).
+- **Parité 100 % hors ligne :** les graisses choisies (Regular + Bold par défaut, jusqu'à 6) sont stockées localement dans `<modelsDir>/fonts/` (`manifest.json`, cache 12 h + repli hors ligne curaté), visibles aussitôt dans `VisualFontPicker` (onglet **Installées**, badges `LOCAL` / `OFFLINE`) et **Brand Kits**, et chargées à l'identique dans l'aperçu WebGL2 et l'export FFmpeg.
+
+---
+
+## 4. Importer vos propres Audios, SFX et Musiques
 
 ![Bibliothèque audio, SFX et import local](../assets/screenshots/editor-audio-library.png)
 *Importez vos propres fichiers (`SFX`, `Musique`, `Voix`, `Ambiance`) ou recherchez des sons CC0/CC-BY sur **Openverse** et **Wikimedia Commons**.*
@@ -69,7 +81,7 @@ Ouvrez l'onglet **Audio** dans la barre latérale gauche :
 
 ---
 
-## 4. Timeline, Vidéo B-Roll et Mixage audio
+## 5. Timeline, Vidéo B-Roll et Mixage audio
 
 ![Fenêtre Brand Kits réutilisables](../assets/screenshots/brand-kits-modal.png)
 *Enregistrez et appliquez vos identités visuelles de chaîne (palette, polices, style, sous-titres, format et filigrane) dans **Brand Kits**.*
@@ -80,6 +92,7 @@ Ouvrez l'onglet **Audio** dans la barre latérale gauche :
 ![Paramètres — Interface et langue](../assets/screenshots/settings-interface.png)
 *Personnalisez langue, thème, densité, raccourcis, formes d'onde et zones sûres dans **Paramètres › Interface & langue**.*
 
+- **Titres centrés en espace écran et épinglage HUD :** les calques de texte utilisent `parallaxDepth = 0` par défaut afin que les titres restent centrés lors des mouvements de caméra (glisser/aimanter en espace écran + correctif HUD en 1 clic dans l'**Inspecteur**).
 - **Aimantation (Snap) :** aligne clips, scènes, calques, marqueurs et sous-titres à l'image près.
 - **Vidéo B-Roll MP4 / WebM et Chroma Key :** ajoutez des calques vidéo avec incrustation fond vert/bleu en temps réel sur WebGL2.
 - **Auto Jump-Cut et Beat Grid :** supprimez automatiquement les silences morts avec FFmpeg `silencedetect` et détectez les repères BPM pour des coupes rythmées.
@@ -89,7 +102,7 @@ Ouvrez l'onglet **Audio** dans la barre latérale gauche :
 
 ---
 
-## 5. Raccourcis clavier essentiels
+## 6. Raccourcis clavier essentiels
 
 | Raccourci | Action |
 |---|---|
@@ -104,7 +117,7 @@ Ouvrez l'onglet **Audio** dans la barre latérale gauche :
 
 ---
 
-## 6. Export MP4 1:1, Couvertures et Publication automatique
+## 7. Export MP4 1:1, Couvertures et Publication automatique
 
 ![Fenêtre d'export FFmpeg 1:1 avec NVENC](../assets/screenshots/export-modal.png)
 *Fenêtre **Export vidéo (`FFmpeg 1:1`)** : ratio, résolution, FPS, profil CRF, encodeur GPU (`h264_nvenc`), *workers* parallèles, flou de mouvement, `.srt` et mastering `-16 LUFS`.*

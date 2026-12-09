@@ -151,7 +151,7 @@ Produce and assemble a complete video in Storia Studio using the `storia_studio`
 ## Project Settings
 - **Project name:** [e.g. time_machine_paradox]
 - **Format & quality:** 9:16 vertical (1080p, 30 FPS) — [change to 16:9 for widescreen]
-- **Visual style:** [Pick one: storia_editorial | c5_paper_cutout | c2_kurzgesagt | c3_anime_cel | c4_retro_psx | b7_pixel_theater | b8_greek_mythology | a7_rubber_hose]
+- **Visual style:** [Pick one Flagship: storia_editorial | a4_cozy | a5_historical | c1_stylized_3d | c2_kurzgesagt | c5_paper_cutout | c6_scitech_infographic | c7_editorial_cutaway | c10_hybrid_2d3d — or any of the 98 Lemo-Opuscar styles e.g. opuscar_blueprint | opuscar_ink_wash]
 - **Narration (TTS):** [e.g. edge_tts / huggingface / gemini_tts / google_cloud_tts / windows_sapi / macos_say / piper / kokoro / elevenlabs, English, speed 1.0]
 - **Subtitles:** Dynamic word-by-word karaoke preset inside Reels/Shorts safe zones
 - **Music & SFX:** Mood-matched background music with auto-ducking under voice + subtle transition and beat SFX
@@ -162,10 +162,10 @@ Produce and assemble a complete video in Storia Studio using the `storia_studio`
 """
 
 ## Mandatory Direction Rules
-1. First call `list_animation_styles` and `get_style_direction_guide` for the chosen style so every scene respects its aesthetic.
+1. First call `list_animation_styles` (`collection`: `"storia"` or `"opuscar"`) and `get_style_direction_guide` for the chosen style (plus `opuscar-director.md` & `opuscar-technique.md` for Opuscar films) so every scene follows its full art-direction skill.
 2. Call `list_tts_providers` and `list_tts_voices` (or `inspect_tts_hub` if using Hugging Face models) to verify which voices are installed and ready.
 3. Query `recommend_style_audio` (or `search_audio_library`) for cohesive BGM and SFX.
-4. Break the script into well-paced scenes (2.5s–5s per shot), alternating camera framing (`wide`, `medium`, `closeup`), articulated characters with matching poses/expressions, clear props, and clean transitions.
+4. Break the script into well-paced scenes (2.5s–5s per shot), alternating camera framing (`wide`, `medium`, `closeup`), crafting original integrated SVGs via `create_svg_asset` (casting is strictly optional — omit characters with `cast: []` whenever diagrams, cutaways, or environments serve the beat better), and clean transitions.
 5. Generate or insert the voiceover, synchronize subtitles, and apply music auto-ducking.
 6. **Mandatory visual QA:**
    - Run `audit_project` and fix any overlap, safe-zone, or audio warnings.

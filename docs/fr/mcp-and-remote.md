@@ -107,12 +107,23 @@ Storia Studio expose **7 outils MCP dédiés TTS & Hub de Modèles** (**90 outil
 
 ---
 
-## 6. Frontières de sécurité Zero-Trust
+## 6. Skills de direction artistique et audit visuel automatique
+
+Les agents MCP disposent des **107 skills visuels intégrés** (9 styles Phares Storia + 98 styles cinéma Lemo-Opuscar sur 15 catégories, documentation CC BY-NC 4.0) :
+
+- **`list_animation_styles({ collection, category, query, compact })`** — filtre par `collection` (`"all"`, `"storia"` ou `"opuscar"`), catégorie ou texte (`compact` actif par défaut pour `"all"` / `"opuscar"`).
+- **`get_style_direction_guide({ styleId, filename })`** — renvoie le `SKILL.md` / `STYLE.md` complet (avec adaptateur natif Storia Studio) ou les guides globaux (`opuscar-director.md`, `opuscar-technique.md`, `opuscar-credits.md`).
+- **Règles d'audit visuel (`audit.ts`) :** signale `text_shifted_by_camera_parallax`, `repetitive_procedural_prop`, `solo_host_monotony` et `flat_framing_variety`.
+- **Polices disponibles :** `GET /api/fonts` retourne les polices OFL incluses ainsi que toutes les polices importées/téléchargées depuis **Paramètres › Polices**.
+
+---
+
+## 7. Frontières de sécurité Zero-Trust
 
 - **Coffre de secrets chiffré (`AES-256-GCM`) :** les clés API TTS, jetons de tunnel, clés API Publer/Buffer/Metricool et jetons OAuth2 sociaux sont chiffrés sur disque à l'aide d'une clé locale de 256 bits (`~/.storia-studio/.vault.key`). Jamais exposés en clair via REST.
 - **Isolement strict d'administration locale :** les mutations d'identifiants, de ponts, d'OAuth social, de tunnel, de bibliothèques, d'onboarding, de langue et de mise à jour exigent des requêtes directes depuis `127.0.0.1` sans en-têtes proxy ni MCP (`403 Forbidden` sinon).
 - **Restriction disque sur HTTP `/mcp` :** les outils de lecture/écriture arbitraire du système de fichiers hôte sont désactivés via `/mcp` distant.
-- **Anti-SSRF et Anti-XSS :** les téléchargements externes valident HTTPS + DNS à chaque redirection, et les SVG importés sont assainis et servis avec une politique CSP en bac à sable.
+- **Anti-SSRF et Anti-XSS :** les téléchargements externes valident HTTPS + DNS à chaque redirection ; les téléchargements de polices gratuites se limitent à une liste blanche HTTPS de CDN de confiance avec contrôle manuel des redirections et *magic bytes* ; les SVG importés sont assainis et servis avec une politique CSP en bac à sable.
 
 Consultez la **[Politique de sécurité](./security.md)** complète et le **[Centre d'aide et dépannage](./troubleshooting.md)**.
 

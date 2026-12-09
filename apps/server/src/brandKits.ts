@@ -4,7 +4,7 @@ import path from "node:path";
 import { z } from "zod";
 import { atomicRenameWithRetry } from "./dataPaths.js";
 import {
-  AnimationStyleIdSchema,
+  CompatibleAnimationStyleIdSchema,
   AspectRatioSchema,
   CharacterDefinitionSchema,
   FpsSchema,
@@ -39,7 +39,7 @@ export const BrandKitSchema = z.object({
     }),
   fontFamily: z.string().min(1).max(120).default("Figtree"),
   headingFont: z.string().min(1).max(120).default("Anton"),
-  animationStyle: AnimationStyleIdSchema.default("storia_editorial"),
+  animationStyle: CompatibleAnimationStyleIdSchema.default("storia_editorial"),
   subtitlePresetId: z.string().max(80).default("capcut_bold_pop"),
   aspectRatio: AspectRatioSchema.default("9:16"),
   fps: FpsSchema.default(30),

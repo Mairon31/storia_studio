@@ -107,12 +107,23 @@ O Storia Studio expõe **7 ferramentas MCP dedicadas de TTS e Hub de Modelos** (
 
 ---
 
-## 6. Limites de segurança Zero-Trust
+## 6. Skills de direção de arte visual e auditoria automática
+
+Agentes MCP têm acesso às **107 skills visuais integradas** (9 estilos Principais Storia + 98 estilos de cinema Lemo-Opuscar em 15 categorias, documentação CC BY-NC 4.0):
+
+- **`list_animation_styles({ collection, category, query, compact })`** — filtra por `collection` (`"all"`, `"storia"` ou `"opuscar"`), categoria ou texto (`compact` ativo por padrão para `"all"` / `"opuscar"`).
+- **`get_style_direction_guide({ styleId, filename })`** — retorna o `SKILL.md` / `STYLE.md` integral (com adaptador nativo do Storia Studio) ou os guias globais (`opuscar-director.md`, `opuscar-technique.md`, `opuscar-credits.md`).
+- **Auditoria visual (`audit.ts`):** detecta `text_shifted_by_camera_parallax`, `repetitive_procedural_prop`, `solo_host_monotony` e `flat_framing_variety`.
+- **Listagem de fontes:** `GET /api/fonts` retorna fontes OFL embutidas e todas as fontes importadas/baixadas em **Configurações › Fontes**.
+
+---
+
+## 7. Limites de segurança Zero-Trust
 
 - **Cofre de Segredos Criptografado (`AES-256-GCM`):** chaves de API TTS, tokens de túnel, API keys do Publer/Buffer/Metricool e tokens OAuth2 sociais são criptografados no disco com uma chave local de 256 bits (`~/.storia-studio/.vault.key`). Nunca são expostos em texto plano via REST.
 - **Isolamento estrito de administração local:** mutações de credenciais, pontes, OAuth social, túnel, bibliotecas, onboarding, idioma e atualizador exigem requisições diretas em `127.0.0.1` sem cabeçalhos de proxy ou MCP (`403 Forbidden` caso contrário).
 - **Restrição de disco no HTTP `/mcp`:** ferramentas de leitura/escrita arbitrária no sistema de arquivos do host ficam desabilitadas no `/mcp` remoto.
-- **Anti-SSRF e Anti-XSS:** downloads externos validam HTTPS + DNS em cada redirecionamento, e SVGs enviados são sanitizados e servidos com cabeçalhos CSP em sandbox.
+- **Anti-SSRF e Anti-XSS:** downloads externos validam HTTPS + DNS em cada redirecionamento; downloads de fontes gratuitas restringem-se a uma allowlist HTTPS de CDNs confiáveis com validação manual por redirecionamento e *magic bytes*; SVGs enviados são sanitizados e servidos com cabeçalhos CSP em sandbox.
 
 Veja a **[Política de segurança](./security.md)** completa e a **[Central de ajuda e solução de problemas](./troubleshooting.md)**.
 

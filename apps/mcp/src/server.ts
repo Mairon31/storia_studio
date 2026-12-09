@@ -31,6 +31,7 @@ import {
   ExportSettingsSchema,
   FacialHairStyleSchema,
   FpsSchema,
+  getAnimationStylePreset,
   getProjectDuration,
   getSubtitleStylePreset,
   GlassesStyleSchema,
@@ -132,6 +133,12 @@ const CompactLayerSchema = z
     type: z.enum(["background", "sprite", "video", "character", "text", "shape", "vfx", "pip"]),
     name: z.string().min(1).max(100),
     zIndex: z.number().int().optional(),
+    parallaxDepth: z
+      .number()
+      .min(0)
+      .max(3)
+      .optional()
+      .describe("0 = fixed screen-space HUD (default for text), 1 = stage world space (follows camera framing/zoom)"),
     visible: z.boolean().optional(),
     transform: z.record(z.string(), z.unknown()).optional(),
   })
@@ -659,7 +666,7 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
     },
     {
       instructions:
-        "Storia Studio 2D NLE MCP Server. Token & quality rules: (1) 1 composite call > 10 granular calls — use `direct_and_assemble_video` for initial assembly and `edit_audit_and_render` to combine `operations`, `animationStyleId`, `subtitlePresetId`, `audit`, `captureTimestamps` (defaults to 1 labeled Contact Sheet PNG when >1 timestamp), and `exportVideo` in ONE call. (2) Projected reads — pass `summaryOnly=true` or `sceneIds=[...]` on `get_project` instead of reading full 40-120KB JSON. (3) Contact sheets — prefer `preview_video_frames(contactSheet=true, width=360)` over multiple `capture_frame` calls. (4) Compact diffs — `apply_operations` and `edit_audit_and_render` return compact `diff` + `receipt` by default (`includeProjectSummary=false`). (5) Stable tool profile — keep `mcpToolProfile` constant per session to preserve prompt-cache hits. Every mutation auto-saves a rollback snapshot.",
+        "Storia Studio 2D NLE MCP Server. Visual craft & token rules: (1) Art-direction skills FIRST — Storia Studio integrates 107 visual art skills: 9 native Flagship Storia styles (`storia_editorial`, `a4_cozy`, `a5_historical`, `c1_stylized_3d`, `c2_kurzgesagt`, `c5_paper_cutout`, `c6_scitech_infographic`, `c7_editorial_cutaway`, `c10_hybrid_2d3d`) plus 98 Lemo-Opuscar film styles (`opuscar_<slug>`, CC BY-NC 4.0 docs, excluding Clawd). Call `list_animation_styles({ collection, category, query })` (compact by default) to discover styles, then ALWAYS call `get_style_direction_guide({ styleId })` before assembling a video to read its complete SKILL.md / STYLE.md (plus `opuscar-director.md` & `opuscar-technique.md` when directing Opuscar films). (2) Original integrated art > stock clichés — craft bespoke, multi-plane, topic-specific SVGs via `create_svg_asset` integrated into the scene atmosphere instead of pasting floating unstyled stickers or recycling generic `proceduralProp` items across unrelated topics. (3) Cast is strictly optional — pass `cast: []` / `characters: []` whenever diagrams, environments, dioramas, cutaways, or motion-graphics serve the beat better than a standing host. (4) 1 composite call > 10 granular calls — use `direct_and_assemble_video` for initial assembly and `edit_audit_and_render` to combine `operations`, `animationStyleId`, `subtitlePresetId`, `audit`, `captureTimestamps` (defaults to 1 labeled Contact Sheet PNG when >1 timestamp), and `exportVideo` in ONE call. (5) Projected reads — pass `summaryOnly=true` or `sceneIds=[...]` on `get_project` instead of reading full 40-120KB JSON. (6) Contact sheets & compact diffs — prefer `preview_video_frames(contactSheet=true, width=360)` and keep `mcpToolProfile` constant per session. Every mutation auto-saves a rollback snapshot.",
     },
   );
 
@@ -1643,33 +1650,54 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
   );
 
   // ==========================================================================
-  // 10. AUTONOMOUS VIDEO DIRECTOR & 18 ANIMATION STYLES (STORIA + A1-A8 + B1-B8)
+  // 10. AUTONOMOUS VIDEO DIRECTOR & 107 VISUAL ART SKILLS (9 STORIA + 98 OPUSCAR)
   // ==========================================================================
 
   server.tool(
     "list_animation_styles",
-    "List all 28 full-pipeline animation styles integrated into Storia Studio (Storia Editorial 2D, Studio Pro C1-C10 including 3D Clay, Kurzgesagt, Anime Cel, Retro PSX, Paper Cutout, Sci-Tech Dot-Matrix Lab [c6_scitech_infographic], Editorial Cutaway Doc [c7_editorial_cutaway], HD-2D / 2.5D Diorama [c8_diorama_25d], True 3D Volumetric Cinema [c9_true_3d], and 2D Characters in 3D World [c10_hybrid_2d3d], plus A1-A8 & B1-B8 styles), along with available OFL fonts, curated audio count (890 assets), and direction guide filenames.",
-    {},
-    async () => {
-      return jsonContent(await client.listDirectorStyles());
+    "List Storia Studio's 107 visual art & AI direction skills: 9 native Flagship Storia styles (`collection='storia'`) + 98 Lemo-Opuscar film styles across 15 categories (`collection='opuscar'`, CC BY-NC 4.0 docs, excluding Clawd). Supports optional `collection`, `category`, `query` search, and `compact` mode (defaults to `true` when listing `all` or `opuscar` to stay token-efficient; set `compact: false` or filter by `collection: 'storia'` for full rule arrays).",
+    {
+      collection: z.enum(["all", "storia", "opuscar"]).optional().default("all"),
+      category: z.string().max(80).optional(),
+      query: z.string().max(120).optional(),
+      compact: z.boolean().optional(),
+    },
+    async ({ collection, category, query, compact }) => {
+      const useCompact = compact ?? (collection !== "storia" && !query);
+      return jsonContent(
+        await client.listDirectorStyles({
+          collection,
+          category,
+          q: query,
+          compact: useCompact,
+        }),
+      );
     },
   );
 
   server.tool(
     "get_style_direction_guide",
-    "Read any direction/reference markdown guide — including Storia Studio's built-in Kurzgesagt Science Vector guide ('c2-kurzgesagt.md' with full promptmetrics/video-skill design tokens, 5-act structure, 4 topic worlds, 8 science sprites, and 6 data-viz shapes) plus Stickman Video Director guides ('style-catalog.md', 'b1-minimal-handdrawn.md', 'b6-dynamic-meme.md', 'b8-greek-mythology.md', 'rubber-hose.md', 'amber-noir.md') so the AI director follows authentic pacing, composition, and visual craft before assembling a video.",
+    "Read the complete built-in AI Art-Direction SKILL.md / STYLE.md for any of the 107 styles (9 Flagship Storia skills + 98 full verbatim Lemo-Opuscar STYLE.md guides prepended with a Storia Studio Native Execution Adapter), OR global Lemo-Opuscar directing guides (`opuscar-director.md`, `opuscar-technique.md`, `opuscar-credits.md`). Pass `styleId` (e.g. `storia_editorial`, `c10_hybrid_2d3d`, `opuscar_blueprint`) or `filename` / slug (`blueprint`, `opuscar/ink-wash.md`, `kurzgesagt.md`, `opuscar-director.md`). Always read the full guide before authoring scenes or custom SVGs.",
     {
-      filename: z.string().min(3).max(160),
-      maxChars: z.number().int().min(500).max(50000).optional().default(16000),
+      styleId: AnimationStyleIdSchema.optional(),
+      filename: z.string().min(2).max(160).optional(),
+      maxChars: z.number().int().min(500).max(80000).optional().default(42000),
     },
-    async ({ filename, maxChars }) => {
-      return jsonContent(await client.getDirectorGuide(filename, maxChars));
+    async ({ styleId, filename, maxChars }) => {
+      const target = filename?.trim() || (styleId ? getAnimationStylePreset(styleId).directionGuideFile : "");
+      if (!target) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: "Provide either `styleId` (e.g. 'storia_editorial' or 'opuscar_blueprint') or `filename` (e.g. 'kurzgesagt.md', 'opuscar/blueprint.md', 'opuscar-director.md')." }],
+        };
+      }
+      return jsonContent(await client.getDirectorGuide(target, maxChars));
     },
   );
 
   server.tool(
     "apply_animation_style",
-    "Switch an existing project to any of the 28 animation styles (updates character drawing style, 2D/2.5D/3D procedural worlds, GPU rim-lighting & shaders, subtitle typography, parallax strength, and optional scene transitions live in Storia Studio).",
+    "Switch an existing project to any of the 107 visual art skills (9 Flagship Storia + 98 Lemo-Opuscar film styles). Automatically configures character drawing rig, palette tokens, calibrated GPU shaders (pixel grid, Bayer dithering, CRT scanlines, paper grain, halftone, ink edges, tilt-shift DOF, neon bloom, rim-lighting), parallax strength, subtitle typography, and optional scene transitions. Read `get_style_direction_guide({ styleId })` to adapt scene artwork.",
     {
       projectId: IdSchema,
       styleId: AnimationStyleIdSchema,
@@ -1687,11 +1715,14 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
           updateTransitions,
         },
       ]);
+      const preset = getAnimationStylePreset(styleId);
       return jsonContent({
         projectId: res.project.id,
         animationStyle: res.project.animationStyle,
         postProcessingPreset: res.project.postProcessing.preset,
         subtitleFont: res.project.subtitles.style.fontFamily,
+        castPolicy: preset.castPolicy,
+        directionGuideFile: preset.directionGuideFile,
         receipt: res.receipt,
       });
     },
@@ -1722,7 +1753,7 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
 
   server.tool(
     "direct_and_assemble_video",
-    "Autonomous full-video director & assembler: builds and saves a complete multi-scene animated video inside Storia Studio in one atomic call using any of the 28 animation styles (Storia Editorial + Studio Pro C1-C10 + A1-A8 + B1-B8), automatic role-based wardrobe (police, pirate, doctor, scientist, military, etc.), posed & expressive characters, kinetic headlines, camera zooms, transitions, optional TTS voiceover + Whisper subtitles, and auto-selected CC0/CC-BY music (with voice ducking) & scene SFX from the 890-asset library.",
+    "Autonomous full-video director & assembler: builds and saves a complete multi-scene animated video inside Storia Studio in one atomic call using any of the 107 visual art skills (9 native Flagship Storia styles + 98 Lemo-Opuscar film styles `opuscar_<slug>`). IMPORTANT: Call `get_style_direction_guide({ styleId })` first (plus `opuscar-director.md` for Opuscar films); `cast` is STRICTLY OPTIONAL (`[]` is recommended for diagram, blueprint, cutaway, data, instrument, diorama, Sci-Tech, and Kurzgesagt scenes). Pair assembled scenes with original integrated SVGs via `create_svg_asset` instead of repeating generic stock `proceduralProp` icons. Also supports optional role-based wardrobe, kinetic headlines, camera framing/zooms, transitions, TTS voiceover + Whisper subtitles, and curated CC0/CC-BY music (with voice ducking) & SFX.",
     {
       projectId: IdSchema,
       name: z.string().min(1).max(160).optional(),
@@ -1943,7 +1974,7 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
   // ==========================================================================
   server.tool(
     "list_editor_catalogs",
-    "Discover 100% of Storia Studio's built-in creative catalogs: 39 CapCut & Editorial subtitle presets (including kurzgesagt_clean, scitech_lime_kinetic & editorial_figma_box), 37 subtitle animations, 25 active-word effects (including selection_box & dim_focus), 17 keyword FX, 22 subtitle overlays (including citation_bar & terminal_pill), 32 subtitle VFX in/out, 48 scene transitions (including depth_zoom_3d, card_flip_3d, cube_rotate_3d, dof_blur_cross, anamorphic_flare_wipe, parallax_wipe_25d, ink_brush_wipe, portal_vortex), 66 timed video/motion/overlay effects, 38+20+25 layer motions, 25 procedural shapes (including Kurzgesagt force_arrow, bar_chart, line_chart, progress_bar, zoom_circle, leader_callout), 11 text card variants (including kurzgesagt_card), 4 Kurzgesagt topic worlds, 5 real 3D/2.5D perspective worlds, 24 procedural sprites (including kurzgesagt_bird, lightbulb, atom, dna, airplane, gear, brain, earth), 13 Remotion easings, and character role presets.",
+    "Discover Storia Studio's built-in creative catalogs: 39 CapCut & Editorial subtitle presets, 37 subtitle animations, 25 active-word effects, 17 keyword FX, 22 subtitle overlays, 32 subtitle VFX in/out, 48 scene transitions, 66 timed video/motion/overlay effects, layer motions, 25 procedural data-viz shapes (force_arrow, bar_chart, line_chart, progress_bar, zoom_circle, leader_callout), 11 text card variants, procedural background sets, 13 easings, optional fallback procedural props (prefer custom topic-specific SVGs via `create_svg_asset` over recycling generic props), and character role presets.",
     {
       section: z
         .enum(["all", "subtitles", "effects", "transitions", "layers", "shapes", "roles"])
@@ -2014,6 +2045,8 @@ export function createStoriaMcpServer(options: CreateStoriaMcpServerOptions = {}
           "lantern", "rocket", "planet", "laptop", "tree", "crystal", "coin", "trophy",
           "lightning", "robot", "portal", "sword", "book", "watch", "heart", "hourglass",
         ];
+        out.proceduralPropsNote =
+          "Fallback icons only — do NOT recycle the same proceduralProp (e.g. kurzgesagt_bird, earth, lightbulb, airplane) across unrelated topics or >=3 scenes. Craft bespoke integrated SVGs via `create_svg_asset` following the active style's SKILL.md.";
       }
       if (section === "all" || section === "roles") {
         out.characterRolePresets = Object.values(CHARACTER_ROLE_PRESETS).map((r) => ({

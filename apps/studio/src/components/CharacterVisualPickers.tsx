@@ -582,23 +582,13 @@ interface RenderStyleCardDef {
 
 const RENDER_STYLE_CARDS: RenderStyleCardDef[] = [
   { id: "auto", label: "Auto (Proyecto)", tag: "Hereda", bg: "linear-gradient(135deg,#1e293b,#312e81)", stroke: "#f7c8d6", headFill: "#f3cfa6", bodyFill: "#4ce6c8" },
-  { id: "cinematic_realistic", label: "Cine Semi-Realista", tag: "7 cabezas", bg: "linear-gradient(135deg,#0f172a,#334155)", stroke: "none", headFill: "#dfb291", bodyFill: "#3b5878", accent: "#c99c4a" },
   { id: "editorial", label: "Storia Editorial", tag: "Anatómico", bg: "linear-gradient(135deg,#181c2b,#2d2238)", stroke: "#11131a", headFill: "#e6be9a", bodyFill: "#f7c8d6" },
+  { id: "cozy_minimal", label: "Cozy Minimal (A4)", tag: "Stickman cálido", bg: "linear-gradient(135deg,#432c3d,#d98a5b)", stroke: "#1c1821", headFill: "#ffffff", bodyFill: "#ffffff" },
+  { id: "historical_cartoon", label: "Historical (A5)", tag: "Cuello continuo", bg: "linear-gradient(135deg,#6f8ca6,#d8b37b)", stroke: "#141318", headFill: "#fdfcfa", bodyFill: "#a43832", accent: "#e0b64e" },
+  { id: "cartoon_bean_2d", label: "Cartoon Bean 2D", tag: "Tinta ciruela", bg: "linear-gradient(180deg,#3373cc,#b8d0ec 65%,#e3aa5c 65%)", stroke: "#241726", headFill: "#fff9f4", bodyFill: "#2e727c", accent: "#ffd08a" },
   { id: "stylized_3d", label: "3D Clay / Toon", tag: "Volumétrico 3D", bg: "linear-gradient(135deg,#1e3a8a,#38bdf8)", stroke: "#1e293b", headFill: "#f6d5b2", bodyFill: "#38bdf8", accent: "#fbbf24" },
   { id: "kurzgesagt", label: "Kurzgesagt Vector", tag: "Sin contornos", bg: "linear-gradient(135deg,#0b1230,#1d337a)", stroke: "none", headFill: "#f3cfa6", bodyFill: "#00e5ff", accent: "#ff5c8a" },
-  { id: "anime_cel", label: "Anime Cel-Shaded", tag: "Cel 2 tonos", bg: "linear-gradient(135deg,#1d6fe2,#f5c79e)", stroke: "#141a2e", headFill: "#ffe2c6", bodyFill: "#ff477e", accent: "#ffe066" },
-  { id: "retro_psx", label: "Retro PSX 1998", tag: "Low-poly 240p", bg: "linear-gradient(135deg,#1a103b,#5c2459)", stroke: "#0a0c1a", headFill: "#e6be9a", bodyFill: "#22d3ee", accent: "#f472b6" },
   { id: "paper_cutout", label: "Paper Cutout", tag: "Papel sticker", bg: "linear-gradient(135deg,#f5ecdc,#e2d4bc)", stroke: "#fbf7ef", headFill: "#e8be98", bodyFill: "#e05a47", accent: "#2d7d74" },
-  { id: "classic_dark", label: "A1 Stickman Oscuro", tag: "Línea blanca", bg: "#0d1018", stroke: "#ffffff", headFill: "none" },
-  { id: "classic_light", label: "A1 Stickman Claro", tag: "Línea negra", bg: "#f4f5f7", stroke: "#14161c", headFill: "none" },
-  { id: "modern_beanie", label: "A2 Modern Pop", tag: "Gorro + Pop", bg: "linear-gradient(135deg,#0f172a,#1e293b)", stroke: "#14161c", headFill: "#fde047", beanie: true, accent: "#ef4444" },
-  { id: "handdrawn", label: "B1/B2 Hand-Drawn", tag: "Papel tinta", bg: "#fbf7ef", stroke: "#1f2937", headFill: "#ffffff", accent: "#f59e0b" },
-  { id: "retro_tv", label: "B3 Retro TV", tag: "Redondeado", bg: "linear-gradient(135deg,#1e1b4b,#4c1d95)", stroke: "#ffffff", headFill: "#ffffff", thick: true },
-  { id: "thriller", label: "B4 Thriller", tag: "Guantes", bg: "linear-gradient(135deg,#09090b,#27272a)", stroke: "#e4e4e7", headFill: "#18181b", gloves: true },
-  { id: "rubber_hose", label: "A7 Rubber Hose", tag: "1930s", bg: "#f3ead8", stroke: "#1c1917", headFill: "#1c1917", gloves: true, thick: true },
-  { id: "meme", label: "B6 Meme Story", tag: "Trazo grueso", bg: "#ffffff", stroke: "#000000", headFill: "#ffffff", thick: true },
-  { id: "pixel_theater", label: "B7 Pixel 16-bit", tag: "Pixel Art", bg: "#1a1c2c", stroke: "#38bdf8", headFill: "#ffccaa", bodyFill: "#ef4444", pixel: true },
-  { id: "greek_mythology", label: "B8 Mitología", tag: "Cel-shaded", bg: "linear-gradient(135deg,#78350f,#d97706)", stroke: "#291509", headFill: "#f5cfa0", bodyFill: "#fef3c7", accent: "#facc15" },
 ];
 
 const RenderStyleMiniSvg: React.FC<{ card: RenderStyleCardDef }> = ({ card }) => {
@@ -628,7 +618,20 @@ const RenderStyleMiniSvg: React.FC<{ card: RenderStyleCardDef }> = ({ card }) =>
         <line x1="24" y1="28" x2="18" y2="40" stroke={card.stroke} strokeWidth={sw} strokeLinecap="round" />
         <line x1="24" y1="28" x2="30" y2="40" stroke={card.stroke} strokeWidth={sw} strokeLinecap="round" />
         {/* Body */}
-        {card.bodyFill ? (
+        {card.id === "cozy_minimal" ? (
+          <>
+            <line x1="24" y1="15" x2="24" y2="19" stroke={card.stroke} strokeWidth={sw} strokeLinecap="round" />
+            <path d="M20 19 Q24 17 28 19 L29 29 Q24 31 19 29 Z" fill="#ffffff" stroke={card.stroke} strokeWidth="1.6" strokeLinejoin="round" />
+          </>
+        ) : card.id === "historical_cartoon" ? (
+          <>
+            <path d="M16 19 Q24 17 32 19 L34 31 Q24 33 14 31 Z" fill={card.bodyFill} stroke={card.stroke} strokeWidth="1.5" strokeLinejoin="round" />
+            <rect x="16" y="25" width="16" height="2.4" fill="#3a2618" />
+            <rect x="22" y="24.5" width="4" height="3.2" fill={card.accent || "#e0b64e"} />
+          </>
+        ) : card.id === "cartoon_bean_2d" ? (
+          <rect x="17" y="17" width="14" height="12" rx="6" fill={card.bodyFill} stroke={card.stroke} strokeWidth="2.1" />
+        ) : card.bodyFill ? (
           <rect x="18" y="16" width="12" height="13" rx="4" fill={card.bodyFill} stroke={card.stroke} strokeWidth="1.4" />
         ) : (
           <line x1="24" y1="16" x2="24" y2="29" stroke={card.stroke} strokeWidth={sw} strokeLinecap="round" />
@@ -636,14 +639,41 @@ const RenderStyleMiniSvg: React.FC<{ card: RenderStyleCardDef }> = ({ card }) =>
         {/* Arms */}
         <path d="M24 19 Q16 21 13 26" fill="none" stroke={card.stroke} strokeWidth={sw} strokeLinecap="round" />
         <path d="M24 19 Q32 21 36 16" fill="none" stroke={card.stroke} strokeWidth={sw} strokeLinecap="round" />
+        {card.id === "historical_cartoon" && (
+          <>
+            <circle cx="13" cy="26" r="2.2" fill={card.stroke} />
+            <circle cx="36" cy="16" r="2.2" fill={card.stroke} />
+          </>
+        )}
         {card.gloves && (
           <>
             <circle cx="13" cy="26" r="2.8" fill="#ffffff" stroke="#111" strokeWidth="1" />
             <circle cx="36" cy="16" r="2.8" fill="#ffffff" stroke="#111" strokeWidth="1" />
           </>
         )}
+        {card.id === "cartoon_bean_2d" && (
+          <>
+            <circle cx="13" cy="26" r="1.9" fill="#241726" />
+            <circle cx="36" cy="16" r="1.9" fill="#241726" />
+          </>
+        )}
         {/* Head */}
-        <circle cx="24" cy="11" r="6" fill={card.headFill} stroke={card.stroke} strokeWidth={sw * 0.85} />
+        {card.id === "historical_cartoon" ? (
+          <>
+            <path d="M21.5 20 L21.5 16 A6 6 0 1 1 26.5 16 L26.5 20 Z" fill={card.headFill} />
+            <path d="M21.5 20 L21.5 16 A6 6 0 1 1 26.5 16 L26.5 20" fill="none" stroke={card.stroke} strokeWidth="1.6" strokeLinecap="round" />
+          </>
+        ) : card.id === "cartoon_bean_2d" ? (
+          <>
+            <ellipse cx="24" cy="11.5" rx="7.6" ry="6.7" fill="#241726" />
+            <ellipse cx="23.4" cy="10.9" rx="6.3" ry="5.6" fill={card.headFill} />
+            <line x1="20.6" y1="10.6" x2="23.2" y2="10.6" stroke="#241726" strokeWidth="1.3" strokeLinecap="round" />
+            <line x1="25.2" y1="10.6" x2="27.8" y2="10.6" stroke="#241726" strokeWidth="1.3" strokeLinecap="round" />
+            <line x1="23.2" y1="13.8" x2="25.8" y2="13.5" stroke="#241726" strokeWidth="1.1" strokeLinecap="round" />
+          </>
+        ) : (
+          <circle cx="24" cy="11" r="6" fill={card.headFill} stroke={card.stroke} strokeWidth={sw * 0.85} />
+        )}
         {card.beanie && (
           <path d="M18 9 A6 5 0 0 1 30 9 Z" fill={card.accent || "#ef4444"} stroke="#111" strokeWidth="1" />
         )}

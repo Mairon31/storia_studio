@@ -491,94 +491,86 @@ export function applyProjectOperation(project: Project, rawOp: ProjectOperation)
 
     case "project.applyAnimationStyle": {
       const preset = getAnimationStylePreset(op.styleId);
-      const isPixel = preset.id === "b7_pixel_theater";
-      const isPsx = preset.id === "c4_retro_psx";
-      const isRetroPixel = isPixel || isPsx;
-      const isHanddrawnOrPaper =
-        preset.id === "b1_minimal_handdrawn" ||
-        preset.id === "b2_colorful_handdrawn" ||
-        preset.id === "b5_avatar_explainer" ||
-        preset.id === "a7_rubber_hose" ||
-        preset.id === "c5_paper_cutout";
-      const is3D = preset.id === "c1_stylized_3d" || preset.id === "c9_true_3d";
+      const isPaper = preset.id === "c5_paper_cutout";
+      const is3D = preset.id === "c1_stylized_3d";
       const isKurzgesagt = preset.id === "c2_kurzgesagt";
-      const isAnime = preset.id === "c3_anime_cel";
       const isSciTech = preset.id === "c6_scitech_infographic";
       const isEditorialCutaway = preset.id === "c7_editorial_cutaway";
-      const isDiorama25D = preset.id === "c8_diorama_25d";
-      const isTrue3D = preset.id === "c9_true_3d";
-      const isHybrid2D3D = preset.id === "c10_hybrid_2d3d";
+      const isCartoon3D = preset.id === "c10_hybrid_2d3d";
+      const isCozy = preset.id === "a4_cozy";
+      const isHistorical = preset.id === "a5_historical";
+      const rh = preset.renderHint;
+      const usePixelGrid = Boolean(rh && (rh.pixelSnapVirtualHeight || rh.shader.pixelateOn));
+      const useNearest = Boolean(rh?.forceNearestSampling);
 
       next.animationStyle = preset.id;
       next.canvas.backgroundColor = preset.palette.bg;
       next.canvas.pixelGrid = {
-        enabled: isRetroPixel,
-        virtualHeight: isPsx ? 240 : 270,
-        snapTransforms: isRetroPixel,
+        enabled: usePixelGrid,
+        virtualHeight: rh?.pixelSnapVirtualHeight ?? rh?.shader.virtualHeight ?? 270,
+        snapTransforms: usePixelGrid,
       };
 
-      // Configure full GPU post-processing pipeline for this animation style
+      // Configure full GPU post-processing pipeline for this art style (flagship or Opuscar renderHint)
       next.postProcessing.preset = preset.postProcessingPreset;
-      next.postProcessing.psx.enabled = isPsx || preset.postProcessingPreset === "psx";
-      next.postProcessing.pixelArt.enabled = isPixel || preset.postProcessingPreset === "pixel_art";
-      next.postProcessing.filmGrain = {
-        ...next.postProcessing.filmGrain,
-        enabled:
-          isHanddrawnOrPaper ||
-          isKurzgesagt ||
-          preset.id === "a6_amber_noir" ||
-          preset.id === "b4_survival_thriller",
-        mode: isHanddrawnOrPaper ? "paper" : preset.id === "b3_retro_tv" ? "vhs" : "film",
-        strength: isKurzgesagt ? 0.03 : isHanddrawnOrPaper ? 0.08 : 0.12,
-      };
-      next.postProcessing.halation = {
-        ...next.postProcessing.halation,
-        enabled:
-          is3D ||
-          isDiorama25D ||
-          isHybrid2D3D ||
-          isKurzgesagt ||
-          isAnime ||
-          isEditorialCutaway ||
-          preset.id === "a6_amber_noir" ||
-          preset.id === "a8_ghibli" ||
-          preset.id === "b3_retro_tv",
-        strength:
-          isTrue3D || isDiorama25D
-            ? 0.42
-            : isHybrid2D3D
-              ? 0.36
-              : isKurzgesagt || isAnime
-                ? 0.34
-                : isEditorialCutaway
-                  ? 0.28
-                  : is3D
-                    ? 0.28
-                    : 0.38,
-        tint: preset.palette.accent,
-      };
-      next.postProcessing.vignette = {
-        ...next.postProcessing.vignette,
-        enabled:
-          preset.id !== "a1_classic_light" &&
-          preset.id !== "a2_modern_pop" &&
-          preset.id !== "b1_minimal_handdrawn" &&
-          preset.id !== "b2_colorful_handdrawn",
-        strength:
-          preset.id === "a6_amber_noir" || preset.id === "b4_survival_thriller"
-            ? 0.48
-            : isSciTech
-              ? 0.16
-              : isDiorama25D || isTrue3D || isHybrid2D3D
-                ? 0.3
-                : isEditorialCutaway
-                  ? 0.32
-                  : isKurzgesagt || is3D
-                    ? 0.22
-                    : 0.28,
-      };
+      next.postProcessing.psx.enabled = preset.postProcessingPreset === "psx";
+      next.postProcessing.pixelArt.enabled = preset.postProcessingPreset === "pixel_art";
 
-      // Reset cast character renderStyle to "auto" so every character immediately adopts the chosen animation style
+      if (rh) {
+        const paperS = rh.shader.paperStrength ?? 0;
+        const grainS = rh.shader.grainStrength ?? 0;
+        const isPaperMode = paperS >= 0.2;
+        const combinedGrain = isPaperMode ? Math.min(0.28, Math.max(0.06, paperS * 0.35)) : grainS;
+        next.postProcessing.filmGrain = {
+          ...next.postProcessing.filmGrain,
+          enabled: combinedGrain > 0.015,
+          mode: isPaperMode ? "paper" : "film",
+          strength: Number(combinedGrain.toFixed(3)),
+        };
+        const halS = rh.shader.halationStrength ?? 0;
+        next.postProcessing.halation = {
+          ...next.postProcessing.halation,
+          enabled: halS > 0.05,
+          strength: Number(halS.toFixed(3)),
+          tint: preset.palette.accent,
+        };
+        const vigS = rh.shader.vignetteStrength ?? 0;
+        next.postProcessing.vignette = {
+          ...next.postProcessing.vignette,
+          enabled: vigS > 0.01,
+          strength: Number(vigS.toFixed(3)),
+        };
+      } else {
+        next.postProcessing.filmGrain = {
+          ...next.postProcessing.filmGrain,
+          enabled: isPaper || isKurzgesagt || isCozy || isHistorical,
+          mode: isPaper ? "paper" : "film",
+          strength: isKurzgesagt ? 0.025 : isPaper ? 0.08 : isCozy ? 0.05 : 0.07,
+        };
+        next.postProcessing.halation = {
+          ...next.postProcessing.halation,
+          enabled: is3D || isKurzgesagt || isEditorialCutaway || isCozy || isCartoon3D,
+          strength: isKurzgesagt ? 0.28 : isCozy ? 0.3 : isEditorialCutaway ? 0.28 : is3D ? 0.28 : isCartoon3D ? 0.24 : 0.2,
+          tint: preset.palette.accent,
+        };
+        next.postProcessing.vignette = {
+          ...next.postProcessing.vignette,
+          enabled: true,
+          strength: isSciTech || isCartoon3D
+            ? 0.16
+            : isPaper
+              ? 0.18
+              : isEditorialCutaway
+                ? 0.32
+                : isHistorical
+                  ? 0.26
+                  : isKurzgesagt || is3D || isCozy
+                    ? 0.22
+                    : 0.24,
+        };
+      }
+
+      // Reset cast character renderStyle to "auto" so characters adopt the chosen style's grammar
       next.cast = next.cast.map((ch) => ({
         ...ch,
         renderStyle: "auto",
@@ -592,19 +584,11 @@ export function applyProjectOperation(project: Project, rawOp: ProjectOperation)
         next.subtitles.style.strokeColor = preset.typography.strokeColor;
         next.subtitles.style.strokeWidth = preset.typography.strokeWidth;
         next.subtitles.style.uppercase = preset.typography.uppercase;
-        next.subtitles.style.extrudeDepth = is3D ? 6 : isPixel || isPsx ? 4 : preset.id === "b6_dynamic_meme" ? 6 : 0;
+        next.subtitles.style.extrudeDepth = is3D ? 6 : 0;
         next.subtitles.style.extrudeColor = preset.typography.strokeColor;
-        next.subtitles.style.glowIntensity =
-          preset.id === "b3_retro_tv" ? 0.65 : isAnime ? 0.35 : isKurzgesagt ? 0.22 : isSciTech ? 0.18 : 0;
+        next.subtitles.style.glowIntensity = isKurzgesagt ? 0.22 : isSciTech ? 0.18 : 0;
         next.subtitles.style.glowColor = preset.typography.activeWordColor;
-        next.subtitles.style.overlayStyle =
-          isPsx || isPixel
-            ? "retro_terminal"
-            : preset.id === "c5_paper_cutout"
-              ? "torn_paper"
-              : preset.id === "b1_minimal_handdrawn" || preset.id === "b2_colorful_handdrawn"
-                ? "tape_highlight"
-                : "none";
+        next.subtitles.style.overlayStyle = isPaper ? "torn_paper" : "none";
         if (isKurzgesagt) {
           next.subtitles.style.presetId = "kurzgesagt_clean";
           next.subtitles.style.position = { x: 0.5, y: 0.87 };
@@ -631,6 +615,15 @@ export function applyProjectOperation(project: Project, rawOp: ProjectOperation)
           next.subtitles.style.alertWordColor = "#f5c24b";
           next.subtitles.style.animationIn = "fade";
           next.subtitles.style.maxWordsPerWindow = 5;
+        } else if (isCartoon3D) {
+          // Measured cartoon-3d-short style: crisp bold white sans, thin black outline, 1-2 words hard-swapped (optional)
+          next.subtitles.style.position = { x: 0.5, y: 0.72 };
+          next.subtitles.style.fontSize = 54;
+          next.subtitles.style.fontWeight = 800;
+          next.subtitles.style.activeWordEffect = "color";
+          next.subtitles.style.keywordFx = "none";
+          next.subtitles.style.animationIn = "none";
+          next.subtitles.style.maxWordsPerWindow = 2;
         }
         next.subtitles.style.backgroundBox = {
           ...next.subtitles.style.backgroundBox,
@@ -639,17 +632,22 @@ export function applyProjectOperation(project: Project, rawOp: ProjectOperation)
         };
       }
 
-      // Harmonize scene layers (backgrounds, sprites sampling, text layers, shapes & 2.5D/3D camera parallax)
+      // Harmonize scene layers (backgrounds, sampling & HUD typography)
       for (const sc of next.scenes) {
         if (op.updateBackgrounds) {
           sc.mood = preset.background.mood;
-          if (isDiorama25D || isTrue3D || isHybrid2D3D) {
-            sc.camera.parallaxStrength = Math.max(sc.camera.parallaxStrength ?? 1, isDiorama25D ? 1.55 : 1.35);
+          if (rh?.parallaxStrength) {
+            sc.camera.parallaxStrength = Math.max(sc.camera.parallaxStrength ?? 1, rh.parallaxStrength);
+          } else if (is3D || isPaper || isEditorialCutaway || isCartoon3D) {
+            sc.camera.parallaxStrength = Math.max(
+              sc.camera.parallaxStrength ?? 1,
+              isCartoon3D ? 1.45 : isPaper ? 1.25 : 1.2,
+            );
           }
         }
         for (const l of sc.layers) {
           if (l.type === "background") {
-            l.scaleMode = isRetroPixel ? "nearest" : "linear";
+            l.scaleMode = useNearest ? "nearest" : "linear";
             if (op.updateBackgrounds && l.sourceType !== "asset") {
               l.sourceType = preset.background.sourceType;
               l.color = preset.background.color;
@@ -661,10 +659,10 @@ export function applyProjectOperation(project: Project, rawOp: ProjectOperation)
               l.mood = preset.background.mood;
             }
           } else if (l.type === "sprite") {
-            l.scaleMode = isRetroPixel ? "nearest" : "linear";
-            l.pixelSnap = isRetroPixel;
+            l.scaleMode = useNearest ? "nearest" : "linear";
+            l.pixelSnap = usePixelGrid;
           } else if (l.type === "character") {
-            l.scaleMode = isRetroPixel ? "nearest" : "linear";
+            l.scaleMode = useNearest ? "nearest" : "linear";
           } else if (l.type === "text" && op.updateSubtitles) {
             l.fontFamily = preset.typography.headingFont;
             l.color = preset.typography.subtitleColor;

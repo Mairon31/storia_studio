@@ -107,12 +107,23 @@ Storia Studio exposes **7 dedicated TTS & Model Hub MCP tools** (`90` tools tota
 
 ---
 
-## 6. Zero-Trust Security Boundaries
+## 6. Visual Art Direction Skills & Visual Audit Rules
+
+MCP agents have access to all **107 built-in visual art skills** (9 native Flagship Storia styles + 98 Lemo-Opuscar film styles across 15 categories, CC BY-NC 4.0 docs):
+
+- **`list_animation_styles({ collection, category, query, compact })`** — filter by `collection` (`"all"`, `"storia"`, or `"opuscar"`), category, or search string. `compact` defaults to `true` for `"all"` / `"opuscar"` to stay token-efficient.
+- **`get_style_direction_guide({ styleId, filename })`** — returns the full `SKILL.md` / verbatim `STYLE.md` (with a Storia Studio Native Execution Adapter) or global Lemo-Opuscar guides (`opuscar-director.md`, `opuscar-technique.md`, `opuscar-credits.md`). Agents should read the guide before authoring scenes and prefer original integrated SVGs via `create_svg_asset` with optional casting (`cast: []`).
+- **Automated Visual Audit Checks (`audit.ts`):** flags `text_shifted_by_camera_parallax` (centered/HUD text shifted by non-zero camera parallax), `repetitive_procedural_prop` (over-recycling generic props across unrelated scenes), `solo_host_monotony` (repeating a standing host where diagrams/cutaways fit better), and `flat_framing_variety` (lack of camera framing variation).
+- **Fonts Listing:** `GET /api/fonts` (also consumed by the MCP client) includes both bundled OFL fonts and globally imported/downloaded offline fonts from **Settings › Fonts**.
+
+---
+
+## 7. Zero-Trust Security Boundaries
 
 - **Encrypted Secret Vault (`AES-256-GCM`):** TTS API keys, tunnel tokens, Publer/Buffer/Metricool API keys, and social OAuth2 tokens are encrypted on disk with a machine-local 256-bit key (`~/.storia-studio/.vault.key`). Never exposed in plaintext over REST.
 - **Strict Local-Admin Isolation:** credential, bridge, social OAuth, tunnel, library, onboarding, language, and updater mutations require direct `127.0.0.1` loopback requests with no proxy or MCP headers (`403 Forbidden` otherwise).
 - **HTTP `/mcp` Disk Restriction:** arbitrary host filesystem read/write tools are disabled over remote HTTP `/mcp`.
-- **Anti-SSRF & Anti-XSS:** external downloads validate HTTPS + DNS on every redirect hop, and uploaded SVGs are sanitized and served with sandboxed CSP headers.
+- **Anti-SSRF & Anti-XSS:** external library downloads validate HTTPS + DNS on every redirect hop; free font library downloads are restricted to an explicit HTTPS CDN allowlist with manual per-hop redirect checks and binary magic-byte validation; uploaded SVGs are sanitized and served with sandboxed CSP headers.
 
 See the full **[Security Policy](./security.md)** and **[Help Center & Troubleshooting](./troubleshooting.md)**.
 

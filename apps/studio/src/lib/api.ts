@@ -1754,6 +1754,117 @@ export const studioApi = {
       method: "DELETE",
     });
   },
+
+  async listFonts(): Promise<ServerFontsResponse> {
+    return fetchJson("/api/fonts");
+  },
+
+  async importFonts(payload: {
+    files: {
+      filename: string;
+      base64: string;
+      family?: string;
+      category?: ServerFontCategory;
+      weight?: number;
+      style?: "normal" | "italic";
+      license?: string;
+    }[];
+  }): Promise<ServerFontsResponse & { ok: boolean; imported: ServerFontRecord[] }> {
+    return fetchJson("/api/fonts/import", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async searchOnlineFonts(params?: {
+    q?: string;
+    source?: "all" | OnlineFontSourceId;
+    category?: "all" | ServerFontCategory;
+    subset?: string;
+    page?: number;
+    pageSize?: number;
+    refresh?: boolean;
+  }): Promise<OnlineFontSearchResult> {
+    const sp = new URLSearchParams();
+    if (params?.q) sp.set("q", params.q);
+    if (params?.source) sp.set("source", params.source);
+    if (params?.category) sp.set("category", params.category);
+    if (params?.subset) sp.set("subset", params.subset);
+    if (params?.page) sp.set("page", String(params.page));
+    if (params?.pageSize) sp.set("pageSize", String(params.pageSize));
+    if (params?.refresh) sp.set("refresh", "true");
+    const qs = sp.toString();
+    return fetchJson(`/api/fonts/library/search${qs ? `?${qs}` : ""}`);
+  },
+
+  async installOnlineFont(payload: {
+    source: OnlineFontSourceId;
+    fontId: string;
+    family?: string;
+    weights?: number[];
+    includeItalic?: boolean;
+    subset?: string;
+    category?: ServerFontCategory;
+  }): Promise<ServerFontsResponse & { ok: boolean; installed: ServerFontRecord[] }> {
+    return fetchJson("/api/fonts/library/install", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async updateFontMetadata(
+    idOrFamily: string,
+    patch: { family?: string; category?: ServerFontCategory; byFamily?: boolean },
+  ): Promise<ServerFontsResponse & { ok: boolean; updated: ServerFontRecord[] }> {
+    return fetchJson(`/api/fonts/${encodeURIComponent(idOrFamily)}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    });
+  },
+
+  async deleteFont(
+    idOrFamily: string,
+    byFamily = false,
+  ): Promise<ServerFontsResponse & { ok: boolean; removed: ServerFontRecord[] }> {
+    const qs = byFamily ? "?byFamily=true" : "";
+    return fetchJson(`/api/fonts/${encodeURIComponent(idOrFamily)}${qs}`, {
+      method: "DELETE",
+    });
+  },
+
+  async listDirectorStyles(params?: {
+    collection?: "all" | "storia" | "opuscar";
+    category?: string;
+    q?: string;
+    compact?: boolean;
+  }): Promise<{
+    count: number;
+    totalCount: number;
+    flagshipCount: number;
+    opuscarCount: number;
+    styles: unknown[];
+    guides: string[];
+  }> {
+    const sp = new URLSearchParams();
+    if (params?.collection) sp.set("collection", params.collection);
+    if (params?.category) sp.set("category", params.category);
+    if (params?.q) sp.set("q", params.q);
+    if (params?.compact !== undefined) sp.set("compact", String(params.compact));
+    const qs = sp.toString();
+    return fetchJson(`/api/director/styles${qs ? `?${qs}` : ""}`);
+  },
+
+  async getDirectorGuide(
+    filenameOrStyleId: string,
+    maxChars = 65000,
+  ): Promise<{ filename: string; content: string; truncated: boolean }> {
+    const sp = new URLSearchParams({ maxChars: String(maxChars) });
+    const opusMatch = filenameOrStyleId.trim().match(/^opuscar\/([a-z0-9-]+(?:\.md)?)$/i);
+    if (opusMatch) {
+      return fetchJson(`/api/director/guides/opuscar/${encodeURIComponent(opusMatch[1]!)}?${sp.toString()}`);
+    }
+    return fetchJson(`/api/director/guides/${encodeURIComponent(filenameOrStyleId)}?${sp.toString()}`);
+  },
 };
 
 export interface BrandKit {
@@ -1840,6 +1951,67 @@ export interface InstalledCommunityPack {
     accent: string;
     textColor: string;
   }[];
+}
+
+export type FontFormatId = "ttf" | "otf" | "woff2" | "woff";
+export type ServerFontCategory = "sans-serif" | "serif" | "display" | "handwriting" | "monospace";
+export type OnlineFontSourceId = "google_fonts" | "fontsource" | "fontshare";
+export type FontSourceId = "bundled" | "imported" | OnlineFontSourceId;
+
+export interface ServerFontRecord {
+  id: string;
+  family: string;
+  filename: string;
+  url: string;
+  sizeBytes: number;
+  license: string;
+  format?: FontFormatId;
+  weight?: number;
+  style?: "normal" | "italic";
+  category?: ServerFontCategory;
+  source?: FontSourceId;
+  sourceId?: string;
+  author?: string;
+  sourceUrl?: string;
+  installedAt?: string;
+  deletable?: boolean;
+}
+
+export interface ServerFontsResponse {
+  fonts: ServerFontRecord[];
+  count: number;
+  bundledCount?: number;
+  installedCount?: number;
+  fontsDir?: string;
+}
+
+export interface OnlineFontCatalogItem {
+  id: string;
+  fontId: string;
+  family: string;
+  source: OnlineFontSourceId;
+  category: ServerFontCategory;
+  weights: number[];
+  styles: ("normal" | "italic")[];
+  subsets: string[];
+  variable: boolean;
+  license: string;
+  author?: string;
+  previewCssUrl: string;
+  installed?: boolean;
+  installedWeights?: number[];
+  installedIds?: string[];
+}
+
+export interface OnlineFontSearchResult {
+  items: OnlineFontCatalogItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  hasMore: boolean;
+  offlineFallback: boolean;
+  sourceCounts: Record<"all" | OnlineFontSourceId, number>;
+  warnings: string[];
 }
 
 export type UpdateChannel = "stable" | "nightly";

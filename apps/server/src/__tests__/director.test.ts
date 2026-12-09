@@ -169,30 +169,85 @@ describe("@storia/server — Stickman Video Director & Studio Pro Styles integra
     const stylesRes = await app.inject({ method: "GET", url: "/api/director/styles" });
     expect(stylesRes.statusCode).toBe(200);
     const stylesBody = stylesRes.json();
-    expect(stylesBody.styles).toHaveLength(28);
-    const styleIds = stylesBody.styles.map((s: { id: string }) => s.id);
-    expect(styleIds).toEqual(
-      expect.arrayContaining([
-        "storia_editorial",
-        "c1_stylized_3d",
-        "c2_kurzgesagt",
-        "c3_anime_cel",
-        "c4_retro_psx",
-        "c5_paper_cutout",
-        "c6_scitech_infographic",
-        "c7_editorial_cutaway",
-        "c8_diorama_25d",
-        "c9_true_3d",
-        "c10_hybrid_2d3d",
-        "b7_pixel_theater",
-        "b8_greek_mythology",
-      ]),
-    );
+    expect(stylesBody.styles).toHaveLength(107);
+    expect(stylesBody.flagshipCount).toBe(9);
+    expect(stylesBody.opuscarCount).toBe(98);
+
+    // Filtered queries: collection=storia (9) & collection=opuscar&q=blueprint
+    const storiaOnlyRes = await app.inject({ method: "GET", url: "/api/director/styles?collection=storia" });
+    expect(storiaOnlyRes.statusCode).toBe(200);
+    expect(storiaOnlyRes.json().styles.map((s: { id: string }) => s.id)).toEqual([
+      "storia_editorial",
+      "a4_cozy",
+      "a5_historical",
+      "c1_stylized_3d",
+      "c2_kurzgesagt",
+      "c5_paper_cutout",
+      "c6_scitech_infographic",
+      "c7_editorial_cutaway",
+      "c10_hybrid_2d3d",
+    ]);
+
+    const opusSearchRes = await app.inject({
+      method: "GET",
+      url: "/api/director/styles?collection=opuscar&category=Line+Diagrams&q=blueprint&compact=true",
+    });
+    expect(opusSearchRes.statusCode).toBe(200);
+    expect(opusSearchRes.json().styles.map((s: { id: string }) => s.id)).toContain("opuscar_blueprint");
+
     expect(stylesBody.available).toBe(true);
     expect(stylesBody.curatedAudioCount).toBe(3);
     expect(stylesBody.fonts.length).toBeGreaterThanOrEqual(5);
     expect(stylesBody.guides).toContain("style-catalog.md");
-    expect(stylesBody.guides).toContain("c2-kurzgesagt.md");
+    expect(stylesBody.guides).toEqual(
+      expect.arrayContaining([
+        "storia-editorial.md",
+        "cozy-storytelling.md",
+        "historical-cartoon.md",
+        "clay-toon-3d.md",
+        "kurzgesagt.md",
+        "paper-cutout.md",
+        "scitech-lab.md",
+        "editorial-cutaway.md",
+        "cartoon-3d-world.md",
+        "opuscar-director.md",
+        "opuscar-technique.md",
+        "opuscar/blueprint.md",
+        "opuscar/ink-wash.md",
+      ]),
+    );
+
+    // Direction guide lookup by canonical filename, legacy alias, Opuscar nested path, slug & styleId — plus 404 on unknown / excluded Clawd
+    const aliasRes = await app.inject({ method: "GET", url: "/api/director/guides/c2-kurzgesagt.md" });
+    expect(aliasRes.statusCode).toBe(200);
+    expect(aliasRes.json().filename).toBe("kurzgesagt.md");
+
+    const c3dRes = await app.inject({ method: "GET", url: "/api/director/guides/c10_hybrid_2d3d" });
+    expect(c3dRes.statusCode).toBe(200);
+    expect(c3dRes.json().filename).toBe("cartoon-3d-world.md");
+    expect(c3dRes.json().content).toContain("#241726");
+
+    const bpGuideRes = await app.inject({ method: "GET", url: "/api/director/guides/opuscar/blueprint.md" });
+    expect(bpGuideRes.statusCode).toBe(200);
+    const bpGuide = bpGuideRes.json();
+    expect(bpGuide.filename).toBe("opuscar/blueprint.md");
+    expect(bpGuide.truncated).toBe(false);
+    expect(bpGuide.content).toContain("Storia Studio Native Execution Adapter");
+    expect(bpGuide.content).toContain("Prussian blue");
+
+    const dirGuideRes = await app.inject({ method: "GET", url: "/api/director/guides/opuscar-director.md" });
+    expect(dirGuideRes.statusCode).toBe(200);
+    expect(dirGuideRes.json().content.length).toBeGreaterThan(2000);
+
+    const clawdExcludedRes = await app.inject({ method: "GET", url: "/api/director/guides/opuscar/living-screencast.md" });
+    expect(clawdExcludedRes.statusCode).toBe(404);
+
+    const byIdRes = await app.inject({ method: "GET", url: "/api/director/guides/storia_editorial" });
+    expect(byIdRes.statusCode).toBe(200);
+    expect(byIdRes.json().filename).toBe("storia-editorial.md");
+
+    const missingGuideRes = await app.inject({ method: "GET", url: "/api/director/guides/nonexistent-guide" });
+    expect(missingGuideRes.statusCode).toBe(404);
 
     // Bundled OFL font download
     const fontRes = await app.inject({ method: "GET", url: "/api/fonts/Caveat.ttf" });
@@ -233,7 +288,7 @@ describe("@storia/server — Stickman Video Director & Studio Pro Styles integra
       url: "/api/projects/directed_demo/director/assemble",
       payload: {
         name: "Mito de Midas",
-        styleId: "b8_greek_mythology",
+        styleId: "a5_historical",
         aspectRatio: "9:16",
         resolution: "1080p",
         fps: 30,
@@ -274,13 +329,13 @@ describe("@storia/server — Stickman Video Director & Studio Pro Styles integra
 
     expect(assembleRes.statusCode).toBe(200);
     const body = assembleRes.json();
-    expect(body.styleApplied).toContain("B8");
+    expect(body.styleApplied).toContain("A5");
     expect(body.scenesBuilt).toBe(2);
     expect(body.castBuilt).toBe(2);
     expect(body.musicAdded).toBeTruthy();
     expect(body.sfxAddedCount).toBeGreaterThanOrEqual(1);
     expect(body.subtitlesCount).toBeGreaterThanOrEqual(2);
-    expect(body.project.animationStyle).toBe("b8_greek_mythology");
+    expect(body.project.animationStyle).toBe("a5_historical");
     expect(body.project.subtitles.style.fontFamily).toBe("NotoSans");
     expect(body.project.audioTracks.some((t: { role: string }) => t.role === "music")).toBe(true);
     expect(body.project.audioTracks.some((t: { role: string }) => t.role === "sfx")).toBe(true);

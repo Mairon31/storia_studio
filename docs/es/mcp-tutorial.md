@@ -150,7 +150,7 @@ Verifica la conexión con el servidor MCP storia_studio llamando a list_animatio
 Dime cuántos estilos visuales, proveedores TTS, modelos de Hugging Face instalados y proyectos ves disponibles.
 ```
 
-Si responde listando los **28 estilos**, los **12 proveedores TTS** y tus proyectos actuales, el puente en vivo está listo.
+Si responde listando los **107 estilos** (9 Insignia Storia + 98 Lemo-Opuscar), los **12 proveedores TTS** y tus proyectos actuales, el puente en vivo está listo.
 
 ---
 
@@ -164,7 +164,7 @@ Quiero que produzcas y montes un video completo en Storia Studio usando las herr
 ## Configuración del proyecto
 - **Nombre del proyecto:** [Ej: paradoja_maquina_del_tiempo]
 - **Formato y calidad:** 9:16 vertical (1080p, 30 FPS) — [cambia a 16:9 si es horizontal]
-- **Estilo visual:** [Elige one: storia_editorial | c5_paper_cutout | c2_kurzgesagt | c3_anime_cel | c4_retro_psx | b7_pixel_theater | b8_greek_mythology | a7_rubber_hose]
+- **Estilo visual:** [Elige uno Insignia: storia_editorial | a4_cozy | a5_historical | c1_stylized_3d | c2_kurzgesagt | c5_paper_cutout | c6_scitech_infographic | c7_editorial_cutaway | c10_hybrid_2d3d — o cualquiera de los 98 estilos Lemo-Opuscar, ej.: opuscar_blueprint | opuscar_ink_wash]
 - **Narración (TTS):** [Ej: edge_tts / huggingface / gemini_tts / google_cloud_tts / windows_sapi / piper / kokoro / elevenlabs, idioma español, velocidad 1.0]
 - **Subtítulos:** Estilo dinámico palabra por palabra (karaoke legible dentro de zonas seguras de Reels/Shorts)
 - **Música y SFX:** Música de fondo acorde al tono con auto-ducking bajo la voz + SFX sutiles en transiciones y golpes narrativos
@@ -175,10 +175,10 @@ Quiero que produzcas y montes un video completo en Storia Studio usando las herr
 """
 
 ## Instrucciones de dirección obligatorias
-1. Primero llama a `list_animation_styles` y `get_style_direction_guide` del estilo elegido para respetar su estética.
+1. Primero llama a `list_animation_styles` (`collection`: `"storia"` u `"opuscar"`) y `get_style_direction_guide` del estilo elegido (más `opuscar-director.md` y `opuscar-technique.md` si es de Opuscar) para aplicar su skill completa de dirección de arte.
 2. Llama a `list_tts_providers` y `list_tts_voices` (o `inspect_tts_hub` si usas modelos de Hugging Face) para confirmar qué voces están instaladas y listas.
 3. Consulta `recommend_style_audio` (o `search_audio_library`) para elegir música y efectos coherentes con el tono del guion.
-4. Divide el guion en escenas con buen ritmo (2.5s a 5s per plano), variando encuadres (`wide`, `medium`, `closeup`), personajes articulados con poses/expresiones acordes a cada frase, props visuales claros y transiciones limpias.
+4. Divide el guion en escenas con buen ritmo (2.5s a 5s por plano), variando encuadres (`wide`, `medium`, `closeup`), creando SVGs originales integrados con `create_svg_asset` (el elenco es opcional — omite personajes con `cast: []` cuando convengan diagramas, cortes o entornos) y transiciones limpias.
 5. Genera o inserta la narración, sincroniza los subtítulos y aplica ducking automático a la música.
 6. **Control de calidad visual obligatorio:**
    - Ejecuta `audit_project` y corrige cualquier advertencia de solapamiento, zonas seguras o audio.

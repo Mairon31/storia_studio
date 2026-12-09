@@ -516,11 +516,28 @@ export class StoriaServerClient {
   // STICKMAN VIDEO DIRECTOR: 18 STYLES, GUIDES, FONTS, AUDIO & AUTO-ASSEMBLY
   // ============================================================================
 
-  listDirectorStyles(): Promise<Record<string, unknown>> {
-    return this.request<Record<string, unknown>>("/api/director/styles");
+  listDirectorStyles(params?: {
+    collection?: "all" | "storia" | "opuscar";
+    category?: string;
+    q?: string;
+    compact?: boolean;
+  }): Promise<Record<string, unknown>> {
+    const sp = new URLSearchParams();
+    if (params?.collection) sp.set("collection", params.collection);
+    if (params?.category) sp.set("category", params.category);
+    if (params?.q) sp.set("q", params.q);
+    if (params?.compact !== undefined) sp.set("compact", String(params.compact));
+    const qs = sp.toString();
+    return this.request<Record<string, unknown>>(`/api/director/styles${qs ? `?${qs}` : ""}`);
   }
 
-  getDirectorGuide(filename: string, maxChars = 16000): Promise<Record<string, unknown>> {
+  getDirectorGuide(filename: string, maxChars = 42000): Promise<Record<string, unknown>> {
+    const opusMatch = filename.trim().match(/^opuscar\/([a-z0-9-]+(?:\.md)?)$/i);
+    if (opusMatch) {
+      return this.request<Record<string, unknown>>(
+        `/api/director/guides/opuscar/${encodeURIComponent(opusMatch[1]!)}?maxChars=${maxChars}`,
+      );
+    }
     return this.request<Record<string, unknown>>(
       `/api/director/guides/${encodeURIComponent(filename)}?maxChars=${maxChars}`,
     );

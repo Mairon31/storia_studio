@@ -1,9 +1,15 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { BUILTIN_DIRECTION_GUIDES } from "./builtinDirectionGuides.js";
+import { OPUSCAR_ANIMATION_STYLE_LIST, OPUSCAR_SLUG_TO_ID } from "@storia/schema";
+import {
+  buildOpuscarStoriaAdapter,
+  BUILTIN_DIRECTION_GUIDES,
+  resolveBuiltinGuideFilename,
+} from "./builtinDirectionGuides.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const OPUSCAR_DATA_DIR = path.resolve(__dirname, "../data/opuscar");
 
 /**
  * Default path to the installed Stickman Video Director skill bundle:
@@ -292,10 +298,17 @@ export class StickmanDirectorBridge {
   }
 
   /**
-   * Lists available direction & reference guides in `references/*.md` plus built-in guides.
+   * Lists all available direction & reference guides:
+   * 9 native flagship SKILLs + 98 bundled Lemo-Opuscar STYLE.md guides + global DIRECTOR/TECHNIQUE/CREDITS + optional external references.
    */
   async listReferenceGuides(): Promise<string[]> {
-    const names = new Set<string>(Object.keys(BUILTIN_DIRECTION_GUIDES));
+    const names = new Set<string>([
+      ...Object.keys(BUILTIN_DIRECTION_GUIDES),
+      "opuscar-director.md",
+      "opuscar-technique.md",
+      "opuscar-credits.md",
+      ...OPUSCAR_ANIMATION_STYLE_LIST.map((p) => p.directionGuideFile),
+    ]);
     try {
       const entries = await fs.readdir(this.referencesDir, { withFileTypes: true });
       for (const e of entries) {
@@ -309,25 +322,77 @@ export class StickmanDirectorBridge {
     return Array.from(names).sort();
   }
 
-  async readReferenceGuide(filename: string, maxChars = 14000): Promise<{ filename: string; content: string; truncated: boolean } | null> {
-    const safe = path.basename(filename);
-    if (!safe.endsWith(".md")) return null;
-    const builtin = BUILTIN_DIRECTION_GUIDES[safe];
+  async readReferenceGuide(filename: string, maxChars = 42000): Promise<{ filename: string; content: string; truncated: boolean } | null> {
+    const rawClean = filename.trim().replace(/\\/g, "/");
+    if (!rawClean || rawClean.includes("..") || path.isAbsolute(rawClean)) return null;
+
+    const canonical = resolveBuiltinGuideFilename(rawClean);
+
+    // 1. Native 9 flagship in-memory skills
+    const builtin = BUILTIN_DIRECTION_GUIDES[canonical];
     if (builtin) {
       const truncated = builtin.length > maxChars;
       return {
-        filename: safe,
+        filename: canonical,
         content: truncated ? `${builtin.slice(0, maxChars)}\n\n[... truncado a ${maxChars} caracteres ...]` : builtin,
         truncated,
       };
     }
-    const full = path.resolve(this.referencesDir, safe);
+
+    // 2. Bundled Lemo-Opuscar global guides (DIRECTOR.md, TECHNIQUE.md, CREDITS.md)
+    const globalMap: Record<string, string> = {
+      "opuscar-director.md": "DIRECTOR.md",
+      "opuscar-technique.md": "TECHNIQUE.md",
+      "opuscar-credits.md": "CREDITS.md",
+    };
+    if (canonical in globalMap) {
+      try {
+        const diskPath = path.resolve(OPUSCAR_DATA_DIR, globalMap[canonical]!);
+        const raw = await fs.readFile(diskPath, "utf8");
+        const truncated = raw.length > maxChars;
+        return {
+          filename: canonical,
+          content: truncated ? `${raw.slice(0, maxChars)}\n\n[... truncado a ${maxChars} caracteres ...]` : raw,
+          truncated,
+        };
+      } catch {
+        return null;
+      }
+    }
+
+    // 3. Bundled Lemo-Opuscar 98 verbatim STYLE.md guides (`opuscar/<slug>.md`) + Storia Native Adapter header
+    const opMatch = canonical.match(/^opuscar\/([a-z0-9-]+)\.md$/i);
+    if (opMatch) {
+      const slug = opMatch[1]!.toLowerCase();
+      const styleId = OPUSCAR_SLUG_TO_ID[slug];
+      if (!styleId) return null;
+      const diskPath = path.resolve(OPUSCAR_DATA_DIR, "styles", `${slug}.md`);
+      if (!diskPath.startsWith(path.resolve(OPUSCAR_DATA_DIR, "styles"))) return null;
+      try {
+        const raw = await fs.readFile(diskPath, "utf8");
+        const combined = `${buildOpuscarStoriaAdapter(styleId)}${raw}`;
+        const truncated = combined.length > maxChars;
+        return {
+          filename: `opuscar/${slug}.md`,
+          content: truncated ? `${combined.slice(0, maxChars)}\n\n[... truncado a ${maxChars} caracteres ...]` : combined,
+          truncated,
+        };
+      } catch {
+        return null;
+      }
+    }
+
+    // 4. Optional external Stickman Director reference markdown files
+    const safeBase = path.basename(canonical);
+    if (!safeBase.endsWith(".md") || canonical.includes("/")) return null;
+    if (!this.referencesDir) return null;
+    const full = path.resolve(this.referencesDir, safeBase);
     if (!full.startsWith(this.referencesDir)) return null;
     try {
       const raw = await fs.readFile(full, "utf8");
       const truncated = raw.length > maxChars;
       return {
-        filename: safe,
+        filename: safeBase,
         content: truncated ? `${raw.slice(0, maxChars)}\n\n[... truncado a ${maxChars} caracteres ...]` : raw,
         truncated,
       };

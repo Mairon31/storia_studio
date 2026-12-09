@@ -19,6 +19,7 @@ import { RemoteUnlockModal } from "./components/RemoteUnlockModal";
 import { ThumbnailModal } from "./components/ThumbnailModal";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { ReplaceResourceModal } from "./components/ReplaceResourceModal";
+import { StylesOverviewView } from "./components/StylesOverviewView";
 import { SvgCodeEditorDrawer } from "./components/SvgCodeEditorDrawer";
 import { Timeline } from "./components/Timeline";
 import { TopBar } from "./components/TopBar";
@@ -373,6 +374,8 @@ export const App: React.FC = () => {
         <WorkspaceShell>
           {activeView === "home" ? (
             <HomeDashboard />
+          ) : activeView === "styles" ? (
+            <StylesOverviewView />
           ) : activeView === "assets" ? (
             <AssetsWorkspaceHub />
           ) : activeView === "ai" ? (

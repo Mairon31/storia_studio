@@ -5,6 +5,7 @@ import {
   noise2D,
   PostProcessing,
   Project,
+  resolveCameraFramingBase,
   resolveSceneAtTime,
   Scene,
 } from "@storia/schema";
@@ -447,33 +448,16 @@ function resolveFramingBase(
   scene: Scene,
   layers: readonly EvaluatedLayer[],
 ): { x: number; y: number; zoom: number } {
-  const framing = scene.camera.framing;
-  if (framing === "default") {
-    return { x: scene.camera.x, y: scene.camera.y, zoom: scene.camera.zoom };
-  }
-  const target = scene.camera.framingTargetLayerId
-    ? layers.find((l) => l.layer.id === scene.camera.framingTargetLayerId)
-    : layers.find((l) => l.layer.type === "character" && l.visibleAtTime);
-
-  const tx = target ? target.transform.x : 0.5;
-  const ty = target ? target.transform.y - 0.14 : 0.5;
-
-  switch (framing) {
-    case "establishing":
-      return { x: 0.5, y: 0.48, zoom: Math.max(1.0, scene.camera.zoom) };
-    case "wide":
-      return { x: 0.5, y: 0.5, zoom: Math.max(1.02, scene.camera.zoom) };
-    case "medium":
-      return { x: lerp(0.5, tx, 0.45), y: lerp(0.5, ty, 0.35), zoom: Math.max(1.12, scene.camera.zoom) };
-    case "closeup":
-      return { x: lerp(0.5, tx, 0.72), y: lerp(0.5, ty - 0.06, 0.65), zoom: Math.max(1.26, scene.camera.zoom) };
-    case "extreme_closeup":
-      return { x: lerp(0.5, tx, 0.85), y: lerp(0.5, ty - 0.1, 0.78), zoom: Math.max(1.38, scene.camera.zoom) };
-    case "low_angle":
-      return { x: 0.5, y: 0.45, zoom: Math.max(1.1, scene.camera.zoom) };
-    case "over_shoulder":
-      return { x: lerp(0.5, tx, 0.55), y: lerp(0.5, ty - 0.03, 0.45), zoom: Math.max(1.18, scene.camera.zoom) };
-  }
+  return resolveCameraFramingBase(
+    scene.camera,
+    layers.map((l) => ({
+      id: l.layer.id,
+      type: l.layer.type,
+      visible: l.visibleAtTime,
+      x: l.transform.x,
+      y: l.transform.y,
+    })),
+  );
 }
 
 function evaluateCamera(

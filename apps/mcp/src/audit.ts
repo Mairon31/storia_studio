@@ -1,11 +1,14 @@
 import {
+  evaluateKeyframes,
   getProjectDuration,
   Project,
+  projectLayerToScreen,
+  resolveCameraFramingBase,
   resolveSafeZones,
 } from "@storia/schema";
 
 export type AuditSeverity = "error" | "warning" | "info";
-export type AuditCategory = "cut_check" | "safe_zone" | "integrity" | "timing" | "audio" | "rig";
+export type AuditCategory = "cut_check" | "safe_zone" | "integrity" | "timing" | "audio" | "rig" | "direction";
 
 export interface AuditIssue {
   severity: AuditSeverity;
@@ -509,11 +512,53 @@ export function auditProject(project: Project): ProjectAuditReport {
         });
       }
 
-      // Safe zone check for text & foreground sprites/PiPs (ignore full-screen background & vfx)
+      // Safe zone & camera parallax check for text & foreground sprites/PiPs (ignore full-screen background & vfx)
       if (layer.type === "text" || layer.type === "sprite" || layer.type === "pip") {
+        const sampleT = Math.min(scene.duration, Math.max(0, layer.start));
+        const fb = resolveCameraFramingBase(
+          scene.camera,
+          scene.layers.map((l) => {
+            const lEnd = l.duration !== undefined ? l.start + l.duration : scene.duration;
+            const lLocal = Math.max(0, sampleT - l.start);
+            return {
+              id: l.id,
+              type: l.type,
+              visible: l.visible && sampleT >= l.start && sampleT <= lEnd,
+              x: evaluateKeyframes(l.keyframes.x, lLocal, l.transform.x),
+              y: evaluateKeyframes(l.keyframes.y, lLocal, l.transform.y),
+            };
+          }),
+        );
+        const camX = evaluateKeyframes(scene.camera.keyframes.cameraX, sampleT, fb.x);
+        const camY = evaluateKeyframes(scene.camera.keyframes.cameraY, sampleT, fb.y);
+        const camZoom = evaluateKeyframes(scene.camera.keyframes.cameraZoom, sampleT, fb.zoom);
         const { x, y } = layer.transform;
-        const outHoriz = x < safeLeft || x > safeRight;
-        const outVert = y < safeTop || y > safeBottom;
+        const proj = projectLayerToScreen(x, y, layer.parallaxDepth, {
+          x: camX,
+          y: camY,
+          zoom: camZoom,
+          parallaxStrength: scene.camera.parallaxStrength,
+        });
+
+        if (
+          layer.type === "text" &&
+          layer.parallaxDepth > 0.001 &&
+          (Math.abs(proj.x - x) > 0.02 || Math.abs(proj.y - y) > 0.02 || Math.abs(proj.scale - 1) > 0.05)
+        ) {
+          issues.push({
+            severity: "warning",
+            category: "safe_zone",
+            code: "text_shifted_by_camera_parallax",
+            sceneId: scene.id,
+            layerId: layer.id,
+            timeSec: Number((start + layer.start).toFixed(2)),
+            message: `text layer '${layer.name}' has parallaxDepth=${layer.parallaxDepth} so camera framing ('${scene.camera.framing}') shifts it from (${Math.round(x * 100)}%, ${Math.round(y * 100)}%) to (${Math.round(proj.x * 100)}%, ${Math.round(proj.y * 100)}%) at ${proj.scale.toFixed(2)}x scale.`,
+            suggestion: "Set parallaxDepth: 0 on screen-space titles/callouts so camera framing and zoom keep them centered and unclipped.",
+          });
+        }
+
+        const outHoriz = proj.x < safeLeft || proj.x > safeRight;
+        const outVert = proj.y < safeTop || proj.y > safeBottom;
         if (outHoriz || outVert) {
           issues.push({
             severity: layer.type === "text" ? "warning" : "info",
@@ -522,8 +567,11 @@ export function auditProject(project: Project): ProjectAuditReport {
             sceneId: scene.id,
             layerId: layer.id,
             timeSec: Number((start + layer.start).toFixed(2)),
-            message: `${layer.type} layer '${layer.name}' at (${Math.round(x * 100)}%, ${Math.round(y * 100)}%) sits outside ${uiSafe.label} (${Math.round(safeLeft * 100)}–${Math.round(safeRight * 100)}% X, ${Math.round(safeTop * 100)}–${Math.round(safeBottom * 100)}% Y).`,
-            suggestion: `Reposition within X:[${safeLeft.toFixed(2)}, ${safeRight.toFixed(2)}] and Y:[${safeTop.toFixed(2)}, ${safeBottom.toFixed(2)}].`,
+            message: `${layer.type} layer '${layer.name}' renders at (${Math.round(proj.x * 100)}%, ${Math.round(proj.y * 100)}%) outside ${uiSafe.label} (${Math.round(safeLeft * 100)}–${Math.round(safeRight * 100)}% X, ${Math.round(safeTop * 100)}–${Math.round(safeBottom * 100)}% Y).`,
+            suggestion:
+              layer.type === "text" && layer.parallaxDepth > 0.001
+                ? `Set parallaxDepth: 0 and keep X:[${safeLeft.toFixed(2)}, ${safeRight.toFixed(2)}], Y:[${safeTop.toFixed(2)}, ${safeBottom.toFixed(2)}].`
+                : `Reposition within X:[${safeLeft.toFixed(2)}, ${safeRight.toFixed(2)}] and Y:[${safeTop.toFixed(2)}, ${safeBottom.toFixed(2)}].`,
           });
         }
       }
@@ -556,6 +604,82 @@ export function auditProject(project: Project): ProjectAuditReport {
         });
       }
     }
+  }
+
+  // --------------------------------------------------------------------------
+  // 5. VISUAL DIRECTION, RETENTION & ANTI-CLICHÉ CHECKS (Storia 5.2)
+  // --------------------------------------------------------------------------
+  const propSceneMap = new Map<string, string[]>();
+  const soloHostCounts = new Map<string, number>();
+  const framingKinds = new Set<string>();
+
+  for (const { scene } of sceneSpans) {
+    framingKinds.add(scene.camera.framing);
+
+    const visibleChars = scene.layers.filter(
+      (l): l is Extract<Project["scenes"][number]["layers"][number], { type: "character" }> =>
+        l.type === "character" && l.visible,
+    );
+    if (visibleChars.length === 1) {
+      const cid = visibleChars[0]!.characterId;
+      soloHostCounts.set(cid, (soloHostCounts.get(cid) ?? 0) + 1);
+    }
+
+    const seenPropsInScene = new Set<string>();
+    for (const l of scene.layers) {
+      if (l.type === "sprite" && l.visible && l.proceduralProp && l.proceduralProp.trim()) {
+        const key = l.proceduralProp.trim().toLowerCase();
+        if (!seenPropsInScene.has(key)) {
+          seenPropsInScene.add(key);
+          const list = propSceneMap.get(key) ?? [];
+          list.push(scene.id);
+          propSceneMap.set(key, list);
+        }
+      }
+    }
+  }
+
+  for (const [propKey, sceneList] of propSceneMap.entries()) {
+    if (sceneList.length >= 3) {
+      issues.push({
+        severity: "warning",
+        category: "direction",
+        code: "repetitive_procedural_prop",
+        sceneId: sceneList[0],
+        message: `Generic proceduralProp '${propKey}' is reused across ${sceneList.length} scenes (${sceneList.join(", ")}).`,
+        suggestion:
+          "Author bespoke, topic-specific SVG art integrated into the scene atmosphere via `create_svg_asset` instead of recycling stock props (e.g. kurzgesagt_bird, earth, lightbulb).",
+      });
+    }
+  }
+
+  if (project.scenes.length >= 4) {
+    for (const [cid, count] of soloHostCounts.entries()) {
+      const ratio = count / project.scenes.length;
+      if (ratio > 0.65) {
+        const name = characterMap.get(cid)?.name ?? cid;
+        issues.push({
+          severity: "warning",
+          category: "direction",
+          code: "solo_host_monotony",
+          characterId: cid,
+          message: `Character '${name}' (${cid}) appears as the lone character in ${count}/${project.scenes.length} scenes (${Math.round(ratio * 100)}%).`,
+          suggestion:
+            "Follow Scene-First direction: drop the standing host on diagram, environment, cutaway, or object-focus beats (`characters: []`) and vary visual framing.",
+        });
+      }
+    }
+  }
+
+  if (project.scenes.length >= 5 && framingKinds.size === 1) {
+    const onlyFraming = Array.from(framingKinds)[0]!;
+    issues.push({
+      severity: "info",
+      category: "direction",
+      code: "flat_framing_variety",
+      message: `All ${project.scenes.length} scenes share identical camera.framing ('${onlyFraming}').`,
+      suggestion: "Alternate camera framing across beats (wide, medium, closeup, subject_left/right) to sustain visual retention.",
+    });
   }
 
   const errors = issues.filter((i) => i.severity === "error").length;

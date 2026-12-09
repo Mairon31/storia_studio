@@ -963,6 +963,8 @@ export class StoriaRenderer {
               [0, -borderPx],
               [0, borderPx],
               [-borderPx * 0.7, -borderPx * 0.7],
+              [borderPx * 0.7, -borderPx * 0.7],
+              [-borderPx * 0.7, borderPx * 0.7],
               [borderPx * 0.7, borderPx * 0.7],
             ] as [number, number][]) {
               const rim = new Sprite(tex);

@@ -21,7 +21,7 @@ export default defineConfig({
       {
         property: "og:description",
         content:
-          "Local-first 2D & Retro video editor with 60 FPS WebGL2 preview, 23 animation styles, 1:1 FFmpeg export, Auto Publisher (Publer/Buffer/Metricool & OAuth2), and live AI control via MCP.",
+          "Local-first 2D & Retro video editor with 60 FPS WebGL2 preview, 107 visual art styles, offline Fonts Manager, 1:1 FFmpeg export, Auto Publisher (Publer/Buffer/Metricool & OAuth2), and live AI control via MCP.",
       },
     ],
   ],
@@ -31,7 +31,7 @@ export default defineConfig({
       label: "English",
       lang: "en-US",
       description:
-        "Local-first 2D & Retro video editor with 60 FPS WebGL2 engine, 23 animation styles, Auto Publisher, and live AI control via MCP.",
+        "Local-first 2D & Retro video editor with 60 FPS WebGL2 engine, 107 visual art styles, offline Fonts Manager, Auto Publisher, and live AI control via MCP.",
       themeConfig: {
         nav: [
           { text: "Home", link: "/" },
@@ -99,7 +99,7 @@ export default defineConfig({
       lang: "es-ES",
       link: "/es/",
       description:
-        "Editor de video 2D y retro local-first con motor WebGL2 a 60 FPS, 23 estilos de animación, Auto Publisher y control en vivo por IA mediante MCP.",
+        "Editor de video 2D y retro local-first con motor WebGL2 a 60 FPS, 107 estilos de arte visual, gestor de fuentes offline, Auto Publisher y control en vivo por IA mediante MCP.",
       themeConfig: {
         nav: [
           { text: "Inicio", link: "/es/" },
@@ -167,7 +167,7 @@ export default defineConfig({
       lang: "pt-BR",
       link: "/pt/",
       description:
-        "Editor de vídeo 2D e retrô local-first com motor WebGL2 a 60 FPS, 23 estilos de animação, Auto Publisher e controle ao vivo por IA via MCP.",
+        "Editor de vídeo 2D e retrô local-first com motor WebGL2 a 60 FPS, 107 estilos de arte visual, gerenciador de fontes offline, Auto Publisher e controle ao vivo por IA via MCP.",
       themeConfig: {
         nav: [
           { text: "Início", link: "/pt/" },
@@ -235,7 +235,7 @@ export default defineConfig({
       lang: "fr-FR",
       link: "/fr/",
       description:
-        "Éditeur vidéo 2D et rétro local-first avec moteur WebGL2 à 60 FPS, 23 styles d'animation, Auto Publisher et pilotage IA en direct via MCP.",
+        "Éditeur vidéo 2D et rétro local-first avec moteur WebGL2 à 60 FPS, 107 styles d'art visuel, gestionnaire de polices hors ligne, Auto Publisher et pilotage IA en direct via MCP.",
       themeConfig: {
         nav: [
           { text: "Accueil", link: "/fr/" },

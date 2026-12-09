@@ -8,7 +8,8 @@ This guide covers the unified workspace, project covers, and core editing tools 
 
 Storia Studio separates workspace management from full-screen video editing:
 
-- **Workspace Shell Sidebar** — clean minimalist rail giving instant 1-click access to **Projects**, **Editor**, **Assets**, **AI & MCP**, **Publisher**, **Calendar**, **Analytics**, and **Accounts**.
+- **Workspace Shell Sidebar** — clean minimalist rail giving instant 1-click access to **Projects**, **Styles**, **Editor**, **Assets**, **AI & MCP**, **Publisher**, **Calendar**, **Analytics**, and **Accounts**.
+- **Dedicated Styles Overview** — browse all **107 visual art & AI direction skills** directly from the main workspace (**Flagship Storia (9)** with custom `1280×720` SVG covers and **Opuscar Film Library (98)** with search and 15-category filtering) instead of cluttering the Editor sidebar. Create a new project or inspect a style's complete art-direction brief before entering the Editor.
 - **Distraction-Free Full-Screen Editor** — whenever you open a project in the **Editor**, the Workspace sidebar **automatically hides**, giving 100% of your display to the 60 FPS WebGL2 viewport, inspector, and multi-track timeline (click **Projects** in the top bar anytime to return).
 - **Automatic Project Cover Previews** — every project card displays a real visual preview captured automatically from the WebGL2 viewport when you work in the Editor (or rendered on demand via **Thumbnail / Cover**).
 - **100% Multi-Language UI** — switch seamlessly between **English**, **Español**, **Português**, and **Français** from the top bar without losing unsaved work.
@@ -26,7 +27,7 @@ Storia Studio separates workspace management from full-screen video editing:
 | Sidebar Tab | What You Can Do |
 |---|---|
 | **Scenes** | Create, reorder, duplicate, and adjust duration, mood, transitions, and camera framing per scene. |
-| **Assets** | Import your own files (`SVG`, `PNG`, `JPG`, `WebP`, `GIF`, `MP4`/`WebM` video B-roll, audio, and `.ttf`/`.otf`/`.woff2` fonts), enable Pixel-Art (`nearest`) scaling, and open the **Live SVG Code Editor**. |
+| **Assets** | Import your own project files (`SVG`, `PNG`, `JPG`, `WebP`, `GIF`, `MP4`/`WebM` video B-roll, audio, and `.ttf`/`.otf`/`.woff`/`.woff2` fonts), enable Pixel-Art (`nearest`) scaling, and open the **Live SVG Code Editor**. For reusable cross-project fonts, use **Settings › Fonts**. |
 | **Stock & Wiki** | Search & insert **real photos, HD MP4 stock B-roll videos, portraits of real historical/public figures, Fandom wiki characters, and SFW image boards**: **Pexels** (free API key), **Pixabay** (free API key), **Wikipedia** (`ES`/`EN`/`PT`/`FR`), **Wikimedia Commons Photos**, **Fandom Wikis** (`*.fandom.com`), **Safebooru (SFW)**, and **Wallhaven (SFW)** — insert as **Polaroid/PiP card**, **Sprite**, **Background**, or **Video B-roll** with automatic `credits.txt` attribution. |
 | **Vectors** | Search and import millions of free assets (`Openverse`, `Iconify`, `Game & Pixel Art Sprites`, `OpenMoji`, `Wikimedia Commons`, and bundled SVG backgrounds). |
 | **Audio** | Import your own **Audio, SFX, and Music** (via native OS picker or drag-and-drop) and browse free libraries or **My Audio / Local**. |
@@ -36,10 +37,11 @@ Storia Studio separates workspace management from full-screen video editing:
 | **Cast** | Build articulated 2D characters with role wardrobes, hairstyles, hats, glasses, poses, auto-blink/breathing, IK, perspective 3D cast floor shadows, and GPU silhouette rim-lighting. |
 | **Subs** | Edit subtitles, import `.srt`/`.vtt`, transcribe offline with **Whisper**, and pick from 39 CapCut/Reels & Explainer presets (including **Kurzgesagt Explainer**, **Editorial Selection Box**, and **Sci-Tech Acid Lime**). |
 | **Look** | Toggle WebGL2 GPU shaders (`PSX 1998`, `Pixel Art`, `Cinematic`, `Noir`, Tilt-Shift DoF, ACES Filmic, anamorphic bloom, halation, film grain, vignette) and roll back snapshots from edit receipts. |
-| **Styles** | Switch between **28 full-pipeline animation styles** — including full-parity **Kurzgesagt Science Vector (`c2`)** (4 topic worlds Cosmos/Ocean/Biology/Energy, 8 vector science sprites including the Kurzgesagt bird, 6 data-viz shapes, `kurzgesagt_card`, and built-in `c2-kurzgesagt.md` direction guide), **HD-2D / 2.5D Diorama (`c8`)**, **True 3D Volumetric Cinema (`c9`)**, and **2D Characters in 3D World (`c10`)**. |
 
-![Animation Styles customization panel with 3D, Kurzgesagt, Anime, PSX, and Paper Cutout presets](./assets/screenshots/styles-customization.png)
-*The **Styles** panel (`3D · Kurz · Anime` filter) transforms characters, procedural backgrounds, typography, subtitles, and shaders across the entire project in one click.*
+> **Where did Styles move?** The **Styles** gallery moved out of the Editor left sidebar into its own **Styles Overview** section in the main Workspace rail (`StylesOverviewView`), featuring **9 Flagship Storia styles** and **98 Lemo-Opuscar film styles** across 15 categories.
+
+![Visual Art Styles Overview gallery with Flagship Storia and Lemo-Opuscar film styles](./assets/screenshots/styles-customization.png)
+*Explore **9 Flagship Storia art styles** and **98 Lemo-Opuscar film styles** from the dedicated **Styles** section in the main Workspace rail.*
 
 ![Character Cast panel and Inspector rig parameters](./assets/screenshots/editor-inspector-cast.png)
 *The **Cast** panel paired with the right **Inspector** lets you customize character rigs, poses, facial expressions, role outfits, normalized transform coordinates (`X`/`Y`/`Scale`/`Rotation`), parallax depth, and keyframes.*
@@ -49,7 +51,20 @@ Storia Studio separates workspace management from full-screen video editing:
 
 ---
 
-## 3. Importing Your Own Audio, SFX & Music
+## 3. Global Offline Fonts Manager (**Settings › Fonts**)
+
+Open **Settings › Fonts** (or click **`+ Fonts`** right above any font picker inside the **Inspector** or **Subtitles** panel, or open it from the Command Palette `Ctrl + K`):
+
+- **My Fonts (Local Import):** drag and drop or browse single or multi-weight font files (`.ttf`, `.otf`, `.woff2`, `.woff`, up to `15 MB` each; native picker supported on Web and Tauri Desktop). Family name, weight (`100`–`900`), and italic style are auto-detected from filenames, with optional family override and category selector. Rename families, edit categories, preview individual weights, or delete either a single weight or the entire family.
+- **Browse Free Libraries (No API Key):** search and live-preview **2,290+ free fonts** across three sources with real-time specimen text and a font-size slider:
+  - **Google Fonts** (~1,995 fonts via Fontsource API, with Google Fonts CSS2 fallback)
+  - **Fontshare** (100 free Indian Type Foundry commercial-grade fonts such as *Satoshi*, *Clash Display*, *Cabinet Grotesk*, *General Sans*, and *Switzer*)
+  - **Fontsource Open Source** (~198 OFL/MIT community fonts such as *0xProto*, *Cascadia Code*, *Monaspace Neon*, *Commit Mono*, and *Victor Mono*)
+- **100% Offline Parity:** selected weights (default Regular + Bold, up to 6 weights) are downloaded locally to `<modelsDir>/fonts/` with a `manifest.json` index (plus a 12-hour cached catalog and curated offline fallback when disconnected). Every imported or downloaded font appears immediately in `VisualFontPicker` (**Installed** filter tab, `LOCAL` / `OFFLINE` badges) and **Brand Kits**, and loads identically inside both the live WebGL2 Viewport and headless Chromium FFmpeg export.
+
+---
+
+## 4. Importing Your Own Audio, SFX & Music
 
 Open the **Audio** tab in the left sidebar:
 
@@ -69,7 +84,9 @@ Open the **Audio** tab in the left sidebar:
 
 ---
 
-## 4. Timeline, Video B-Roll & Audio Mixing
+## 5. Timeline, Video B-Roll & Audio Mixing
+
+- **Screen-Space Centered Titles & HUD Pinning:** text layers default to `parallaxDepth = 0` so centered headlines and overlays stay locked to the viewport during camera pan/zoom (with screen-space drag/snap inside the Viewport and a one-click HUD pin fix in the **Inspector** for legacy layers that still carry non-zero parallax).
 
 - **Magnetic Snap:** aligns clips, scenes, layers, markers, and subtitles to exact frames.
 - **MP4 / WebM Video B-Roll & Chroma Key:** add video layers with real-time WebGL2 green/blue-screen chroma key removal.
@@ -89,7 +106,7 @@ Open the **Audio** tab in the left sidebar:
 
 ---
 
-## 5. Essential Keyboard Shortcuts
+## 6. Essential Keyboard Shortcuts
 
 | Shortcut | Action |
 |---|---|
@@ -104,7 +121,7 @@ Open the **Audio** tab in the left sidebar:
 
 ---
 
-## 6. 1:1 MP4 Export, Covers & Auto Publishing
+## 7. 1:1 MP4 Export, Covers & Auto Publishing
 
 1. Press `Ctrl + E` or click **Export MP4** in the top bar.
 2. Choose resolution (`720p`, `1080p`, `2K`, or `4K`), FPS (`24`, `30`, `60`), and quality.

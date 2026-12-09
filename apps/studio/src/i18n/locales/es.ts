@@ -73,7 +73,7 @@ export const es = {
   },
   home: {
     welcomeTitle: "Tu estudio local de video 2D y Retro",
-    welcomeSubtitle: "Vista previa WebGL2 60 FPS · 23 estilos de animación · Exportación 1:1 FFmpeg · Control IA vía MCP",
+    welcomeSubtitle: "Vista previa WebGL2 60 FPS · 107 estilos y skills de arte · Exportación 1:1 FFmpeg · Control IA vía MCP",
     newProject: "Nuevo proyecto",
     importProject: "Importar .storia / JSON",
     quickStart: "Comenzar un proyecto",
@@ -157,6 +157,7 @@ export const es = {
       tts: "Ajustes de TTS",
       ttsHub: "Hub de Modelos TTS",
       apis: "APIs y Credenciales",
+      fonts: "Fuentes",
       libraries: "Librerías",
       packs: "Packs de Comunidad",
       network: "Red Local (LAN)",

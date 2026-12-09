@@ -10,6 +10,7 @@ import {
   Layers,
   Monitor,
   Moon,
+  Palette,
   Send,
   Settings,
   Smartphone,
@@ -38,6 +39,7 @@ interface NavItem {
 
 const WORKSPACE_NAV_ITEMS: NavItem[] = [
   { id: "home", label: "Projects", shortLabel: "Projects", group: "studio", icon: <FolderKanban size={15} /> },
+  { id: "styles", label: "Styles", shortLabel: "Styles", group: "studio", icon: <Palette size={15} /> },
   { id: "assets", label: "Assets", shortLabel: "Assets", group: "studio", icon: <Layers size={15} /> },
   { id: "ai", label: "AI & MCP", shortLabel: "AI", group: "studio", icon: <Bot size={15} /> },
   { id: "publisher", label: "Publisher", shortLabel: "Publish", group: "distribution", icon: <Send size={15} /> },

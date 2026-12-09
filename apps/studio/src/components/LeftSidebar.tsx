@@ -9,7 +9,6 @@ import {
   History,
   Image as ImageIcon,
   Music,
-  Palette,
   Plus,
   RotateCcw,
   Shapes,
@@ -38,7 +37,6 @@ import {
   readDroppedFiles,
 } from "../lib/mediaPicker";
 import { LeftTab, useStudioStore } from "../store/useStudioStore";
-import { AnimationStylesPanel } from "./AnimationStylesPanel";
 import { AudioLibraryPanel } from "./AudioLibraryPanel";
 import { EffectsLibraryPanel } from "./EffectsLibraryPanel";
 import { RealMediaLibraryPanel } from "./RealMediaLibraryPanel";
@@ -60,7 +58,6 @@ const TABS: { id: LeftTab; labelKey: string; icon: React.ReactNode }[] = [
   { id: "cast", labelKey: "sidebar.cast", icon: <Users size={15} /> },
   { id: "subtitles", labelKey: "sidebar.subtitles", icon: <Captions size={15} /> },
   { id: "fx", labelKey: "sidebar.fx", icon: <SlidersHorizontal size={15} /> },
-  { id: "styles", labelKey: "sidebar.styles", icon: <Palette size={15} /> },
 ];
 
 export interface LeftSidebarProps {
@@ -969,8 +966,6 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({ embedded = false, hide
             </div>
           </div>
         )}
-
-        {activeTab === "styles" && <AnimationStylesPanel />}
       </div>
     </Wrapper>
   );

@@ -28,6 +28,7 @@ import {
   Sparkles,
   Sun,
   Trash2,
+  Type,
   Volume2,
   Wifi,
   X,
@@ -44,6 +45,7 @@ import { useStudioStore } from "../store/useStudioStore";
 import { CommunityPacksSettingsPanel } from "./CommunityPacksSettingsPanel";
 import { ConnectivitySettingsPanel } from "./ConnectivitySettingsPanel";
 import { CreditsSettingsPanel } from "./CreditsSettingsPanel";
+import { FontsSettingsPanel } from "./FontsSettingsPanel";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { LibrariesSettingsPanel } from "./LibrariesSettingsPanel";
 import { ProvidersSettingsPanel } from "./ProvidersSettingsPanel";
@@ -62,6 +64,7 @@ type SettingsSection =
   | "tts"
   | "tts_hub"
   | "apis"
+  | "fonts"
   | "libraries"
   | "community_packs"
   | "network"
@@ -98,6 +101,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: "tts", labelKey: "settings.sections.tts", icon: <AudioLines size={13} /> },
       { id: "tts_hub", labelKey: "settings.sections.ttsHub", icon: <Sparkles size={13} /> },
       { id: "apis", labelKey: "settings.sections.apis", icon: <KeyRound size={13} /> },
+      { id: "fonts", labelKey: "settings.sections.fonts", icon: <Type size={13} /> },
       { id: "libraries", labelKey: "settings.sections.libraries", icon: <Shapes size={13} /> },
       { id: "community_packs", labelKey: "settings.sections.packs", icon: <Package size={13} /> },
     ],
@@ -1215,6 +1219,8 @@ export const AppSettingsModal: React.FC = () => {
             {/* 9. APIS Y CREDENCIALES (SEPARADO)                             */}
             {/* ============================================================= */}
             {section === "apis" && <ProvidersSettingsPanel mode="apis" />}
+
+            {section === "fonts" && <FontsSettingsPanel />}
 
             {section === "libraries" && <LibrariesSettingsPanel />}
 

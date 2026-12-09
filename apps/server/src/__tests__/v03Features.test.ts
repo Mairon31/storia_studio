@@ -557,38 +557,16 @@ describe("@storia/server — v0.3.0 Pro Suite (Brand Kits, Portable .storia, Com
     expect(p7.subtitles.style.keywordFx).toBe("selection_box");
   });
 
-  it("supports 2.5D Diorama (c8), True 3D Volumetric (c9), and 2D-Characters-in-3D-World (c10) styles, 3D worlds, transitions, and 3D camera FX", async () => {
-    // 1. Apply c8_diorama_25d and verify boosted parallax + diorama_25d_stage + parallax_wipe_25d
-    const resC8 = await app.inject({
+  it("supports 3D Clay (c1), Cozy Storytelling (a4), and Historical Cartoon (a5) styles, 3D motion, transitions, and 3D camera FX", async () => {
+    // 1. Apply c1_stylized_3d with 3D orbital camera & anamorphic bloom
+    const resC1 = await app.inject({
       method: "POST",
       url: `/api/projects/${projectId}/operations`,
       payload: {
         operations: [
           {
             op: "project.applyAnimationStyle",
-            styleId: "c8_diorama_25d",
-            updateBackgrounds: true,
-            updateSubtitles: true,
-            updateTransitions: true,
-          },
-        ],
-      },
-    });
-    expect(resC8.statusCode).toBe(200);
-    const p8 = resC8.json().project;
-    expect(p8.animationStyle).toBe("c8_diorama_25d");
-    expect(p8.scenes[0].camera.parallaxStrength).toBeGreaterThanOrEqual(1.5);
-    expect(p8.scenes[0].transitionOut.type).toBe("parallax_wipe_25d");
-
-    // 2. Apply c9_true_3d with 3D orbital camera & depth_zoom_3d transition
-    const resC9 = await app.inject({
-      method: "POST",
-      url: `/api/projects/${projectId}/operations`,
-      payload: {
-        operations: [
-          {
-            op: "project.applyAnimationStyle",
-            styleId: "c9_true_3d",
+            styleId: "c1_stylized_3d",
             updateBackgrounds: true,
             updateSubtitles: true,
             updateTransitions: true,
@@ -624,20 +602,41 @@ describe("@storia/server — v0.3.0 Pro Suite (Brand Kits, Portable .storia, Com
         ],
       },
     });
-    expect(resC9.statusCode).toBe(200);
-    const p9 = resC9.json().project;
-    expect(p9.animationStyle).toBe("c9_true_3d");
-    expect(p9.scenes[0].transitionOut.type).toBe("depth_zoom_3d");
+    expect(resC1.statusCode).toBe(200);
+    const p1 = resC1.json().project;
+    expect(p1.animationStyle).toBe("c1_stylized_3d");
+    expect(p1.scenes[0].transitionOut.type).toBe("zoom_through");
 
-    // 3. Apply c10_hybrid_2d3d + switch 3D world + add 3D enter/loop motion + volumetric_fog
-    const resC10 = await app.inject({
+    // 2. Apply a4_cozy and verify warm dissolve transition + Nunito subtitles
+    const resA4 = await app.inject({
       method: "POST",
       url: `/api/projects/${projectId}/operations`,
       payload: {
         operations: [
           {
             op: "project.applyAnimationStyle",
-            styleId: "c10_hybrid_2d3d",
+            styleId: "a4_cozy",
+            updateBackgrounds: true,
+            updateSubtitles: true,
+            updateTransitions: true,
+          },
+        ],
+      },
+    });
+    expect(resA4.statusCode).toBe(200);
+    const p4 = resA4.json().project;
+    expect(p4.animationStyle).toBe("a4_cozy");
+    expect(p4.scenes[0].transitionOut.type).toBe("dissolve");
+
+    // 3. Apply a5_historical + 3D enter/loop motion + volumetric_fog
+    const resA5 = await app.inject({
+      method: "POST",
+      url: `/api/projects/${projectId}/operations`,
+      payload: {
+        operations: [
+          {
+            op: "project.applyAnimationStyle",
+            styleId: "a5_historical",
             updateBackgrounds: true,
             updateSubtitles: true,
             updateTransitions: true,
@@ -679,27 +678,31 @@ describe("@storia/server — v0.3.0 Pro Suite (Brand Kits, Portable .storia, Com
         ],
       },
     });
-    expect(resC10.statusCode).toBe(200);
-    const p10 = resC10.json().project;
-    expect(p10.animationStyle).toBe("c10_hybrid_2d3d");
-    expect(p10.scenes[0].transitionOut.type).toBe("dof_blur_cross");
-    expect(p10.scenes[0].layers.some((l: { id: string }) => l.id === "spr_lantern_3d")).toBe(true);
+    expect(resA5.statusCode).toBe(200);
+    const p5 = resA5.json().project;
+    expect(p5.animationStyle).toBe("a5_historical");
+    expect(p5.scenes[0].transitionOut.type).toBe("film_burn");
+    expect(p5.scenes[0].layers.some((l: { id: string }) => l.id === "spr_lantern_3d")).toBe(true);
   });
 
-  it("integrates full Kurzgesagt video-skill parity: c2-kurzgesagt.md guide, kurzgesagt_clean subtitles, 4 topic worlds, 6 data-viz shapes, 8 vector sprites, and kurzgesagt_card", async () => {
-    // 1. Built-in Kurzgesagt direction guide must always be listed and served cleanly
+  it("integrates upgraded Kurzgesagt anti-cliché skill (kurzgesagt.md + c2-kurzgesagt.md alias), kurzgesagt_clean subtitles, topic worlds, data-viz shapes, and kurzgesagt_card", async () => {
+    // 1. Built-in Kurzgesagt & Storia Editorial direction skills must always be listed and served cleanly
     const stylesRes = await app.inject({ method: "GET", url: "/api/director/styles" });
     expect(stylesRes.statusCode).toBe(200);
     const stylesBody = stylesRes.json();
-    expect(stylesBody.guides).toContain("c2-kurzgesagt.md");
+    expect(stylesBody.guides).toContain("kurzgesagt.md");
+    expect(stylesBody.guides).toContain("storia-editorial.md");
 
     const guideRes = await app.inject({ method: "GET", url: "/api/director/guides/c2-kurzgesagt.md" });
     expect(guideRes.statusCode).toBe(200);
     const guide = guideRes.json();
-    expect(guide.filename).toBe("c2-kurzgesagt.md");
-    expect(guide.content).toContain("#1a1a2e");
+    expect(guide.filename).toBe("kurzgesagt.md");
+    expect(guide.content).toContain("create_svg_asset");
     expect(guide.content).toContain("kurzgesagt_bird");
-    expect(guide.content).toContain("force_arrow");
+
+    const storiaGuideRes = await app.inject({ method: "GET", url: "/api/director/guides/storia-editorial.md" });
+    expect(storiaGuideRes.statusCode).toBe(200);
+    expect(storiaGuideRes.json().content).toContain("Storia");
 
     // 2. Apply c2_kurzgesagt and add Kurzgesagt worlds, data-viz shapes, card, and vector sprites
     const kzRes = await app.inject({

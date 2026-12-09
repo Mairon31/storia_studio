@@ -1,8 +1,13 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, Loader2, Palette, Plus, Sparkles, Trash2, X } from "lucide-react";
-import { ANIMATION_STYLE_LIST, SUBTITLE_STYLE_PRESETS } from "@storia/schema";
+import {
+  FLAGSHIP_ANIMATION_STYLE_LIST,
+  normalizeAnimationStyleId,
+  OPUSCAR_ANIMATION_STYLE_LIST,
+  SUBTITLE_STYLE_PRESETS,
+} from "@storia/schema";
 import { BrandKit, BrandKitInput, studioApi } from "../lib/api";
-import { GOOGLE_FONT_PRESETS } from "../lib/fonts";
+import { GOOGLE_FONT_PRESETS, useInstalledFonts } from "../lib/fonts";
 import { useStudioStore } from "../store/useStudioStore";
 import { tx, useUiText } from "../i18n";
 
@@ -13,6 +18,18 @@ export const BrandKitsModal: React.FC = () => {
   const project = useStudioStore((s) => s.project);
   const setProjectFromRemote = useStudioStore((s) => s.setProjectFromRemote);
   const setBusyNotice = useStudioStore((s) => s.setBusyNotice);
+  const installedFonts = useInstalledFonts();
+  const customFontFamilies = useMemo(() => {
+    const presetLower = new Set(GOOGLE_FONT_PRESETS.map((f) => f.toLowerCase()));
+    const set = new Set<string>();
+    for (const sf of installedFonts) {
+      if (sf.source === "bundled" || !sf.family?.trim()) continue;
+      if (!presetLower.has(sf.family.trim().toLowerCase())) {
+        set.add(sf.family.trim());
+      }
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [installedFonts]);
 
   const [kits, setKits] = useState<BrandKit[]>([]);
   const [loading, setLoading] = useState(false);
@@ -69,7 +86,7 @@ export const BrandKitsModal: React.FC = () => {
     setTextColor(project.subtitles.style.color || "#ffffff");
     setStrokeColor(project.subtitles.style.strokeColor || "#0a0d16");
     setFontFamily(project.subtitles.style.fontFamily || "Figtree");
-    setAnimationStyle(project.animationStyle ?? "storia_editorial");
+    setAnimationStyle(normalizeAnimationStyleId(project.animationStyle));
     setAspectRatio(
       project.canvas.aspectRatio === "16:9" || project.canvas.aspectRatio === "1:1"
         ? project.canvas.aspectRatio
@@ -89,7 +106,7 @@ export const BrandKitsModal: React.FC = () => {
     setStrokeColor(kit.palette.stroke);
     setFontFamily(kit.fontFamily);
     setHeadingFont(kit.headingFont);
-    setAnimationStyle(kit.animationStyle);
+    setAnimationStyle(normalizeAnimationStyleId(kit.animationStyle));
     setSubtitlePresetId(kit.subtitlePresetId);
     setAspectRatio(kit.aspectRatio === "16:9" || kit.aspectRatio === "1:1" ? kit.aspectRatio : "9:16");
     setFps(kit.fps);
@@ -332,21 +349,41 @@ export const BrandKitsModal: React.FC = () => {
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
                 {tx("Estilo de Animación")}{" "}<select className="studio-input" value={animationStyle} onChange={(e) => setAnimationStyle(e.target.value)}>
-                  {ANIMATION_STYLE_LIST.map((st) => (
-                    <option key={st.id} value={st.id} style={{ background: "#14161c", color: "#f3f4f6" }}>
-                      {tx(st.name)}
-                    </option>
-                  ))}
+                  <optgroup label={`${tx("Insignia Storia")} (${FLAGSHIP_ANIMATION_STYLE_LIST.length})`} style={{ background: "#14161c", color: "#94a3b8" }}>
+                    {FLAGSHIP_ANIMATION_STYLE_LIST.map((st) => (
+                      <option key={st.id} value={st.id} style={{ background: "#14161c", color: "#f3f4f6" }}>
+                        {st.code} · {st.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label={`${tx("Opuscar Film Library")} (${OPUSCAR_ANIMATION_STYLE_LIST.length})`} style={{ background: "#14161c", color: "#94a3b8" }}>
+                    {OPUSCAR_ANIMATION_STYLE_LIST.map((st) => (
+                      <option key={st.id} value={st.id} style={{ background: "#14161c", color: "#f3f4f6" }}>
+                        {st.code} · {st.name}
+                      </option>
+                    ))}
+                  </optgroup>
                 </select>
               </label>
 
               <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
                 {tx("Fuente principal")}{" "}<select className="studio-input" value={fontFamily} onChange={(e) => setFontFamily(e.target.value)}>
-                  {GOOGLE_FONT_PRESETS.map((f) => (
-                    <option key={f} value={f} style={{ background: "#14161c", color: "#f3f4f6" }}>
-                      {f}
-                    </option>
-                  ))}
+                  {customFontFamilies.length > 0 && (
+                    <optgroup label={tx("Mis fuentes instaladas")}>
+                      {customFontFamilies.map((f) => (
+                        <option key={`custom-${f}`} value={f} style={{ background: "#14161c", color: "#f3f4f6" }}>
+                          {f}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <optgroup label={tx("Catálogo estándar")}>
+                    {GOOGLE_FONT_PRESETS.map((f) => (
+                      <option key={f} value={f} style={{ background: "#14161c", color: "#f3f4f6" }}>
+                        {f}
+                      </option>
+                    ))}
+                  </optgroup>
                 </select>
               </label>
 
@@ -387,11 +424,22 @@ export const BrandKitsModal: React.FC = () => {
 
               <label className="flex flex-col gap-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
                 {tx("Fuente titulares")}{" "}<select className="studio-input" value={headingFont} onChange={(e) => setHeadingFont(e.target.value)}>
-                  {GOOGLE_FONT_PRESETS.map((f) => (
-                    <option key={f} value={f} style={{ background: "#14161c", color: "#f3f4f6" }}>
-                      {f}
-                    </option>
-                  ))}
+                  {customFontFamilies.length > 0 && (
+                    <optgroup label={tx("Mis fuentes instaladas")}>
+                      {customFontFamilies.map((f) => (
+                        <option key={`custom-h-${f}`} value={f} style={{ background: "#14161c", color: "#f3f4f6" }}>
+                          {f}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <optgroup label={tx("Catálogo estándar")}>
+                    {GOOGLE_FONT_PRESETS.map((f) => (
+                      <option key={f} value={f} style={{ background: "#14161c", color: "#f3f4f6" }}>
+                        {f}
+                      </option>
+                    ))}
+                  </optgroup>
                 </select>
               </label>
             </div>

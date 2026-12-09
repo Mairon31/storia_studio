@@ -1,0 +1,367 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <linearGradient id="st-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0b0f1c"/>
+      <stop offset="52%" stop-color="#18223d"/>
+      <stop offset="82%" stop-color="#2c3054"/>
+      <stop offset="100%" stop-color="#473452"/>
+    </linearGradient>
+    <radialGradient id="st-horizon" cx="50%" cy="74%" r="55%">
+      <stop offset="0%" stop-color="#f7c8d6" stop-opacity="0.38"/>
+      <stop offset="48%" stop-color="#c97b96" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#121622" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="st-lamp-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffe787" stop-opacity="0.72"/>
+      <stop offset="32%" stop-color="#ffd447" stop-opacity="0.28"/>
+      <stop offset="72%" stop-color="#f59e0b" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#ffd447" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="st-moon" cx="42%" cy="38%" r="58%">
+      <stop offset="0%" stop-color="#fff8dc"/>
+      <stop offset="68%" stop-color="#f5e3ba"/>
+      <stop offset="100%" stop-color="#d4b98c"/>
+    </radialGradient>
+    <linearGradient id="st-arch" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#171d30"/>
+      <stop offset="100%" stop-color="#0c101b"/>
+    </linearGradient>
+    <linearGradient id="st-desk" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#5d4234"/>
+      <stop offset="14%" stop-color="#452f25"/>
+      <stop offset="100%" stop-color="#231712"/>
+    </linearGradient>
+    <linearGradient id="st-map" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f5e9cf"/>
+      <stop offset="100%" stop-color="#d9c39a"/>
+    </linearGradient>
+    <linearGradient id="st-floor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1b2033"/>
+      <stop offset="100%" stop-color="#0a0d16"/>
+    </linearGradient>
+    <linearGradient id="st-cone" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="#ffd447" stop-opacity="0.28"/>
+      <stop offset="65%" stop-color="#ffd447" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#ffd447" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="st-vignette" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#05070e" stop-opacity="0.34"/>
+      <stop offset="35%" stop-color="#05070e" stop-opacity="0"/>
+      <stop offset="72%" stop-color="#05070e" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#05070e" stop-opacity="0.52"/>
+    </linearGradient>
+    <filter id="st-blur" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="8"/>
+    </filter>
+    <filter id="st-soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="2.5"/>
+    </filter>
+    <clipPath id="st-window-clip">
+      <path d="M 210 500 L 210 280 A 430 245 0 0 1 1070 280 L 1070 500 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Plane 0: Deep Observatory Interior Wall -->
+  <rect width="1280" height="720" fill="#0f1422"/>
+  <rect x="0" y="0" width="1280" height="720" fill="url(#st-arch)"/>
+
+  <!-- Plane 1: Panoramic Observatory Window (Parallax 0.45) -->
+  <g clip-path="url(#st-window-clip)">
+    <rect x="200" y="25" width="880" height="480" fill="url(#st-sky)"/>
+    <rect x="200" y="25" width="880" height="480" fill="url(#st-horizon)"/>
+
+    <!-- Crisp 4-point celestial stars -->
+    <g fill="#fff8df">
+      <circle cx="312" cy="142" r="2.2" opacity="0.9"/>
+      <circle cx="388" cy="112" r="1.5" opacity="0.65"/>
+      <circle cx="465" cy="168" r="1.8" opacity="0.8"/>
+      <circle cx="535" cy="96" r="2.5" opacity="0.95"/>
+      <circle cx="622" cy="138" r="1.4" opacity="0.6"/>
+      <circle cx="718" cy="88" r="2.1" opacity="0.85"/>
+      <circle cx="792" cy="154" r="1.6" opacity="0.7"/>
+      <circle cx="888" cy="122" r="2.4" opacity="0.9"/>
+      <circle cx="964" cy="176" r="1.7" opacity="0.75"/>
+      <circle cx="420" cy="215" r="1.3" opacity="0.5"/>
+      <circle cx="660" cy="186" r="1.5" opacity="0.6"/>
+      <circle cx="845" cy="204" r="1.4" opacity="0.55"/>
+      <path d="M 535 84 L 537 94 L 547 96 L 537 98 L 535 108 L 533 98 L 523 96 L 533 94 Z" opacity="0.9"/>
+      <path d="M 888 112 L 889.6 120.4 L 898 122 L 889.6 123.6 L 888 132 L 886.4 123.6 L 878 122 L 886.4 120.4 Z" opacity="0.85"/>
+    </g>
+
+    <!-- Luminous Moon with atmospheric halo -->
+    <circle cx="775" cy="185" r="96" fill="#ffd447" opacity="0.11" filter="url(#st-blur)"/>
+    <circle cx="775" cy="185" r="52" fill="url(#st-moon)"/>
+    <circle cx="759" cy="174" r="9" fill="#d9c196" opacity="0.45"/>
+    <circle cx="792" cy="198" r="12" fill="#ceb386" opacity="0.38"/>
+    <circle cx="783" cy="166" r="5" fill="#d9c196" opacity="0.35"/>
+
+    <!-- Thin rose-blush dusk cloud ribbons -->
+    <path d="M 240 278 Q 360 256 490 272 Q 560 282 640 270 L 640 286 L 240 286 Z" fill="#f7c8d6" opacity="0.16"/>
+    <path d="M 670 254 Q 820 236 990 256 Q 1030 260 1070 250 L 1070 268 L 670 268 Z" fill="#f7c8d6" opacity="0.14"/>
+
+    <!-- Distant mountain range -->
+    <path d="M 190 430 L 310 318 L 415 362 L 540 296 L 675 352 L 800 302 L 945 356 L 1090 312 L 1090 505 L 190 505 Z" fill="#1c2340"/>
+    <!-- Mid mountain ridge -->
+    <path d="M 190 450 L 290 375 L 395 408 L 510 364 L 620 404 L 745 355 L 875 398 L 1010 352 L 1090 388 L 1090 505 L 190 505 Z" fill="#141a30"/>
+
+    <!-- Editorial city skyline silhouettes with tiny warm lit windows -->
+    <g fill="#0d1222">
+      <rect x="230" y="385" width="46" height="120"/>
+      <rect x="284" y="360" width="54" height="145"/>
+      <rect x="348" y="395" width="38" height="110"/>
+      <path d="M 412 410 L 434 352 L 456 410 L 456 505 L 412 505 Z"/>
+      <rect x="468" y="388" width="60" height="117"/>
+      <rect x="752" y="378" width="50" height="127"/>
+      <path d="M 818 505 L 818 395 A 34 34 0 0 1 886 395 L 886 505 Z"/>
+      <rect x="898" y="368" width="44" height="137"/>
+      <rect x="952" y="386" width="68" height="119"/>
+    </g>
+    <g fill="#ffd447" opacity="0.72">
+      <rect x="296" y="378" width="6" height="8" rx="1"/>
+      <rect x="314" y="378" width="6" height="8" rx="1"/>
+      <rect x="296" y="400" width="6" height="8" rx="1"/>
+      <rect x="484" y="406" width="7" height="7" rx="1"/>
+      <rect x="504" y="406" width="7" height="7" rx="1"/>
+      <rect x="766" y="394" width="6" height="8" rx="1"/>
+      <rect x="782" y="414" width="6" height="8" rx="1"/>
+      <rect x="910" y="386" width="6" height="9" rx="1"/>
+      <rect x="968" y="406" width="8" height="7" rx="1"/>
+      <rect x="988" y="406" width="8" height="7" rx="1"/>
+    </g>
+
+    <!-- Delicate astronomical orbital arc lines across the twilight glass -->
+    <g fill="none" stroke="#4ce6c8" stroke-width="1.4" opacity="0.22">
+      <ellipse cx="640" cy="270" rx="285" ry="118" transform="rotate(-11 640 270)"/>
+      <ellipse cx="640" cy="270" rx="190" ry="78" transform="rotate(14 640 270)"/>
+      <circle cx="640" cy="270" r="142" stroke="#ffd447" stroke-dasharray="6 8"/>
+    </g>
+
+    <!-- Observatory window mullions -->
+    <g stroke="#0a0d16" stroke-width="8" fill="none">
+      <line x1="640" y1="30" x2="640" y2="500"/>
+      <line x1="425" y1="68" x2="425" y2="500"/>
+      <line x1="855" y1="68" x2="855" y2="500"/>
+      <line x1="205" y1="276" x2="1075" y2="276"/>
+      <line x1="205" y1="418" x2="1075" y2="418"/>
+    </g>
+    <g stroke="#2a3556" stroke-width="2" fill="none" opacity="0.65">
+      <line x1="643" y1="30" x2="643" y2="500"/>
+      <line x1="428" y1="68" x2="428" y2="500"/>
+      <line x1="858" y1="68" x2="858" y2="500"/>
+    </g>
+  </g>
+
+  <!-- Arched Window Stone/Iron Frame -->
+  <path d="M 210 500 L 210 280 A 430 245 0 0 1 1070 280 L 1070 500 Z" fill="none" stroke="#080b12" stroke-width="20"/>
+  <path d="M 210 500 L 210 280 A 430 245 0 0 1 1070 280 L 1070 500 Z" fill="none" stroke="#2c3759" stroke-width="4"/>
+
+  <!-- Side Bookshelves (Architectural Midground Depth) -->
+  <g stroke="#0a0d16" stroke-width="3">
+    <rect x="44" y="130" width="132" height="440" rx="4" fill="#151929"/>
+    <rect x="1104" y="130" width="132" height="440" rx="4" fill="#151929"/>
+    <!-- Left books -->
+    <rect x="58" y="182" width="16" height="62" rx="2" fill="#3a4c7a"/>
+    <rect x="76" y="192" width="14" height="52" rx="2" fill="#8b3a4a"/>
+    <rect x="92" y="176" width="18" height="68" rx="2" fill="#2c6970"/>
+    <rect x="112" y="188" width="15" height="56" rx="2" fill="#b3883e"/>
+    <rect x="129" y="198" width="18" height="46" rx="2" fill="#46516e"/>
+    <line x1="44" y1="246" x2="176" y2="246" stroke="#29314a" stroke-width="6"/>
+    <rect x="62" y="294" width="20" height="58" rx="2" fill="#6d435a"/>
+    <rect x="85" y="304" width="14" height="48" rx="2" fill="#345675"/>
+    <rect x="102" y="286" width="16" height="66" rx="2" fill="#c28e3d"/>
+    <circle cx="144" cy="332" r="18" fill="#2d7d74"/>
+    <line x1="44" y1="354" x2="176" y2="354" stroke="#29314a" stroke-width="6"/>
+    <!-- Right books -->
+    <rect x="1118" y="186" width="18" height="58" rx="2" fill="#2c6970"/>
+    <rect x="1138" y="174" width="15" height="70" rx="2" fill="#b3883e"/>
+    <rect x="1156" y="194" width="17" height="50" rx="2" fill="#47557a"/>
+    <rect x="1176" y="182" width="18" height="62" rx="2" fill="#7d3b4e"/>
+    <line x1="1104" y1="246" x2="1236" y2="246" stroke="#29314a" stroke-width="6"/>
+    <rect x="1122" y="296" width="16" height="56" rx="2" fill="#3a4c7a"/>
+    <rect x="1142" y="286" width="20" height="66" rx="2" fill="#8b4d3e"/>
+    <rect x="1166" y="302" width="16" height="50" rx="2" fill="#315f63"/>
+    <line x1="1104" y1="354" x2="1236" y2="354" stroke="#29314a" stroke-width="6"/>
+  </g>
+
+  <!-- Floor -->
+  <rect x="0" y="500" width="1280" height="220" fill="url(#st-floor)"/>
+  <line x1="0" y1="500" x2="1280" y2="500" stroke="#080a11" stroke-width="6"/>
+
+  <!-- Warm Hanging Brass Observatory Lamp + Volumetric Light Cone -->
+  <line x1="640" y1="0" x2="640" y2="146" stroke="#0a0d16" stroke-width="6"/>
+  <path d="M 640 164 L 365 565 L 915 565 Z" fill="url(#st-cone)"/>
+  <circle cx="640" cy="186" r="175" fill="url(#st-lamp-glow)"/>
+  <path d="M 594 176 Q 640 132 686 176 Z" fill="#c99636" stroke="#0a0d16" stroke-width="4" stroke-linejoin="round"/>
+  <ellipse cx="640" cy="176" rx="46" ry="9" fill="#ffe787" stroke="#0a0d16" stroke-width="3"/>
+
+  <!-- Ground Contact Shadows beneath characters & desk -->
+  <ellipse cx="640" cy="645" rx="340" ry="30" fill="#05070d" opacity="0.65"/>
+
+  <!-- Plane 2: Left Character — Woman Historian (authentic Storia 5.2 wardrobe proportions!) -->
+  <g transform="translate(432, 315)">
+    <!-- Back hair (bob) -->
+    <path d="M -42 -28 Q -52 18 -38 56 L 38 56 Q 52 18 42 -28 Q 0 -72 -42 -28 Z" fill="#5e2e24" stroke="#0a0d16" stroke-width="4"/>
+    <!-- Left arm gesturing toward map -->
+    <g>
+      <path d="M 32 76 L 88 122 L 138 144" fill="none" stroke="#0a0d16" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M 32 76 L 88 122 L 138 144" fill="none" stroke="#24626a" stroke-width="19" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="144" cy="146" r="11" fill="#e6b894" stroke="#0a0d16" stroke-width="3.2"/>
+    </g>
+    <!-- Tailored Teal Jacket / Editorial Dress -->
+    <path d="M -36 62 L 36 62 L 48 212 L -48 212 Z" fill="#2c7680" stroke="#0a0d16" stroke-width="4" stroke-linejoin="round"/>
+    <!-- Shadow plane on left side of jacket (lit from right-center lamp!) -->
+    <path d="M -36 62 L -6 62 L -12 212 L -48 212 Z" fill="#1d5159" opacity="0.72"/>
+    <!-- Cream collar & golden necklace -->
+    <polygon points="-16,62 0,104 16,62" fill="#f3ebd8" stroke="#0a0d16" stroke-width="3"/>
+    <path d="M -18 68 Q 0 84 18 68" fill="none" stroke="#ffd447" stroke-width="3.5" stroke-linecap="round"/>
+    <!-- Belt & brass buckle -->
+    <rect x="-42" y="156" width="84" height="14" rx="2" fill="#ffd447" stroke="#0a0d16" stroke-width="3"/>
+    <rect x="-10" y="154" width="20" height="18" rx="2" fill="#b88424" stroke="#0a0d16" stroke-width="2.5"/>
+    <!-- Right arm holding journal edge -->
+    <path d="M -32 76 L -54 140 L -22 178" fill="none" stroke="#0a0d16" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M -32 76 L -54 140 L -22 178" fill="none" stroke="#205961" stroke-width="19" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="-18" cy="182" r="11" fill="#e6b894" stroke="#0a0d16" stroke-width="3.2"/>
+    <!-- Neck -->
+    <rect x="-11" y="38" width="22" height="28" rx="6" fill="#d9a57e" stroke="#0a0d16" stroke-width="3.5"/>
+    <!-- Ears + gold earrings -->
+    <circle cx="-35" cy="4" r="8" fill="#e6b894" stroke="#0a0d16" stroke-width="3"/>
+    <circle cx="35" cy="4" r="8" fill="#e6b894" stroke="#0a0d16" stroke-width="3"/>
+    <circle cx="-36" cy="14" r="4" fill="#ffd447" stroke="#0a0d16" stroke-width="1.8"/>
+    <circle cx="36" cy="14" r="4" fill="#ffd447" stroke="#0a0d16" stroke-width="1.8"/>
+    <!-- Head -->
+    <rect x="-34" y="-44" width="68" height="88" rx="33" fill="#e6b894" stroke="#0a0d16" stroke-width="4"/>
+    <!-- Warm key-light rim from center lamp -->
+    <path d="M 14 -40 A 32 42 0 0 1 14 40" fill="none" stroke="#ffe7a3" stroke-width="4" opacity="0.55"/>
+    <!-- Round editorial glasses -->
+    <circle cx="-13" cy="-2" r="12" fill="#ffffff" fill-opacity="0.14" stroke="#0a0d16" stroke-width="3"/>
+    <circle cx="15" cy="-2" r="12" fill="#ffffff" fill-opacity="0.14" stroke="#0a0d16" stroke-width="3"/>
+    <line x1="-1" y1="-2" x2="3" y2="-2" stroke="#0a0d16" stroke-width="3"/>
+    <!-- Expressive eyes looking right toward companion/astrolabe -->
+    <circle cx="-11" cy="-2" r="4.2" fill="#0a0d16"/>
+    <circle cx="17" cy="-2" r="4.2" fill="#0a0d16"/>
+    <circle cx="-9.5" cy="-3.5" r="1.4" fill="#ffffff"/>
+    <circle cx="18.5" cy="-3.5" r="1.4" fill="#ffffff"/>
+    <!-- Brows, subtle blush, nose, warm smile -->
+    <path d="M -22 -18 Q -13 -22 -4 -17" fill="none" stroke="#3c1b14" stroke-width="3" stroke-linecap="round"/>
+    <path d="M 6 -17 Q 15 -22 24 -18" fill="none" stroke="#3c1b14" stroke-width="3" stroke-linecap="round"/>
+    <ellipse cx="-20" cy="10" rx="6" ry="3.5" fill="#e07a7a" opacity="0.34"/>
+    <ellipse cx="22" cy="10" rx="6" ry="3.5" fill="#e07a7a" opacity="0.34"/>
+    <path d="M 3 0 L 5 10 L 0 11" fill="none" stroke="#b5805d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M -8 21 Q 3 30 14 21" fill="none" stroke="#0a0d16" stroke-width="3" stroke-linecap="round"/>
+    <!-- Front parted hair bangs -->
+    <path d="M -36 -18 Q -12 -32 0 -46 Q 16 -24 37 -14 Q 36 -54 0 -58 Q -38 -54 -36 -18 Z" fill="#72392d" stroke="#0a0d16" stroke-width="3.6"/>
+  </g>
+
+  <!-- Plane 2: Right Character — Man Narrator (matching Storia showcase collared shirt!) -->
+  <g transform="translate(848, 305)">
+    <!-- Reaching right arm pointing to star chart -->
+    <path d="M -36 82 L -94 128 L -146 150" fill="none" stroke="#0a0d16" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M -36 82 L -94 128 L -146 150" fill="none" stroke="#355585" stroke-width="21" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="-152" cy="152" r="11.5" fill="#d9a176" stroke="#0a0d16" stroke-width="3.2"/>
+    <!-- Collared Slate-Blue Button Shirt -->
+    <rect x="-42" y="66" width="84" height="150" rx="14" fill="#3a5e94" stroke="#0a0d16" stroke-width="4"/>
+    <!-- Shadow plane on right side (away from center lamp) -->
+    <path d="M 10 66 L 28 66 Q 42 66 42 80 L 42 216 L 10 216 Z" fill="#263f66" opacity="0.72"/>
+    <!-- Collar, pocket & buttons -->
+    <polygon points="-22,66 0,94 -12,96" fill="#4973b0" stroke="#0a0d16" stroke-width="3"/>
+    <polygon points="22,66 0,94 12,96" fill="#4973b0" stroke="#0a0d16" stroke-width="3"/>
+    <line x1="0" y1="94" x2="0" y2="214" stroke="#182740" stroke-width="2.5"/>
+    <circle cx="0" cy="116" r="2.8" fill="#182740"/>
+    <circle cx="0" cy="144" r="2.8" fill="#182740"/>
+    <circle cx="0" cy="172" r="2.8" fill="#182740"/>
+    <rect x="11" y="108" width="20" height="22" rx="2" fill="#305080" stroke="#0a0d16" stroke-width="2.2"/>
+    <!-- Outer arm resting relaxed -->
+    <path d="M 38 82 L 58 148 L 40 192" fill="none" stroke="#0a0d16" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 38 82 L 58 148 L 40 192" fill="none" stroke="#2b4873" stroke-width="21" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="38" cy="196" r="11.5" fill="#d9a176" stroke="#0a0d16" stroke-width="3.2"/>
+    <!-- Neck -->
+    <rect x="-12" y="40" width="24" height="30" rx="6" fill="#c48d64" stroke="#0a0d16" stroke-width="3.5"/>
+    <!-- Ears -->
+    <circle cx="-36" cy="4" r="8.5" fill="#d9a176" stroke="#0a0d16" stroke-width="3"/>
+    <circle cx="36" cy="4" r="8.5" fill="#d9a176" stroke="#0a0d16" stroke-width="3"/>
+    <!-- Head -->
+    <rect x="-35" y="-44" width="70" height="90" rx="34" fill="#d9a176" stroke="#0a0d16" stroke-width="4"/>
+    <!-- Warm lamp rim light on left cheek -->
+    <path d="M -14 -40 A 32 42 0 0 0 -14 40" fill="none" stroke="#ffe7a3" stroke-width="4" opacity="0.52"/>
+    <!-- Eyes looking left toward desk/astrolabe -->
+    <ellipse cx="-14" cy="-2" rx="6.5" ry="7.2" fill="#ffffff" stroke="#0a0d16" stroke-width="2.4"/>
+    <ellipse cx="14" cy="-2" rx="6.5" ry="7.2" fill="#ffffff" stroke="#0a0d16" stroke-width="2.4"/>
+    <circle cx="-16" cy="-1.5" r="3.6" fill="#0a0d16"/>
+    <circle cx="12" cy="-1.5" r="3.6" fill="#0a0d16"/>
+    <circle cx="-17" cy="-3" r="1.2" fill="#ffffff"/>
+    <circle cx="11" cy="-3" r="1.2" fill="#ffffff"/>
+    <!-- Expressive brows, nose, eager open smile -->
+    <path d="M -24 -16 Q -14 -21 -5 -15" fill="none" stroke="#181c28" stroke-width="3.6" stroke-linecap="round"/>
+    <path d="M 5 -15 Q 14 -21 24 -16" fill="none" stroke="#181c28" stroke-width="3.6" stroke-linecap="round"/>
+    <path d="M -2 0 L -4 11 L 2 12" fill="none" stroke="#9e6d4a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M -12 22 Q 0 32 10 22 Z" fill="#6b2b2b" stroke="#0a0d16" stroke-width="2.8" stroke-linejoin="round"/>
+    <!-- Clean short dark editorial hair -->
+    <path d="M -36 -10 Q -38 -58 0 -60 Q 38 -58 36 -10 Q 30 -32 0 -34 Q -30 -32 -36 -10 Z" fill="#1b2030" stroke="#0a0d16" stroke-width="3.8"/>
+    <path d="M -18 -46 Q 2 -52 22 -42" fill="none" stroke="#36415e" stroke-width="3" stroke-linecap="round" opacity="0.65"/>
+  </g>
+
+  <!-- Plane 2.5: Grounded Oak Observatory Desk + Star Map + Brass Astrolabe -->
+  <g>
+    <!-- Desk legs -->
+    <rect x="330" y="505" width="32" height="150" fill="#231610" stroke="#0a0d16" stroke-width="4"/>
+    <rect x="918" y="505" width="32" height="150" fill="#231610" stroke="#0a0d16" stroke-width="4"/>
+    <!-- Desk main body -->
+    <polygon points="265,498 1015,498 1045,534 235,534" fill="#6e4d3a" stroke="#0a0d16" stroke-width="4" stroke-linejoin="round"/>
+    <rect x="235" y="534" width="810" height="44" rx="4" fill="url(#st-desk)" stroke="#0a0d16" stroke-width="4"/>
+    <!-- Warm lamp highlight strip on tabletop -->
+    <ellipse cx="640" cy="514" rx="220" ry="12" fill="#ffd447" opacity="0.22"/>
+
+    <!-- Illuminated Celestial Chart spread on desk -->
+    <polygon points="485,522 795,522 768,494 512,494" fill="url(#st-map)" stroke="#0a0d16" stroke-width="3" stroke-linejoin="round"/>
+    <ellipse cx="640" cy="508" rx="68" ry="8" fill="none" stroke="#2c4a6b" stroke-width="1.8" opacity="0.7"/>
+    <line x1="560" y1="508" x2="720" y2="508" stroke="#9e6d36" stroke-width="1.4" opacity="0.7"/>
+
+    <!-- Grounded contact shadow for astrolabe -->
+    <ellipse cx="640" cy="498" rx="48" ry="9" fill="#170f0a" opacity="0.58"/>
+    <!-- Glowing Brass Astrolabe Hero Prop -->
+    <g transform="translate(640, 426)">
+      <circle cx="0" cy="0" r="68" fill="#ffd447" opacity="0.18" filter="url(#st-blur)"/>
+      <path d="M -26 70 L 26 70 L 14 54 L -14 54 Z" fill="#b38228" stroke="#0a0d16" stroke-width="3.5" stroke-linejoin="round"/>
+      <rect x="-5" y="40" width="10" height="16" fill="#d9a63c" stroke="#0a0d16" stroke-width="2.5"/>
+      <circle cx="0" cy="0" r="48" fill="none" stroke="#0a0d16" stroke-width="11"/>
+      <circle cx="0" cy="0" r="48" fill="none" stroke="#f5c64f" stroke-width="6"/>
+      <ellipse cx="0" cy="0" rx="46" ry="20" transform="rotate(-24)" fill="none" stroke="#0a0d16" stroke-width="7"/>
+      <ellipse cx="0" cy="0" rx="46" ry="20" transform="rotate(-24)" fill="none" stroke="#ffe38c" stroke-width="3.5"/>
+      <ellipse cx="0" cy="0" rx="46" ry="18" transform="rotate(32)" fill="none" stroke="#4ce6c8" stroke-width="3" opacity="0.85"/>
+      <circle cx="0" cy="0" r="10" fill="#ffd447" stroke="#0a0d16" stroke-width="3"/>
+      <circle cx="-3" cy="-3" r="3" fill="#fff7d6"/>
+    </g>
+
+    <!-- Stacked archival books & compass on left/right of desk -->
+    <rect x="292" y="482" width="84" height="16" rx="2" fill="#8c3b4a" stroke="#0a0d16" stroke-width="3"/>
+    <rect x="302" y="468" width="70" height="14" rx="2" fill="#355d78" stroke="#0a0d16" stroke-width="3"/>
+    <rect x="902" y="478" width="76" height="20" rx="3" fill="#2d6e66" stroke="#0a0d16" stroke-width="3"/>
+    <!-- Tiny golden candle -->
+    <rect x="932" y="446" width="16" height="32" rx="2" fill="#f5ecd8" stroke="#0a0d16" stroke-width="2.5"/>
+    <path d="M 940 426 Q 948 438 940 446 Q 932 438 940 426 Z" fill="#ffd447"/>
+    <circle cx="940" cy="436" r="24" fill="#ffd447" opacity="0.22" filter="url(#st-soft)"/>
+  </g>
+
+  <!-- Plane 3: Drifting Golden Fireflies & Atmospheric Dust Motes -->
+  <g fill="#ffe88a">
+    <circle cx="348" cy="242" r="3.6" opacity="0.85" filter="url(#st-soft)"/>
+    <circle cx="512" cy="222" r="2.8" opacity="0.72"/>
+    <circle cx="566" cy="342" r="3.2" opacity="0.8" filter="url(#st-soft)"/>
+    <circle cx="712" cy="286" r="4" opacity="0.82" filter="url(#st-soft)"/>
+    <circle cx="758" cy="366" r="2.4" opacity="0.65"/>
+    <circle cx="928" cy="248" r="3.4" opacity="0.78" filter="url(#st-soft)"/>
+    <circle cx="606" cy="252" r="2.2" opacity="0.7"/>
+    <circle cx="678" cy="336" r="2.6" opacity="0.75"/>
+  </g>
+
+  <!-- Plane 4: Foreground Botanical Framing Silhouettes (Parallax 1.20) -->
+  <g fill="#070a12">
+    <path d="M -20 720 L -20 450 Q 45 480 86 540 Q 42 548 16 584 Q 82 584 148 648 Q 92 664 62 720 Z"/>
+    <path d="M -20 0 L 145 0 Q 94 48 62 110 Q 108 94 148 118 Q 74 166 28 228 L -20 228 Z"/>
+    <path d="M 1300 720 L 1300 440 Q 1228 476 1184 542 Q 1236 550 1258 588 Q 1188 588 1126 656 Q 1184 670 1214 720 Z"/>
+    <path d="M 1300 0 L 1132 0 Q 1186 52 1218 116 Q 1170 98 1134 124 Q 1208 172 1254 236 L 1300 236 Z"/>
+  </g>
+
+  <!-- Cinematic Dusk Vignette -->
+  <rect width="1280" height="720" fill="url(#st-vignette)"/>
+</svg>

@@ -1,13 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
+  ANIMATION_STYLE_LIST,
   applyProjectOperation,
   applyProjectOperations,
   createDemoProject,
   evaluateEasing,
   evaluateKeyframes,
+  FLAGSHIP_ANIMATION_STYLE_LIST,
+  getAnimationStylePreset,
   getProjectDuration,
   importLegacyStoriaManifest,
+  LayerSchema,
+  normalizeAnimationStyleId,
+  OPUSCAR_ANIMATION_STYLE_LIST,
+  OPUSCAR_CATEGORIES,
+  projectLayerToScreen,
   ProjectSchema,
+  resolveCameraFramingBase,
   resolveCanvasDimensions,
   resolveSafeZones,
   resolveSceneAtTime,
@@ -173,5 +182,130 @@ describe("@storia/schema — project validation & atomic operations", () => {
     const charLayer = imported.scenes[0]?.layers.find((l) => l.type === "character");
     expect(charLayer?.transform.x).toBeCloseTo(0.5, 3);
     expect(charLayer?.transform.y).toBeCloseTo(0.8, 3);
+  });
+
+  it("defaults text layers to fixed screen-space HUD (parallaxDepth: 0) and projects camera framing accurately", () => {
+    const hudTitle = LayerSchema.parse({
+      id: "title_hud",
+      type: "text",
+      name: "Título",
+      text: "APARECEN EN MASA",
+    });
+    expect(hudTitle.parallaxDepth).toBe(0);
+
+    const worldTitle = LayerSchema.parse({
+      id: "title_world",
+      type: "text",
+      name: "Etiqueta mundo",
+      text: "SEÑAL",
+      parallaxDepth: 1,
+    });
+    expect(worldTitle.parallaxDepth).toBe(1);
+
+    const sprite = LayerSchema.parse({
+      id: "prop_default",
+      type: "sprite",
+      name: "Prop",
+    });
+    expect(sprite.parallaxDepth).toBe(1);
+
+    const cam = resolveCameraFramingBase(
+      { framing: "medium", x: 0.5, y: 0.5, zoom: 1 },
+      [{ id: "chr", type: "character", visible: true, x: 0.74, y: 0.61 }],
+    );
+    expect(cam.x).toBeCloseTo(0.608, 4);
+    expect(cam.y).toBeCloseTo(0.4895, 4);
+    expect(cam.zoom).toBeCloseTo(1.12, 4);
+    expect(cam.targetLayerId).toBe("chr");
+
+    const hudProj = projectLayerToScreen(0.5, 0.15, hudTitle.parallaxDepth, { ...cam, parallaxStrength: 1 });
+    expect(hudProj).toEqual({ x: 0.5, y: 0.15, scale: 1 });
+
+    const worldProj = projectLayerToScreen(0.5, 0.15, worldTitle.parallaxDepth, { ...cam, parallaxStrength: 1 });
+    expect(worldProj.x).toBeCloseTo(0.37904, 4);
+    expect(worldProj.y).toBeCloseTo(0.11976, 4);
+    expect(worldProj.scale).toBeCloseTo(1.12, 4);
+  });
+
+  it("exposes 9 flagship + 98 Lemo-Opuscar styles (107 total, excl. Clawd) with deep rules and legacy ID migration", () => {
+    expect(FLAGSHIP_ANIMATION_STYLE_LIST).toHaveLength(9);
+    expect(OPUSCAR_ANIMATION_STYLE_LIST).toHaveLength(98);
+    expect(ANIMATION_STYLE_LIST).toHaveLength(107);
+    expect(OPUSCAR_CATEGORIES).toHaveLength(15);
+    expect(OPUSCAR_CATEGORIES.reduce((s, c) => s + c.count, 0)).toBe(98);
+
+    expect(FLAGSHIP_ANIMATION_STYLE_LIST.map((s) => s.id)).toEqual([
+      "storia_editorial",
+      "a4_cozy",
+      "a5_historical",
+      "c1_stylized_3d",
+      "c2_kurzgesagt",
+      "c5_paper_cutout",
+      "c6_scitech_infographic",
+      "c7_editorial_cutaway",
+      "c10_hybrid_2d3d",
+    ]);
+
+    // living-screencast (Clawd) must remain excluded
+    expect(OPUSCAR_ANIMATION_STYLE_LIST.some((s) => s.opuscarSlug === "living-screencast")).toBe(false);
+
+    for (const st of ANIMATION_STYLE_LIST) {
+      expect(st.directionGuideFile.endsWith(".md")).toBe(true);
+      expect(st.artPhilosophy.length).toBeGreaterThan(20);
+      expect(st.castGuidance.length).toBeGreaterThan(20);
+      expect(st.creativeRules.length).toBeGreaterThan(0);
+      expect(st.svgCraftingRules.length).toBeGreaterThan(0);
+      expect(st.antiPatterns.length).toBeGreaterThan(0);
+      expect(st.compositionChecklist.length).toBeGreaterThan(0);
+      if (st.collection === "opuscar") {
+        expect(st.coverImage).toBe(`./style-covers/opuscar/${st.opuscarSlug}.jpg`);
+        expect(st.renderHint).toBeDefined();
+        expect(st.creativeRules).toHaveLength(4);
+        expect(st.svgCraftingRules).toHaveLength(4);
+        expect(st.antiPatterns).toHaveLength(4);
+        expect(st.compositionChecklist).toHaveLength(4);
+      } else {
+        expect(st.coverImage).toBe(`./style-covers/${st.id}.svg`);
+      }
+    }
+
+    expect(getAnimationStylePreset("a4_cozy").characterRenderStyle).toBe("cozy_minimal");
+    expect(getAnimationStylePreset("a5_historical").characterRenderStyle).toBe("historical_cartoon");
+    expect(getAnimationStylePreset("c10_hybrid_2d3d").name).toBe("Cartoon & 3D World");
+    expect(getAnimationStylePreset("c10_hybrid_2d3d").characterRenderStyle).toBe("cartoon_bean_2d");
+    expect(getAnimationStylePreset("c10_hybrid_2d3d").directionGuideFile).toBe("cartoon-3d-world.md");
+
+    // 3 image-gen styles flagged cleanly
+    const imgGenSlugs = OPUSCAR_ANIMATION_STYLE_LIST.filter((s) => s.requiresImageGen)
+      .map((s) => s.opuscarSlug)
+      .sort();
+    expect(imgGenSlugs).toEqual(["comic-history", "manga-panels", "text-flash-cuts"]);
+
+    // Backwards-compatible migration + Opuscar slug/code normalization
+    expect(normalizeAnimationStyleId("b8_greek_mythology")).toBe("a5_historical");
+    expect(normalizeAnimationStyleId("c9_true_3d")).toBe("c1_stylized_3d");
+    expect(normalizeAnimationStyleId("b2_colorful_handdrawn")).toBe("c5_paper_cutout");
+    expect(normalizeAnimationStyleId("KZ")).toBe("c2_kurzgesagt");
+    expect(normalizeAnimationStyleId("C3D")).toBe("c10_hybrid_2d3d");
+    expect(normalizeAnimationStyleId("blueprint")).toBe("opuscar_blueprint");
+    expect(normalizeAnimationStyleId("ink-wash")).toBe("opuscar_ink_wash");
+    expect(normalizeAnimationStyleId("O44")).toBe("opuscar_blueprint");
+
+    // Applying an Opuscar pixel style activates pixelGrid & nearest sampling
+    const demoBase = createDemoProject();
+    const rpgProj = applyProjectOperation(demoBase, {
+      op: "project.applyAnimationStyle",
+      styleId: "opuscar_pixel_rpg",
+      updateBackgrounds: true,
+      updateSubtitles: true,
+      updateTransitions: true,
+    });
+    expect(rpgProj.canvas.pixelGrid.enabled).toBe(true);
+    expect(rpgProj.postProcessing.pixelArt.enabled).toBe(true);
+    expect(rpgProj.scenes[0]!.layers.find((l) => l.type === "background")!.scaleMode).toBe("nearest");
+
+    const demo = createDemoProject();
+    const migrated = ProjectSchema.parse({ ...demo, animationStyle: "b8_greek_mythology" });
+    expect(migrated.animationStyle).toBe("a5_historical");
   });
 });

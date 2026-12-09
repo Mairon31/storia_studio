@@ -14,7 +14,6 @@ import {
   Magnet,
   Monitor,
   Moon,
-  Palette,
   Redo2,
   Save,
   Settings,
@@ -62,7 +61,6 @@ const MOBILE_TOOLS: ToolItem[] = [
   { id: "cast", label: "Elenco", icon: <Users size={18} className="shrink-0" /> },
   { id: "assets", label: "Assets", icon: <FolderOpen size={18} className="shrink-0" /> },
   { id: "fx", label: "Look", icon: <SlidersHorizontal size={18} className="shrink-0" /> },
-  { id: "styles", label: "Estilos", icon: <Palette size={18} className="shrink-0" /> },
 ];
 
 const TABLET_LEFT_TOOLS = MOBILE_TOOLS.filter(

@@ -1,0 +1,236 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <!-- Studio Cyclorama Sweep -->
+    <radialGradient id="cl-bg" cx="44%" cy="34%" r="72%">
+      <stop offset="0%" stop-color="#33487a"/>
+      <stop offset="48%" stop-color="#1d2a4b"/>
+      <stop offset="100%" stop-color="#0e1426"/>
+    </radialGradient>
+    <linearGradient id="cl-floor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#223157"/>
+      <stop offset="45%" stop-color="#151f38"/>
+      <stop offset="100%" stop-color="#0b1020"/>
+    </linearGradient>
+    <radialGradient id="cl-floor-spot" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#5cc8ff" stop-opacity="0.22"/>
+      <stop offset="58%" stop-color="#38bdf8" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <!-- Matte Polymer Clay Gradients (Upper-left -38° softbox key + cool shadow wrap) -->
+    <radialGradient id="cl-terracotta" cx="32%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#ff9d8f"/>
+      <stop offset="45%" stop-color="#e36d5d"/>
+      <stop offset="85%" stop-color="#9e3f45"/>
+      <stop offset="100%" stop-color="#6e2938"/>
+    </radialGradient>
+    <radialGradient id="cl-brass" cx="30%" cy="26%" r="74%">
+      <stop offset="0%" stop-color="#ffeaa1"/>
+      <stop offset="44%" stop-color="#f5b841"/>
+      <stop offset="84%" stop-color="#b57420"/>
+      <stop offset="100%" stop-color="#7a4818"/>
+    </radialGradient>
+    <radialGradient id="cl-slate" cx="32%" cy="24%" r="76%">
+      <stop offset="0%" stop-color="#6d86b8"/>
+      <stop offset="48%" stop-color="#3c507d"/>
+      <stop offset="88%" stop-color="#1e2a4a"/>
+      <stop offset="100%" stop-color="#131b33"/>
+    </radialGradient>
+    <radialGradient id="cl-cream" cx="32%" cy="24%" r="75%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="55%" stop-color="#e8edf7"/>
+      <stop offset="100%" stop-color="#a2b2d1"/>
+    </radialGradient>
+    <radialGradient id="cl-leaf-a" cx="30%" cy="25%" r="74%">
+      <stop offset="0%" stop-color="#7ef2d4"/>
+      <stop offset="48%" stop-color="#22b8a0"/>
+      <stop offset="100%" stop-color="#0d6664"/>
+    </radialGradient>
+    <radialGradient id="cl-leaf-b" cx="30%" cy="25%" r="74%">
+      <stop offset="0%" stop-color="#a8f59d"/>
+      <stop offset="50%" stop-color="#38b874"/>
+      <stop offset="100%" stop-color="#166349"/>
+    </radialGradient>
+    <radialGradient id="cl-coral" cx="30%" cy="25%" r="74%">
+      <stop offset="0%" stop-color="#ffc2cf"/>
+      <stop offset="45%" stop-color="#fb7185"/>
+      <stop offset="100%" stop-color="#9c2d4c"/>
+    </radialGradient>
+    <radialGradient id="cl-cyan-orb" cx="30%" cy="26%" r="72%">
+      <stop offset="0%" stop-color="#c4f1ff"/>
+      <stop offset="45%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#145894"/>
+    </radialGradient>
+    <linearGradient id="cl-glass" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0%" stop-color="#d8f5ff" stop-opacity="0.34"/>
+      <stop offset="45%" stop-color="#7dd3fc" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.22"/>
+    </linearGradient>
+    <radialGradient id="cl-lamp" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff4bf" stop-opacity="0.92"/>
+      <stop offset="36%" stop-color="#fbbf24" stop-opacity="0.36"/>
+      <stop offset="100%" stop-color="#fb7185" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="cl-ao" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="16"/>
+    </filter>
+    <filter id="cl-bokeh" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="10"/>
+    </filter>
+    <filter id="cl-soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
+  </defs>
+
+  <!-- Curved Cyclorama Studio Background -->
+  <rect width="1280" height="720" fill="url(#cl-bg)"/>
+  <ellipse cx="640" cy="595" rx="760" ry="185" fill="url(#cl-floor)"/>
+  <ellipse cx="640" cy="565" rx="460" ry="96" fill="url(#cl-floor-spot)"/>
+
+  <!-- Shallow-DoF Hanging Studio Bokeh Orbs & Soft Puffy Clay Clouds -->
+  <g opacity="0.52" filter="url(#cl-bokeh)">
+    <circle cx="170" cy="210" r="32" fill="#38bdf8"/>
+    <circle cx="1115" cy="195" r="42" fill="#fb7185"/>
+    <circle cx="240" cy="410" r="24" fill="#fbbf24"/>
+    <circle cx="1052" cy="396" r="28" fill="#7dd3fc"/>
+  </g>
+
+  <!-- Hanging sculpted clay clouds on fine studio wires -->
+  <g>
+    <line x1="274" y1="0" x2="274" y2="188" stroke="#7dd3fc" stroke-width="1.5" opacity="0.32"/>
+    <g transform="translate(274, 198)">
+      <ellipse cx="10" cy="16" rx="74" ry="26" fill="#0c1326" opacity="0.32" filter="url(#cl-soft)"/>
+      <circle cx="-36" cy="4" r="28" fill="url(#cl-cream)"/>
+      <circle cx="0" cy="-12" r="38" fill="url(#cl-cream)"/>
+      <circle cx="38" cy="4" r="28" fill="url(#cl-cream)"/>
+      <rect x="-42" y="-2" width="84" height="32" rx="16" fill="url(#cl-cream)"/>
+      <ellipse cx="-10" cy="-30" rx="14" ry="5.5" fill="#ffffff" opacity="0.82" transform="rotate(-18 -10 -30)"/>
+    </g>
+    <line x1="998" y1="0" x2="998" y2="152" stroke="#7dd3fc" stroke-width="1.5" opacity="0.32"/>
+    <g transform="translate(998, 162) scale(0.86)">
+      <ellipse cx="10" cy="16" rx="74" ry="26" fill="#0c1326" opacity="0.32" filter="url(#cl-soft)"/>
+      <circle cx="-36" cy="4" r="28" fill="url(#cl-cream)"/>
+      <circle cx="0" cy="-12" r="38" fill="url(#cl-cream)"/>
+      <circle cx="38" cy="4" r="28" fill="url(#cl-cream)"/>
+      <rect x="-42" y="-2" width="84" height="32" rx="16" fill="url(#cl-cream)"/>
+      <ellipse cx="-10" cy="-30" rx="14" ry="5.5" fill="#ffffff" opacity="0.82" transform="rotate(-18 -10 -30)"/>
+    </g>
+  </g>
+
+  <!-- Floating Mini Vinyl Spheres (Tactile Motion Accent) -->
+  <g>
+    <circle cx="332" cy="348" r="22" fill="url(#cl-cyan-orb)"/>
+    <ellipse cx="324" cy="339" rx="7.5" ry="4" fill="#ffffff" opacity="0.68" transform="rotate(-32 324 339)"/>
+    <circle cx="954" cy="316" r="18" fill="url(#cl-coral)"/>
+    <ellipse cx="947" cy="309" rx="6" ry="3.2" fill="#ffffff" opacity="0.65" transform="rotate(-32 947 309)"/>
+    <circle cx="988" cy="356" r="11" fill="url(#cl-brass)"/>
+    <ellipse cx="984" cy="352" rx="3.5" ry="2" fill="#ffffff" opacity="0.72"/>
+  </g>
+
+  <!-- Double Ground Shadow under Miniature Clay Diorama (Soft cast + tight AO!) -->
+  <ellipse cx="662" cy="596" rx="285" ry="52" fill="#060914" opacity="0.58" filter="url(#cl-ao)"/>
+  <ellipse cx="640" cy="574" rx="215" ry="32" fill="#050812" opacity="0.65" filter="url(#cl-soft)"/>
+
+  <!-- HERO: Miniature Tactile Clay Botanical Clockwork Observatory Diorama (NO mandatory characters!) -->
+  <g transform="translate(640, 442)">
+    <!-- Sculpted Rounded Pedestal Base -->
+    <path d="M -230 16 L 230 16 L 204 82 Q 200 108 0 108 Q -200 108 -204 82 Z" fill="url(#cl-slate)"/>
+    <!-- Crisp cyan studio rim-light along left curved rim -->
+    <path d="M -226 18 Q -214 68 -164 88" fill="none" stroke="#7dd3fc" stroke-width="5" stroke-linecap="round" opacity="0.55"/>
+    <!-- Rounded clay base brass ring trim -->
+    <ellipse cx="0" cy="18" rx="236" ry="54" fill="url(#cl-brass)"/>
+    <ellipse cx="0" cy="8" rx="224" ry="48" fill="url(#cl-terracotta)"/>
+    <!-- Soft inner grass-clay turf island -->
+    <ellipse cx="0" cy="2" rx="196" ry="38" fill="url(#cl-leaf-b)"/>
+
+    <!-- Recessed AO shadow under brass gears on front pedestal -->
+    <circle cx="-86" cy="58" r="36" fill="#0c1224" opacity="0.45" filter="url(#cl-soft)"/>
+    <!-- Rounded Chunky Matte Brass Gear 1 -->
+    <g transform="translate(-88, 52)">
+      <g fill="url(#cl-brass)">
+        <rect x="-10" y="-42" width="20" height="84" rx="8"/>
+        <rect x="-10" y="-42" width="20" height="84" rx="8" transform="rotate(45)"/>
+        <rect x="-10" y="-42" width="20" height="84" rx="8" transform="rotate(90)"/>
+        <rect x="-10" y="-42" width="20" height="84" rx="8" transform="rotate(135)"/>
+      </g>
+      <circle cx="0" cy="0" r="30" fill="url(#cl-brass)"/>
+      <circle cx="0" cy="0" r="13" fill="#233257"/>
+      <ellipse cx="-11" cy="-17" rx="8" ry="3.5" fill="#fff7d4" opacity="0.72" transform="rotate(-35 -11 -17)"/>
+    </g>
+    <!-- Rounded Chunky Brass Gear 2 (interlocked!) -->
+    <g transform="translate(-26, 72) rotate(22)">
+      <g fill="url(#cl-coral)">
+        <rect x="-7.5" y="-28" width="15" height="56" rx="6"/>
+        <rect x="-7.5" y="-28" width="15" height="56" rx="6" transform="rotate(60)"/>
+        <rect x="-7.5" y="-28" width="15" height="56" rx="6" transform="rotate(120)"/>
+      </g>
+      <circle cx="0" cy="0" r="20" fill="url(#cl-coral)"/>
+      <circle cx="0" cy="0" r="8" fill="#1d2847"/>
+      <ellipse cx="-7" cy="-11" rx="5.5" ry="2.5" fill="#ffffff" opacity="0.62" transform="rotate(-30 -7 -11)"/>
+    </g>
+
+    <!-- Chunky Clay Step Ladder leading up to dome -->
+    <g transform="translate(88, 42)">
+      <rect x="-32" y="-12" width="64" height="20" rx="8" fill="url(#cl-cream)"/>
+      <rect x="-38" y="10" width="76" height="20" rx="8" fill="url(#cl-cream)"/>
+      <rect x="-44" y="32" width="88" height="20" rx="8" fill="url(#cl-cream)"/>
+      <line x1="-22" y1="-6" x2="10" y2="-6" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" opacity="0.8"/>
+      <line x1="-28" y1="16" x2="14" y2="16" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" opacity="0.8"/>
+    </g>
+
+    <!-- Inside Terrarium: Lush Sculpted Polymer-Clay Botanical Plants -->
+    <g transform="translate(0, -10)">
+      <!-- AO pool inside dome -->
+      <ellipse cx="0" cy="8" rx="130" ry="22" fill="#0c3b36" opacity="0.45"/>
+      <!-- Back turquoise rounded leaf blades -->
+      <ellipse cx="-52" cy="-76" rx="34" ry="82" transform="rotate(-24 -52 -76)" fill="url(#cl-leaf-a)"/>
+      <ellipse cx="56" cy="-72" rx="32" ry="76" transform="rotate(26 56 -72)" fill="url(#cl-leaf-a)"/>
+      <ellipse cx="2" cy="-102" rx="36" ry="92" fill="url(#cl-leaf-b)"/>
+      <!-- Pill highlights on leaves -->
+      <ellipse cx="-66" cy="-106" rx="8" ry="24" transform="rotate(-24 -66 -106)" fill="#ffffff" opacity="0.34"/>
+      <ellipse cx="-10" cy="-142" rx="9" ry="26" fill="#ffffff" opacity="0.38"/>
+      <!-- Center sculpted clay flower bud / coral lantern blossom -->
+      <circle cx="0" cy="-164" r="34" fill="url(#cl-coral)"/>
+      <ellipse cx="-11" cy="-177" rx="11" ry="6" transform="rotate(-32 -11 -177)" fill="#ffffff" opacity="0.62"/>
+      <!-- Small rounded clay mushrooms / succulents -->
+      <rect x="-82" y="-32" width="16" height="34" rx="7" fill="url(#cl-cream)"/>
+      <path d="M -102 -24 A 28 24 0 0 1 -46 -24 Q -74 -14 -102 -24 Z" fill="url(#cl-terracotta)"/>
+      <circle cx="-82" cy="-34" r="4" fill="#fff5e6" opacity="0.85"/>
+      <circle cx="-64" cy="-30" r="3.2" fill="#fff5e6" opacity="0.8"/>
+      <!-- Mini terracotta clay pot with golden glowing orb -->
+      <path d="M 52 -34 L 96 -34 L 88 2 L 60 2 Z" fill="url(#cl-terracotta)"/>
+      <rect x="46" y="-44" width="56" height="14" rx="6" fill="url(#cl-terracotta)"/>
+      <circle cx="74" cy="-62" r="20" fill="url(#cl-brass)"/>
+      <ellipse cx="67" cy="-69" rx="6" ry="3.2" transform="rotate(-30 67 -69)" fill="#ffffff" opacity="0.72"/>
+    </g>
+
+    <!-- Translucent Glass Observatory Dome with Smooth Ribbed Brass Cap -->
+    <path d="M -166 -4 A 166 218 0 0 1 166 -4 Q 0 28 -166 -4 Z" fill="url(#cl-glass)" stroke="#9be2ff" stroke-width="3.5" stroke-opacity="0.58"/>
+    <!-- Sculpted curved studio specular glass reflection -->
+    <path d="M -132 -52 A 136 184 0 0 1 -58 -172" fill="none" stroke="#ffffff" stroke-width="18" stroke-linecap="round" opacity="0.34"/>
+    <circle cx="-40" cy="-184" r="8" fill="#ffffff" opacity="0.45"/>
+    <!-- Right warm bounce rim on glass -->
+    <path d="M 122 -40 A 132 182 0 0 0 92 -148" fill="none" stroke="#ffd49c" stroke-width="6" stroke-linecap="round" opacity="0.34"/>
+    <!-- Chunky Brass Dome Ring & Finial Cap -->
+    <ellipse cx="0" cy="-4" rx="170" ry="26" fill="none" stroke="url(#cl-brass)" stroke-width="14"/>
+    <ellipse cx="0" cy="-214" rx="34" ry="14" fill="url(#cl-brass)"/>
+    <circle cx="0" cy="-232" r="14" fill="url(#cl-brass)"/>
+    <ellipse cx="-5" cy="-237" rx="4.5" ry="2.4" fill="#ffffff" opacity="0.75"/>
+
+    <!-- Side Warm Glowing Clay Post Lantern on Right Rim -->
+    <g transform="translate(174, -22)">
+      <circle cx="0" cy="-64" r="78" fill="url(#cl-lamp)"/>
+      <rect x="-7" y="-56" width="14" height="68" rx="6" fill="url(#cl-slate)"/>
+      <circle cx="0" cy="-64" r="22" fill="#ffeaa1"/>
+      <circle cx="-5" cy="-70" r="7" fill="#ffffff" opacity="0.88"/>
+      <path d="M -22 -78 A 22 14 0 0 1 22 -78 Z" fill="url(#cl-terracotta)"/>
+    </g>
+
+    <!-- Left Tactile Clay Telescope Tube mounted on rim -->
+    <g transform="translate(-170, -28) rotate(-28)">
+      <rect x="-46" y="-14" width="92" height="28" rx="12" fill="url(#cl-cream)"/>
+      <rect x="28" y="-18" width="24" height="36" rx="8" fill="url(#cl-brass)"/>
+      <ellipse cx="52" cy="0" rx="6" ry="16" fill="url(#cl-cyan-orb)"/>
+      <line x1="-30" y1="-6" x2="18" y2="-6" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round" opacity="0.82"/>
+    </g>
+  </g>
+</svg>

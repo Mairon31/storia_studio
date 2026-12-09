@@ -3,6 +3,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Plus,
   RotateCcw,
   Search,
   SlidersHorizontal,
@@ -23,8 +24,12 @@ import {
   ensureGoogleFontLoaded,
   ensureGoogleFontsBatchLoaded,
   FONT_CATALOG,
+  mapServerCategoryToPickerCategory,
+  type FontCatalogEntry,
   type FontCategory,
+  useInstalledFonts,
 } from "../lib/fonts";
+import { useStudioStore } from "../store/useStudioStore";
 import { TRANSITION_CATALOG, TransitionThumb } from "./TransitionsLibraryPanel";
 import { tx, useUiText } from "../i18n";
 
@@ -685,8 +690,11 @@ export const VisualMotionGrid: React.FC<{
 // 3. VISUAL FONT PICKER (RENDERS EVERY FONT WITH ITS REAL TYPEFACE & SAMPLE)
 // ============================================================================
 
-const FONT_CATEGORY_TABS: { id: "all" | FontCategory; label: string }[] = [
+type FontFilterTab = "all" | "installed" | FontCategory;
+
+const FONT_CATEGORY_TABS: { id: FontFilterTab; label: string }[] = [
   { id: "all", label: "Todas" },
+  { id: "installed", label: "Instaladas" },
   { id: "impact", label: "Impacto" },
   { id: "modern", label: "Modernas" },
   { id: "handwritten", label: "Manuscrita" },
@@ -701,18 +709,72 @@ export const VisualFontPicker: React.FC<{
   onSelect: (family: string, localAssetId?: string) => void;
 }> = ({ value, localFonts = [], sampleText, onSelect }) => {
   useUiText();
+  const serverFonts = useInstalledFonts();
+  const setSettingsModalOpen = useStudioStore((s) => s.setSettingsModalOpen);
   const [open, setOpen] = useState(false);
-  const [cat, setCat] = useState<"all" | FontCategory>("all");
+  const [cat, setCat] = useState<FontFilterTab>("all");
   const [query, setQuery] = useState("");
+
+  const mergedCatalog = useMemo<FontCatalogEntry[]>(() => {
+    const userFamilies = new Map<
+      string,
+      { family: string; category: FontCategory; source: FontCatalogEntry["source"] }
+    >();
+    for (const sf of serverFonts) {
+      if (!sf.family?.trim() || sf.source === "bundled") continue;
+      const key = sf.family.trim().toLowerCase();
+      if (!userFamilies.has(key)) {
+        userFamilies.set(key, {
+          family: sf.family.trim(),
+          category: mapServerCategoryToPickerCategory(sf.category),
+          source: sf.source,
+        });
+      }
+    }
+
+    const catalogKeys = new Set(FONT_CATALOG.map((f) => f.family.toLowerCase()));
+    const extraCustom: FontCatalogEntry[] = [];
+    for (const [key, info] of userFamilies.entries()) {
+      if (catalogKeys.has(key)) continue;
+      extraCustom.push({
+        family: info.family,
+        label: info.family,
+        category: info.category,
+        sample: info.family,
+        installed: true,
+        source: info.source,
+      });
+    }
+    extraCustom.sort((a, b) => a.family.localeCompare(b.family));
+
+    const base = FONT_CATALOG.map((entry) => {
+      const custom = userFamilies.get(entry.family.toLowerCase());
+      if (!custom) return entry;
+      return { ...entry, installed: true, source: custom.source };
+    });
+
+    return [...extraCustom, ...base];
+  }, [serverFonts]);
+
+  const filteredLocalFonts = useMemo(() => {
+    if (cat !== "all" && cat !== "installed") return [];
+    const q = query.trim().toLowerCase();
+    if (!q) return localFonts;
+    return localFonts.filter((lf) => lf.name.toLowerCase().includes(q));
+  }, [localFonts, cat, query]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return FONT_CATALOG.filter((f) => {
-      if (cat !== "all" && f.category !== cat) return false;
+    return mergedCatalog.filter((f) => {
+      if (cat === "installed") {
+        if (!f.installed && !f.bundled) return false;
+      } else if (cat !== "all" && f.category !== cat) {
+        return false;
+      }
       if (!q) return true;
       return f.label.toLowerCase().includes(q) || f.family.toLowerCase().includes(q);
     });
-  }, [cat, query]);
+  }, [mergedCatalog, cat, query]);
 
   // Preload visible fonts as a clean batched Google Fonts request as soon as picker opens
   useEffect(() => {
@@ -721,17 +783,33 @@ export const VisualFontPicker: React.FC<{
 
   useEffect(() => {
     if (!open) return;
-    ensureGoogleFontsBatchLoaded(filtered.map((f) => f.family));
+    ensureGoogleFontsBatchLoaded(
+      filtered.filter((f) => !f.bundled && !f.installed).map((f) => f.family),
+    );
   }, [open, filtered]);
 
   const cleanSample = sampleText?.trim().slice(0, 18);
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <span className="text-[10px]" style={{ color: "var(--text-muted)" }}>
-          {tx("Tipografía (Vista real ·")}{" "}{FONT_CATALOG.length + localFonts.length})
+          {tx("Tipografía (Vista real ·")}{" "}{mergedCatalog.length + localFonts.length})
         </span>
+        <button
+          type="button"
+          onClick={() => setSettingsModalOpen(true, "fonts")}
+          className="inline-flex items-center gap-0.5 text-[9.5px] font-medium px-1.5 py-0.5 rounded-md cursor-pointer transition-colors hover:opacity-90"
+          style={{
+            background: "rgba(255,255,255,0.06)",
+            color: "var(--accent-primary)",
+            border: "1px solid var(--border-subtle)",
+          }}
+          title={tx("Importar o descargar fuentes gratuitas en Ajustes")}
+        >
+          <Plus size={9} />
+          {tx("Fuentes")}
+        </button>
       </div>
 
       {/* Current Font Trigger Button (rendered in its actual typeface) */}
@@ -799,7 +877,7 @@ export const VisualFontPicker: React.FC<{
           </div>
 
           <div className="grid grid-cols-2 gap-1.5 max-h-[228px] overflow-y-auto pr-0.5">
-            {localFonts.map((lf) => {
+            {filteredLocalFonts.map((lf) => {
               const isCurrent = value === lf.name;
               return (
                 <button
@@ -855,6 +933,10 @@ export const VisualFontPicker: React.FC<{
                     <span className="truncate">{tx(f.label)}</span>
                     {isCurrent ? (
                       <Check size={9} style={{ color: "var(--accent-primary)" }} />
+                    ) : f.installed ? (
+                      <span style={{ color: f.source === "imported" ? "#fcd34d" : "#6ee7b7" }}>
+                        {f.source === "imported" ? "LOCAL" : "OFFLINE"}
+                      </span>
                     ) : f.bundled ? (
                       <span style={{ color: "var(--accent-teal)" }}>{tx("OFL")}</span>
                     ) : null}

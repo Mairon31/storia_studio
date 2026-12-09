@@ -16,7 +16,11 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { ANIMATION_STYLE_LIST, AnimationStyleId } from "@storia/schema";
+import {
+  AnimationStyleId,
+  FLAGSHIP_ANIMATION_STYLE_LIST,
+  OPUSCAR_ANIMATION_STYLE_LIST,
+} from "@storia/schema";
 import { studioApi } from "../lib/api";
 import { useStudioStore } from "../store/useStudioStore";
 import { ProjectCoverPreview } from "./ProjectCoverPreview";
@@ -583,11 +587,20 @@ export const HomeDashboard: React.FC = () => {
                   value={newStyleId}
                   onChange={(e) => setNewStyleId(e.target.value as AnimationStyleId)}
                 >
-                  {ANIMATION_STYLE_LIST.map((st) => (
-                    <option key={st.id} value={st.id} style={{ background: "#14161c", color: "#f3f4f6" }}>
-                      {st.code} · {tx(st.name)}
-                    </option>
-                  ))}
+                  <optgroup label={`${tx("Insignia Storia")} (${FLAGSHIP_ANIMATION_STYLE_LIST.length})`} style={{ background: "#14161c", color: "#94a3b8" }}>
+                    {FLAGSHIP_ANIMATION_STYLE_LIST.map((st) => (
+                      <option key={st.id} value={st.id} style={{ background: "#14161c", color: "#f3f4f6" }}>
+                        {st.code} · {st.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label={`${tx("Opuscar Film Library")} (${OPUSCAR_ANIMATION_STYLE_LIST.length})`} style={{ background: "#14161c", color: "#94a3b8" }}>
+                    {OPUSCAR_ANIMATION_STYLE_LIST.map((st) => (
+                      <option key={st.id} value={st.id} style={{ background: "#14161c", color: "#f3f4f6" }}>
+                        {st.code} · {st.name}
+                      </option>
+                    ))}
+                  </optgroup>
                 </select>
               </label>
             </div>

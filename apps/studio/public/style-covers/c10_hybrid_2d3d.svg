@@ -1,0 +1,616 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" role="img" aria-label="Cartoon &amp; 3D World visual style cover">
+  <defs>
+    <!-- Calibrated day-meets-golden sky gradient (mromidev/claude-animated-shorts lights.ts) -->
+    <linearGradient id="c3dSky" x1="0" y1="0" x2="0.18" y2="1">
+      <stop offset="0%" stop-color="#2b6cc4"/>
+      <stop offset="28%" stop-color="#4f8cdb"/>
+      <stop offset="56%" stop-color="#87b6ea"/>
+      <stop offset="80%" stop-color="#c9dcf0"/>
+      <stop offset="100%" stop-color="#ffd59e"/>
+    </linearGradient>
+
+    <!-- Warm sun bloom disc on upper-right horizon -->
+    <radialGradient id="c3dSunBloom" cx="0.80" cy="0.39" r="0.34">
+      <stop offset="0%" stop-color="#fff4db" stop-opacity="0.95"/>
+      <stop offset="18%" stop-color="#ffd08a" stop-opacity="0.65"/>
+      <stop offset="50%" stop-color="#ffb673" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#ffb673" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- River gradient (near turquoise -> far cobalt with sunlit reflection) -->
+    <linearGradient id="c3dWater" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#8ec0e8"/>
+      <stop offset="24%" stop-color="#2485bd"/>
+      <stop offset="68%" stop-color="#1c9eb2"/>
+      <stop offset="100%" stop-color="#14568a"/>
+    </linearGradient>
+
+    <linearGradient id="c3dWaterGlint" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ffe2b0" stop-opacity="0"/>
+      <stop offset="48%" stop-color="#ffe2b0" stop-opacity="0.72"/>
+      <stop offset="52%" stop-color="#fff9eb" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#ffe2b0" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Horizon atmospheric fog wash -->
+    <linearGradient id="c3dHaze" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c4d9f0" stop-opacity="0"/>
+      <stop offset="55%" stop-color="#d8e3f0" stop-opacity="0.52"/>
+      <stop offset="100%" stop-color="#f7d7b4" stop-opacity="0.24"/>
+    </linearGradient>
+
+    <!-- Ochre timber bridge deck painted base -->
+    <linearGradient id="c3dDeck" x1="0.72" y1="0" x2="0.22" y2="1">
+      <stop offset="0%" stop-color="#f2c47d"/>
+      <stop offset="32%" stop-color="#e3aa5c"/>
+      <stop offset="72%" stop-color="#cf9246"/>
+      <stop offset="100%" stop-color="#b57a37"/>
+    </linearGradient>
+
+    <!-- Violet-blue shadow wash on golden-lit surfaces (never muddy brown!) -->
+    <linearGradient id="c3dDeckShade" x1="0.8" y1="0" x2="0.1" y2="1">
+      <stop offset="0%" stop-color="#444380" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#2f2e63" stop-opacity="0.52"/>
+    </linearGradient>
+
+    <!-- Painted 3D bridge stone tower -->
+    <linearGradient id="c3dStoneLit" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ece0ca"/>
+      <stop offset="100%" stop-color="#cfc0a5"/>
+    </linearGradient>
+    <linearGradient id="c3dStoneShade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6b6e94"/>
+      <stop offset="100%" stop-color="#494b73"/>
+    </linearGradient>
+
+    <!-- Soft painted shadow crescents on flat 2D bean heads (toon.ts shadedFill: flat to 0.6R, soft falloff) -->
+    <radialGradient id="c3dHeadWhite" cx="0.68" cy="0.32" r="0.78">
+      <stop offset="0%" stop-color="#fffcf9"/>
+      <stop offset="62%" stop-color="#fff8f2"/>
+      <stop offset="86%" stop-color="#efe3f0"/>
+      <stop offset="100%" stop-color="#dcd2e8"/>
+    </radialGradient>
+    <radialGradient id="c3dHeadSkin" cx="0.72" cy="0.30" r="0.78">
+      <stop offset="0%" stop-color="#ffe9ce"/>
+      <stop offset="60%" stop-color="#ffe0bc"/>
+      <stop offset="86%" stop-color="#f2c29c"/>
+      <stop offset="100%" stop-color="#dfab8f"/>
+    </radialGradient>
+
+    <!-- Broad two-tone painted gradients across 2D cartoon bean torsos (lit right -> cool shadow left) -->
+    <linearGradient id="c3dCoatTeal" x1="1" y1="0.2" x2="0" y2="0.85">
+      <stop offset="0%" stop-color="#3a8b94"/>
+      <stop offset="35%" stop-color="#2e727c"/>
+      <stop offset="100%" stop-color="#1e4258"/>
+    </linearGradient>
+    <linearGradient id="c3dCoatRed" x1="1" y1="0.15" x2="0" y2="0.85">
+      <stop offset="0%" stop-color="#d4584e"/>
+      <stop offset="38%" stop-color="#b8423f"/>
+      <stop offset="100%" stop-color="#6b2944"/>
+    </linearGradient>
+    <linearGradient id="c3dCapGold" x1="0.85" y1="0.1" x2="0.15" y2="0.95">
+      <stop offset="0%" stop-color="#f2be52"/>
+      <stop offset="55%" stop-color="#d89738"/>
+      <stop offset="100%" stop-color="#8b5a34"/>
+    </linearGradient>
+    <linearGradient id="c3dHatPlum" x1="0.85" y1="0.1" x2="0.1" y2="0.9">
+      <stop offset="0%" stop-color="#4e4663"/>
+      <stop offset="55%" stop-color="#36304a"/>
+      <stop offset="100%" stop-color="#211c33"/>
+    </linearGradient>
+    <radialGradient id="c3dBrass" cx="0.34" cy="0.32" r="0.68">
+      <stop offset="0%" stop-color="#fff4c2"/>
+      <stop offset="32%" stop-color="#f5c654"/>
+      <stop offset="78%" stop-color="#c48625"/>
+      <stop offset="100%" stop-color="#7c4e18"/>
+    </radialGradient>
+    <radialGradient id="c3dLanternGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0%" stop-color="#fff5d6" stop-opacity="0.95"/>
+      <stop offset="35%" stop-color="#ffd08a" stop-opacity="0.6"/>
+      <stop offset="100%" stop-color="#ffaa52" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Optical Lens Depth-of-Field filters (separate from ink pass, zero film grain!) -->
+    <filter id="dofFar" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="4.0"/>
+    </filter>
+    <filter id="dofMid" x="-8%" y="-8%" width="116%" height="116%">
+      <feGaussianBlur stdDeviation="1.5"/>
+    </filter>
+    <filter id="dofFg" x="-15%" y="-15%" width="130%" height="130%">
+      <feGaussianBlur stdDeviation="5.2"/>
+    </filter>
+    <filter id="softBlob" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.4"/>
+    </filter>
+    <filter id="hdrBloom" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="12"/>
+    </filter>
+  </defs>
+
+  <!-- ===================================================================== -->
+  <!-- 1. SATURATED PAINTED SKY + WARM HORIZON SUN                           -->
+  <!-- ===================================================================== -->
+  <rect width="1280" height="720" fill="url(#c3dSky)"/>
+  <rect width="1280" height="520" fill="url(#c3dSunBloom)"/>
+
+  <!-- Painted cel-soft clouds (blurred slightly with far sky) -->
+  <g filter="url(#dofFar)">
+    <!-- Left bright cloud bank -->
+    <path d="M40,185 C40,145 86,120 132,126 C158,86 226,76 270,108 C312,102 356,126 364,162 C398,166 418,192 414,218 L28,218 Z" fill="#c3cbe9"/>
+    <path d="M52,176 C54,142 94,120 136,126 C162,88 228,80 268,110 C308,104 348,128 355,160 C384,164 402,184 398,200 L44,200 Z" fill="#e1e5f3"/>
+    <path d="M72,158 C86,128 122,118 148,124 C172,90 228,84 264,112 C298,108 332,126 340,152 Z" fill="#fbf8f1"/>
+
+    <!-- Center-right high drifting cloud -->
+    <path d="M620,124 C625,94 662,76 698,84 C724,52 786,48 824,78 C860,74 898,94 904,122 C932,126 948,144 944,162 L608,162 Z" fill="#c7cde8" opacity="0.9"/>
+    <path d="M634,116 C640,90 672,78 702,84 C728,56 784,52 820,80 C852,78 886,96 892,120 L626,144 Z" fill="#fff7ec"/>
+
+    <!-- Distant warm golden lower cloud streak near sun -->
+    <path d="M880,256 C900,224 958,210 1006,222 C1042,192 1118,188 1164,218 C1208,214 1252,232 1280,256 L1280,290 L862,290 Z" fill="#f3c5a6" opacity="0.72"/>
+    <path d="M905,248 C928,224 974,214 1012,224 C1046,198 1112,194 1154,220 C1194,218 1236,232 1268,252 Z" fill="#ffe7c2" opacity="0.88"/>
+  </g>
+
+  <!-- Crisp HDR sun core -->
+  <circle cx="1028" cy="282" r="46" fill="#ffdfaa" filter="url(#hdrBloom)" opacity="0.85"/>
+  <circle cx="1028" cy="282" r="26" fill="#fff7e2"/>
+
+  <!-- ===================================================================== -->
+  <!-- 2. FAR COASTAL HILLS & HARBOR WATER (HEAVY OPTICAL DOF)               -->
+  <!-- ===================================================================== -->
+  <g filter="url(#dofFar)">
+    <!-- Distant hazy coastal ridge -->
+    <path d="M0,368 Q145,286 310,322 Q475,260 660,318 Q845,285 1010,326 Q1165,296 1280,320 L1280,418 L0,418 Z" fill="#90b1dc"/>
+    <path d="M0,382 Q180,332 370,356 Q560,312 750,350 Q940,324 1140,354 L1280,348 L1280,424 L0,424 Z" fill="#7795c6"/>
+    <!-- Distant sunlit town bank across the river -->
+    <g opacity="0.72">
+      <rect x="690" y="318" width="52" height="58" fill="#ebd9bd"/>
+      <polygon points="686,318 716,294 746,318" fill="#a8685c"/>
+      <rect x="748" y="302" width="44" height="74" fill="#d9a574"/>
+      <polygon points="745,302 770,278 795,302" fill="#5e6b92"/>
+      <rect x="802" y="324" width="60" height="52" fill="#e8e0cf"/>
+      <polygon points="798,324 832,300 866,324" fill="#b46353"/>
+      <rect x="872" y="312" width="38" height="64" fill="#d4b98c"/>
+      <polygon points="869,312 891,286 913,312" fill="#546088"/>
+      <rect x="920" y="330" width="48" height="46" fill="#dfc4a8"/>
+      <!-- Soft distant green/olive trees (recoloured warm, never raw teal) -->
+      <circle cx="668" cy="356" r="24" fill="#6d9c6b"/>
+      <circle cx="862" cy="360" r="19" fill="#638f63"/>
+      <circle cx="978" cy="356" r="22" fill="#7aa46b"/>
+    </g>
+
+    <!-- Harbor / river water surface -->
+    <rect x="0" y="376" width="1280" height="230" fill="url(#c3dWater)"/>
+    <!-- Golden reflection lane -->
+    <polygon points="975,376 1082,376 1210,590 790,590" fill="url(#c3dWaterGlint)" opacity="0.65"/>
+    <!-- Stylized water wave streaks -->
+    <g fill="#7ddfe8" opacity="0.45">
+      <rect x="120" y="424" width="140" height="5" rx="2.5"/>
+      <rect x="440" y="410" width="110" height="4" rx="2"/>
+      <rect x="640" y="438" width="160" height="5" rx="2.5"/>
+      <rect x="820" y="468" width="180" height="6" rx="3"/>
+      <rect x="1080" y="446" width="150" height="5" rx="2.5"/>
+    </g>
+    <g fill="#fff2cf" opacity="0.72">
+      <rect x="980" y="392" width="96" height="4" rx="2"/>
+      <rect x="955" y="412" width="132" height="5" rx="2.5"/>
+      <rect x="925" y="438" width="174" height="6" rx="3"/>
+      <rect x="896" y="472" width="215" height="7" rx="3.5"/>
+      <rect x="1040" y="510" width="145" height="6" rx="3"/>
+    </g>
+    <!-- Soft tiny sailboat in hazy distance -->
+    <g opacity="0.82">
+      <polygon points="888,378 888,334 912,374" fill="#fff6e6"/>
+      <polygon points="885,378 885,344 868,376" fill="#e6ecf8"/>
+      <path d="M862,378 L918,378 L909,388 L871,388 Z" fill="#5e4b62"/>
+    </g>
+  </g>
+
+  <!-- Atmospheric horizon fog veil -->
+  <rect x="0" y="290" width="1280" height="170" fill="url(#c3dHaze)"/>
+
+  <!-- ===================================================================== -->
+  <!-- 3. MIDGROUND PAINTED 3D TOWN + BRIDGE TOWER (MEDIUM DOF, #0b0a0c INK) -->
+  <!-- ===================================================================== -->
+  <g filter="url(#dofMid)">
+    <!-- Left 3D Painted Townhouses Cluster (muted ochre, terracotta, cream + violet-blue shade sides!) -->
+    <!-- House 1: Tall Ochre Townhouse -->
+    <polygon points="48,188 186,164 186,438 48,452" fill="#e0a955" stroke="#0b0a0c" stroke-width="3.2" stroke-linejoin="round"/>
+    <polygon points="0,198 48,188 48,452 0,460" fill="#5d5a86" stroke="#0b0a0c" stroke-width="3.2" stroke-linejoin="round"/>
+    <!-- Pitched slate roof -->
+    <polygon points="32,190 118,98 202,162" fill="#4f5f85" stroke="#0b0a0c" stroke-width="3.4" stroke-linejoin="round"/>
+    <polygon points="0,196 32,190 118,98 44,108" fill="#323859" stroke="#0b0a0c" stroke-width="3.2" stroke-linejoin="round"/>
+    <!-- Chimney + terracotta pots -->
+    <rect x="148" y="96" width="24" height="44" fill="#a8564c" stroke="#0b0a0c" stroke-width="2.6"/>
+    <rect x="151" y="87" width="8" height="10" fill="#c97254" stroke="#0b0a0c" stroke-width="2"/>
+    <rect x="162" y="87" width="8" height="10" fill="#c97254" stroke="#0b0a0c" stroke-width="2"/>
+    <!-- Cornice + window rows with sills -->
+    <line x1="48" y1="202" x2="186" y2="179" stroke="#0b0a0c" stroke-width="2.6"/>
+    <g stroke="#0b0a0c" stroke-width="2.2">
+      <rect x="74" y="218" width="32" height="48" rx="2" fill="#3a4c70"/>
+      <rect x="74" y="218" width="16" height="24" fill="#ffd995" opacity="0.55"/>
+      <rect x="70" y="266" width="40" height="7" fill="#efe2ca"/>
+      <rect x="130" y="208" width="32" height="48" rx="2" fill="#3a4c70"/>
+      <rect x="126" y="256" width="40" height="7" fill="#efe2ca"/>
+      <rect x="74" y="302" width="32" height="50" rx="2" fill="#ffe1a3"/>
+      <rect x="70" y="352" width="40" height="7" fill="#efe2ca"/>
+      <rect x="130" y="294" width="32" height="50" rx="2" fill="#3a4c70"/>
+      <rect x="126" y="344" width="40" height="7" fill="#efe2ca"/>
+    </g>
+    <!-- Painted brick seam accents -->
+    <g stroke="#96652c" stroke-width="1.4" opacity="0.5">
+      <line x1="58" y1="286" x2="94" y2="281"/>
+      <line x1="122" y1="276" x2="174" y2="269"/>
+      <line x1="60" y1="378" x2="112" y2="372"/>
+    </g>
+
+    <!-- House 2: Terracotta Townhouse in front-right -->
+    <polygon points="184,228 318,216 318,450 184,452" fill="#cf6f52" stroke="#0b0a0c" stroke-width="3.2" stroke-linejoin="round"/>
+    <polygon points="148,236 184,228 184,452 148,452" fill="#524670" stroke="#0b0a0c" stroke-width="3.0" stroke-linejoin="round"/>
+    <polygon points="174,230 250,152 330,214" fill="#5a4559" stroke="#0b0a0c" stroke-width="3.2" stroke-linejoin="round"/>
+    <polygon points="142,238 174,230 250,152 198,162" fill="#362c47" stroke="#0b0a0c" stroke-width="2.8" stroke-linejoin="round"/>
+    <g stroke="#0b0a0c" stroke-width="2.1">
+      <rect x="206" y="256" width="28" height="44" fill="#3c4f72"/>
+      <rect x="202" y="300" width="36" height="6" fill="#f0e4cd"/>
+      <rect x="260" y="250" width="28" height="44" fill="#ffe4ab"/>
+      <rect x="256" y="294" width="36" height="6" fill="#f0e4cd"/>
+      <rect x="206" y="330" width="28" height="44" fill="#3c4f72"/>
+      <rect x="202" y="374" width="36" height="6" fill="#f0e4cd"/>
+      <rect x="260" y="324" width="28" height="44" fill="#3c4f72"/>
+      <rect x="256" y="368" width="36" height="6" fill="#f0e4cd"/>
+    </g>
+
+    <!-- House 3: Warm Cream Corner Shop near bridge approach -->
+    <polygon points="316,274 434,272 434,446 316,448" fill="#efe2c8" stroke="#0b0a0c" stroke-width="3.0" stroke-linejoin="round"/>
+    <polygon points="292,278 316,274 316,448 292,448" fill="#63648c" stroke="#0b0a0c" stroke-width="2.8" stroke-linejoin="round"/>
+    <polygon points="308,274 375,212 444,272" fill="#b35344" stroke="#0b0a0c" stroke-width="3.0" stroke-linejoin="round"/>
+    <!-- Striped painted awning -->
+    <polygon points="322,356 428,354 438,378 314,380" fill="#c94a3f" stroke="#0b0a0c" stroke-width="2.2"/>
+    <polygon points="342,355 362,355 366,379 340,379" fill="#fbf6ec"/>
+    <polygon points="384,355 404,354 410,378 386,378" fill="#fbf6ec"/>
+    <g stroke="#0b0a0c" stroke-width="2">
+      <rect x="336" y="298" width="26" height="36" fill="#465c82"/>
+      <rect x="382" y="298" width="26" height="36" fill="#ffe1a1"/>
+    </g>
+
+    <!-- Painted stone trees tucked behind townhouses (warm olive/leaf greens) -->
+    <g stroke="#0b0a0c" stroke-width="2.4">
+      <circle cx="458" cy="364" r="34" fill="#5e9444"/>
+      <path d="M430,374 A34,34 0 0 0 486,374 A36,28 0 0 1 430,374 Z" fill="#3f625a" stroke="none"/>
+      <circle cx="488" cy="378" r="24" fill="#73ad4e"/>
+    </g>
+
+    <!-- Far right suspension bridge twin stone pylon (shows 3D receding depth!) -->
+    <g>
+      <polygon points="1032,148 1068,148 1076,435 1024,435" fill="url(#c3dStoneLit)" stroke="#0b0a0c" stroke-width="3.0" stroke-linejoin="round"/>
+      <polygon points="1012,154 1032,148 1024,435 1004,435" fill="url(#c3dStoneShade)" stroke="#0b0a0c" stroke-width="2.8" stroke-linejoin="round"/>
+      <polygon points="1006,154 1032,126 1072,126 1074,148 1032,148" fill="#efe2c8" stroke="#0b0a0c" stroke-width="2.8"/>
+      <!-- Cross arch beam -->
+      <rect x="1064" y="210" width="90" height="24" fill="#d8cbb2" stroke="#0b0a0c" stroke-width="2.6"/>
+      <polygon points="1152,158 1184,158 1192,442 1144,442" fill="url(#c3dStoneLit)" stroke="#0b0a0c" stroke-width="3.0" stroke-linejoin="round"/>
+      <polygon points="1136,162 1152,158 1144,442 1128,442" fill="url(#c3dStoneShade)" stroke="#0b0a0c" stroke-width="2.6" stroke-linejoin="round"/>
+    </g>
+
+    <!-- Distant receding 3D town buildings on far right shore -->
+    <g opacity="0.9">
+      <polygon points="1188,282 1280,270 1280,442 1188,442" fill="#e5d4b6" stroke="#0b0a0c" stroke-width="2.8"/>
+      <polygon points="1172,286 1188,282 1188,442 1172,442" fill="#5e5d88" stroke="#0b0a0c" stroke-width="2.5"/>
+      <polygon points="1178,282 1244,228 1280,256 1280,270" fill="#a8564a" stroke="#0b0a0c" stroke-width="2.8"/>
+    </g>
+  </g>
+
+  <!-- Sweeping 3D iron suspension bridge cables (near-black ink #0b0a0c) -->
+  <g fill="none" stroke-linecap="round">
+    <!-- Far side main cable -->
+    <path d="M510,58 Q800,320 1032,142" stroke="#0b0a0c" stroke-width="8"/>
+    <path d="M510,58 Q800,320 1032,142" stroke="#485161" stroke-width="4"/>
+    <path d="M1032,142 Q1158,246 1280,298" stroke="#0b0a0c" stroke-width="5.5"/>
+    <!-- Vertical suspender rods (far side) -->
+    <g stroke="#1b1f29" stroke-width="2.6" opacity="0.88">
+      <line x1="600" y1="138" x2="600" y2="438"/>
+      <line x1="668" y1="184" x2="668" y2="438"/>
+      <line x1="736" y1="216" x2="736" y2="438"/>
+      <line x1="804" y1="230" x2="804" y2="438"/>
+      <line x1="872" y1="224" x2="872" y2="438"/>
+      <line x1="940" y1="202" x2="940" y2="438"/>
+      <line x1="996" y1="170" x2="996" y2="438"/>
+    </g>
+
+    <!-- Near side grand main cable curving high across top-right -->
+    <path d="M440,-20 Q855,356 1164,158" stroke="#0b0a0c" stroke-width="11"/>
+    <path d="M440,-20 Q855,356 1164,158" stroke="#535d70" stroke-width="5.5"/>
+    <path d="M440,-22 Q855,353 1164,156" stroke="#b9c7db" stroke-width="1.6" opacity="0.65"/>
+  </g>
+
+  <!-- Near-left 3D Bridge Stone Arch Pylon (crisp architectural crease ink!) -->
+  <g>
+    <polygon points="484,22 558,22 572,462 470,462" fill="url(#c3dStoneLit)" stroke="#0b0a0c" stroke-width="4.2" stroke-linejoin="round"/>
+    <polygon points="432,38 484,22 470,462 414,462" fill="url(#c3dStoneShade)" stroke="#0b0a0c" stroke-width="4.2" stroke-linejoin="round"/>
+    <!-- Decorative stone cornice cap -->
+    <polygon points="422,40 484,0 564,0 568,26 484,26" fill="#f3e8d2" stroke="#0b0a0c" stroke-width="4" stroke-linejoin="round"/>
+    <!-- Subtle painted ashlar stone courses -->
+    <g stroke="#9b8c72" stroke-width="1.8" opacity="0.55">
+      <line x1="486" y1="92" x2="556" y2="92"/>
+      <line x1="484" y1="154" x2="559" y2="154"/>
+      <line x1="482" y1="216" x2="562" y2="216"/>
+      <line x1="480" y1="278" x2="565" y2="278"/>
+      <line x1="478" y1="340" x2="568" y2="340"/>
+      <line x1="522" y1="92" x2="522" y2="154"/>
+      <line x1="506" y1="216" x2="506" y2="278"/>
+    </g>
+    <!-- Iron saddle + sunlit specular pill -->
+    <rect x="492" y="42" width="52" height="26" rx="4" fill="#323845" stroke="#0b0a0c" stroke-width="3.2"/>
+    <rect x="502" y="48" width="28" height="5" rx="2.5" fill="#9fb0c8" opacity="0.6"/>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- 4. SHARP FOREGROUND 3D BRIDGE TIMBER DECK + VIOLET CAST SHADOWS       -->
+  <!-- ===================================================================== -->
+  <!-- Side girder depth skirt -->
+  <polygon points="0,478 1280,420 1280,454 0,536" fill="#464b61" stroke="#0b0a0c" stroke-width="3.6"/>
+
+  <!-- Painted ochre plank deck in dramatic perspective -->
+  <polygon points="0,498 518,430 1280,424 1280,720 0,720" fill="url(#c3dDeck)"/>
+
+  <!-- Painted dark plank seam lines radiating to horizon vanishing point (~1060, 424) -->
+  <g stroke="#5a3b1a" stroke-linecap="round" opacity="0.72">
+    <line x1="0" y1="522" x2="1280" y2="444" stroke-width="2.2"/>
+    <line x1="0" y1="548" x2="1280" y2="462" stroke-width="2.5"/>
+    <line x1="0" y1="578" x2="1280" y2="484" stroke-width="2.8"/>
+    <line x1="0" y1="612" x2="1280" y2="510" stroke-width="3.1"/>
+    <line x1="0" y1="650" x2="1280" y2="542" stroke-width="3.4"/>
+    <line x1="0" y1="694" x2="1280" y2="582" stroke-width="3.8"/>
+    <line x1="360" y1="720" x2="1280" y2="632" stroke-width="4.2"/>
+    <line x1="810" y1="720" x2="1280" y2="686" stroke-width="4.5"/>
+  </g>
+  <!-- Cross plank butt joints + painted nail dots -->
+  <g stroke="#6b461f" stroke-width="2" opacity="0.58">
+    <line x1="250" y1="564" x2="292" y2="594"/>
+    <line x1="485" y1="546" x2="532" y2="574"/>
+    <line x1="742" y1="524" x2="795" y2="552"/>
+    <line x1="398" y1="634" x2="452" y2="674"/>
+    <line x1="690" y1="608" x2="758" y2="652"/>
+    <line x1="985" y1="566" x2="1062" y2="608"/>
+  </g>
+
+  <!-- Stylized VIOLET-BLUE cast shadows from low right sun (NEVER brown!) -->
+  <polygon points="0,498 518,430 620,432 230,720 0,720" fill="url(#c3dDeckShade)"/>
+  <!-- Long diagonal rail post shadow bars -->
+  <g fill="#444380" opacity="0.30">
+    <polygon points="620,446 634,446 472,566 446,566"/>
+    <polygon points="755,442 769,442 642,562 618,562"/>
+    <polygon points="890,438 902,438 805,556 784,556"/>
+    <polygon points="1018,434 1028,434 958,548 940,548"/>
+  </g>
+
+  <!-- Far edge iron-and-wood bridge railing (LOW height so it crosses legs, NOT character torsos!) -->
+  <g stroke="#0b0a0c" stroke-linejoin="round">
+    <polygon points="480,432 1280,420 1280,430 480,444" fill="#c98f46" stroke-width="3.0"/>
+    <line x1="480" y1="464" x2="1280" y2="446" stroke="#2c3342" stroke-width="3.2"/>
+    <g fill="#353d4f" stroke-width="2.6">
+      <rect x="594" y="424" width="12" height="58"/>
+      <rect x="742" y="421" width="11" height="54"/>
+      <rect x="880" y="418" width="10" height="50"/>
+      <rect x="1008" y="416" width="9" height="46"/>
+      <rect x="1126" y="414" width="8" height="42"/>
+    </g>
+  </g>
+
+  <!-- Unlit crisp wooden bridge signpost on right (honoring SKILL.md: unlit sign face so side sun never muddies it!) -->
+  <g transform="translate(1078,392)">
+    <rect x="-5" y="18" width="10" height="96" fill="#4f3926" stroke="#0b0a0c" stroke-width="3"/>
+    <polygon points="-48,-24 44,-28 58,-2 44,22 -48,24" fill="#fff7e6" stroke="#0b0a0c" stroke-width="3.2" stroke-linejoin="round"/>
+    <!-- Pure geometric icon (harbor anchor + arrow, zero gibberish text!) -->
+    <path d="M-24,-2 L26,-2 M16,-10 L26,-2 L16,6" fill="none" stroke="#241726" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="-30" cy="-2" r="5" fill="#c94a3f"/>
+  </g>
+
+  <!-- Tiny 3rd background 2D pedestrian card further down the deck (3D depth scale cue!) -->
+  <g transform="translate(954,474) scale(0.30)" opacity="0.9">
+    <ellipse cx="-10" cy="4" rx="48" ry="12" fill="#3a396c" opacity="0.45"/>
+    <line x1="-12" y1="-95" x2="-22" y2="0" stroke="#241726" stroke-width="8" stroke-linecap="round"/>
+    <line x1="12" y1="-95" x2="24" y2="-4" stroke="#241726" stroke-width="8" stroke-linecap="round"/>
+    <rect x="-34" y="-190" width="68" height="102" rx="30" fill="#5278b8" stroke="#241726" stroke-width="9"/>
+    <ellipse cx="0" cy="-228" rx="46" ry="43" fill="#fff8f2" stroke="#241726" stroke-width="10"/>
+    <path d="M-40,-252 L40,-252 L28,-298 L-28,-298 Z" fill="#3b364d" stroke="#241726" stroke-width="8"/>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- 5. ORIGINAL 2D FLAT BEAN-HEAD CARTOON CAST (NOINK — #241726 PLUM INK) -->
+  <!--    Exact measured rules: 3.5 HH adults, H/W ~0.94 superellipse heads, -->
+  <!--    thick-thin plum ink ring, soft shadow crescent, deadpan lidded     -->
+  <!--    eyes 0.26W apart, NO blush, NO eye catchlights, 0.055W thin limbs, -->
+  <!--    solid plum ink-dot hands, NO neck, contact shadow blobs.           -->
+  <!-- ===================================================================== -->
+
+  <!-- CHARACTER 1 (LEFT-CENTER): ECCENTRIC CLOCKMAKER / INVENTOR -->
+  <g transform="translate(468,618)">
+    <!-- Long backlit violet cast shadow tail + tight ground contact blob -->
+    <polygon points="-28,-2 34,2 -140,76 -232,56" fill="#3a396c" opacity="0.34" filter="url(#softBlob)"/>
+    <ellipse cx="-8" cy="2" rx="58" ry="13" fill="#2d2952" opacity="0.52" filter="url(#softBlob)"/>
+
+    <!-- Ultra-thin single-stroke plum legs (~0.055W, 1.4 HH long, lively A-stance) -->
+    <path d="M-18,-154 Q-26,-78 -32,-2" fill="none" stroke="#241726" stroke-width="7.2" stroke-linecap="round"/>
+    <path d="M18,-154 Q26,-78 34,-2" fill="none" stroke="#241726" stroke-width="7.2" stroke-linecap="round"/>
+    <!-- Short round-capped outward foot strokes -->
+    <line x1="-32" y1="-2" x2="-52" y2="-1" stroke="#241726" stroke-width="8.4" stroke-linecap="round"/>
+    <line x1="34" y1="-2" x2="58" y2="1" stroke="#241726" stroke-width="8.4" stroke-linecap="round"/>
+
+    <!-- Back arm (relaxed on hip) + filled ink-dot hand -->
+    <path d="M-40,-244 Q-78,-214 -56,-172" fill="none" stroke="#241726" stroke-width="6.8" stroke-linecap="round"/>
+    <circle cx="-55" cy="-170" r="8.2" fill="#241726"/>
+
+    <!-- Bean-shaped torso (no neck; thick-thin variable plum ink weighted bottom-left away from sun) -->
+    <!-- Outer thick-thin plum ink ring -->
+    <path d="M-54,-242 C-52,-292 52,-290 52,-240 C58,-192 52,-142 -2,-140 C-58,-138 -62,-188 -54,-242 Z" fill="#241726"/>
+    <!-- Inner painted two-tone teal coat fill shifted slightly toward upper-right light -->
+    <path d="M-44,-244 C-43,-284 44,-283 45,-242 C50,-196 44,-152 1,-150 C-44,-149 -50,-194 -44,-244 Z" fill="url(#c3dCoatTeal)"/>
+    <!-- Subtle inner golden key rim along right edge ONLY (never outer picture frame!) -->
+    <path d="M36,-266 C48,-244 48,-196 36,-164" fill="none" stroke="#ffdba1" stroke-width="3.2" stroke-linecap="round" opacity="0.52"/>
+    <!-- Coat lapel, satchel strap & brass buttons -->
+    <path d="M-32,-272 L34,-166" fill="none" stroke="#634029" stroke-width="8" stroke-linecap="round"/>
+    <path d="M-32,-272 L34,-166" fill="none" stroke="#241726" stroke-width="2.2" stroke-linecap="round" opacity="0.5"/>
+    <circle cx="16" cy="-232" r="4.2" fill="#f2c45a" stroke="#241726" stroke-width="1.6"/>
+    <circle cx="18" cy="-208" r="4.2" fill="#f2c45a" stroke="#241726" stroke-width="1.6"/>
+    <circle cx="16" cy="-184" r="4.2" fill="#f2c45a" stroke="#241726" stroke-width="1.6"/>
+    <!-- Belt -->
+    <path d="M-46,-172 Q2,-162 46,-172" fill="none" stroke="#241726" stroke-width="9" stroke-linecap="round"/>
+    <rect x="6" y="-175" width="14" height="12" rx="2" fill="#f2c45a" stroke="#241726" stroke-width="2.2"/>
+
+    <!-- Superellipse BEAN HEAD (H/W ~0.94, pointed crown, fuller jaw, chin taper, NO neck overlap!) -->
+    <g transform="translate(2,-330) rotate(-3)">
+      <!-- Thick-thin dark plum outline polygon (thicker at bottom-left/bottom shadow side) -->
+      <path d="M0,-66 C46,-65 72,-32 71,8 C70,47 42,68 -3,69 C-49,70 -75,44 -74,4 C-73,-35 -44,-67 0,-66 Z" fill="#241726"/>
+      <!-- Bright off-white face fill with soft lavender crescent, offset slightly toward upper-right light -->
+      <path d="M2,-60 C42,-59 64,-30 63,6 C62,40 37,58 -2,58 C-40,58 -63,36 -62,2 C-61,-31 -36,-61 2,-60 Z" fill="url(#c3dHeadWhite)"/>
+      <!-- Subtle warm inner rim on sunlit right cheek -->
+      <path d="M52,-26 C62,-8 61,18 46,38" fill="none" stroke="#ffe5bd" stroke-width="3.0" stroke-linecap="round" opacity="0.55"/>
+
+      <!-- Deadpan HALF-LIDDED EYES (0.26W spacing ≈ 34px, shifted +10px toward facing right side; ZERO catchlights, ZERO blush!) -->
+      <g transform="translate(11,-2)">
+        <!-- Left eye: half-disc + flat lid line -->
+        <path d="M-28,0 A10,11 0 0 0 -8,0 Z" fill="#241726"/>
+        <line x1="-30" y1="0" x2="-6" y2="0" stroke="#241726" stroke-width="4.4" stroke-linecap="round"/>
+        <!-- Right eye: half-disc + flat lid line -->
+        <path d="M8,0 A10,11 0 0 0 28,0 Z" fill="#241726"/>
+        <line x1="6" y1="0" x2="30" y2="0" stroke="#241726" stroke-width="4.4" stroke-linecap="round"/>
+        <!-- Skeptical asymmetric tapered brows (at y ≈ -0.20W) -->
+        <path d="M-30,-20 Q-18,-23 -7,-18" fill="none" stroke="#241726" stroke-width="5.6" stroke-linecap="round"/>
+        <path d="M6,-25 Q18,-31 30,-23" fill="none" stroke="#241726" stroke-width="5.6" stroke-linecap="round"/>
+        <!-- Short deadpan tilted smirk dash -->
+        <path d="M-6,25 Q6,27 14,22" fill="none" stroke="#241726" stroke-width="4.8" stroke-linecap="round"/>
+      </g>
+
+      <!-- Tilted Mustard-Ochre Newsboy Cap -->
+      <g transform="translate(-2,-48) rotate(-8)">
+        <path d="M-64,6 C-62,-32 -18,-48 26,-40 C58,-34 72,-12 68,8 C28,-2 -24,-2 -64,6 Z" fill="url(#c3dCapGold)" stroke="#241726" stroke-width="7.2" stroke-linejoin="round"/>
+        <!-- Visor brim angled right -->
+        <path d="M12,-2 C44,-6 78,2 88,16 C64,18 32,12 6,6 Z" fill="#8f5d2a" stroke="#241726" stroke-width="6.4" stroke-linejoin="round"/>
+        <circle cx="4" cy="-38" r="5" fill="#241726"/>
+      </g>
+    </g>
+
+    <!-- Front arm reaching out right to hold gleaming brass pocket watch + solid ink-dot hand -->
+    <path d="M36,-244 Q90,-230 124,-268" fill="none" stroke="#241726" stroke-width="6.8" stroke-linecap="round"/>
+    <circle cx="126" cy="-270" r="8.6" fill="#241726"/>
+    <!-- Flat 2D Brass Pocket Watch hanging from chain -->
+    <line x1="128" y1="-266" x2="146" y2="-228" stroke="#e5b84b" stroke-width="3.2" stroke-dasharray="4 3"/>
+    <g transform="translate(148,-204) rotate(14)">
+      <circle cx="0" cy="-24" r="6" fill="none" stroke="#241726" stroke-width="3.6"/>
+      <circle cx="0" cy="0" r="24" fill="url(#c3dBrass)" stroke="#241726" stroke-width="5.2"/>
+      <circle cx="0" cy="0" r="17" fill="#fffaf0" stroke="#241726" stroke-width="2.4"/>
+      <line x1="0" y1="0" x2="0" y2="-11" stroke="#241726" stroke-width="3.2" stroke-linecap="round"/>
+      <line x1="0" y1="0" x2="9" y2="5" stroke="#c94a3f" stroke-width="2.6" stroke-linecap="round"/>
+      <circle cx="0" cy="0" r="2.6" fill="#241726"/>
+    </g>
+    <!-- Flat 2D comic sparkle + tick wave lines composited into the 3D air! -->
+    <g fill="#fff7d6" stroke="#241726" stroke-width="2.2" stroke-linejoin="round">
+      <path d="M180,-244 L184,-230 L198,-226 L184,-222 L180,-208 L176,-222 L162,-226 L176,-230 Z"/>
+    </g>
+    <g fill="none" stroke="#fff7d6" stroke-width="3.2" stroke-linecap="round" opacity="0.92">
+      <path d="M116,-196 Q106,-184 114,-170"/>
+      <path d="M178,-182 Q188,-170 180,-156"/>
+    </g>
+  </g>
+
+  <!-- CHARACTER 2 (RIGHT-CENTER): SKEPTICAL STOUT TOWN ENGINEER -->
+  <g transform="translate(782,630)">
+    <!-- Long backlit violet cast shadow tail + tight ground contact blob -->
+    <polygon points="-32,-2 40,2 -148,82 -252,58" fill="#3a396c" opacity="0.34" filter="url(#softBlob)"/>
+    <ellipse cx="-10" cy="2" rx="64" ry="14" fill="#2d2952" opacity="0.52" filter="url(#softBlob)"/>
+
+    <!-- Ultra-thin single-stroke plum legs (~0.055W, planted firm stance) -->
+    <path d="M-22,-158 Q-28,-80 -34,-2" fill="none" stroke="#241726" stroke-width="7.4" stroke-linecap="round"/>
+    <path d="M22,-158 Q28,-80 34,-2" fill="none" stroke="#241726" stroke-width="7.4" stroke-linecap="round"/>
+    <line x1="-34" y1="-2" x2="-58" y2="1" stroke="#241726" stroke-width="8.8" stroke-linecap="round"/>
+    <line x1="34" y1="-2" x2="58" y2="-1" stroke="#241726" stroke-width="8.8" stroke-linecap="round"/>
+
+    <!-- Back arm holding unlit rolled cyan blueprint tube + solid ink-dot hand -->
+    <g transform="translate(66,-220) rotate(24)">
+      <rect x="-10" y="-56" width="22" height="106" rx="6" fill="#d8f2ff" stroke="#241726" stroke-width="4.6"/>
+      <ellipse cx="1" cy="-56" rx="11" ry="4.5" fill="#7fc2eb" stroke="#241726" stroke-width="3"/>
+      <line x1="-9" y1="-16" x2="11" y2="-16" stroke="#c94a3f" stroke-width="5"/>
+      <line x1="-6" y1="8" x2="8" y2="8" stroke="#2d6ea8" stroke-width="2"/>
+      <line x1="-6" y1="22" x2="8" y2="22" stroke="#2d6ea8" stroke-width="2"/>
+    </g>
+    <path d="M48,-248 Q84,-226 68,-216" fill="none" stroke="#241726" stroke-width="7" stroke-linecap="round"/>
+    <circle cx="66" cy="-215" r="8.8" fill="#241726"/>
+
+    <!-- Slightly stouter bean torso (crimson-brick coat lit right -> deep plum-red shadow left) -->
+    <path d="M-64,-248 C-60,-302 60,-300 62,-248 C68,-196 60,-144 -2,-142 C-66,-140 -72,-192 -64,-248 Z" fill="#241726"/>
+    <path d="M-53,-249 C-51,-294 52,-293 54,-248 C60,-200 52,-154 2,-152 C-52,-151 -60,-198 -53,-249 Z" fill="url(#c3dCoatRed)"/>
+    <!-- Inner golden key rim along right edge only -->
+    <path d="M44,-274 C57,-248 58,-200 44,-166" fill="none" stroke="#ffdba1" stroke-width="3.4" stroke-linecap="round" opacity="0.54"/>
+    <!-- Cream collar + dark tie + brass buttons -->
+    <polygon points="-24,-288 18,-288 -4,-256" fill="#fff7e8" stroke="#241726" stroke-width="3.2" stroke-linejoin="round"/>
+    <circle cx="-16" cy="-232" r="4.2" fill="#f2c45a" stroke="#241726" stroke-width="1.6"/>
+    <circle cx="-18" cy="-206" r="4.2" fill="#f2c45a" stroke="#241726" stroke-width="1.6"/>
+    <path d="M-56,-176 Q0,-165 56,-176" fill="none" stroke="#241726" stroke-width="9.5" stroke-linecap="round"/>
+    <rect x="-18" y="-179" width="16" height="13" rx="2.2" fill="#f2c45a" stroke="#241726" stroke-width="2.2"/>
+
+    <!-- Front arm gesturing skeptical toward watch -->
+    <path d="M-46,-244 Q-92,-238 -114,-210" fill="none" stroke="#241726" stroke-width="7" stroke-linecap="round"/>
+    <circle cx="-116" cy="-208" r="8.8" fill="#241726"/>
+
+    <!-- Superellipse BEAN HEAD (warm pale skin #ffe0bc, facing 3/4 left, thick-thin #241726 plum ink ring) -->
+    <g transform="translate(-2,-342) rotate(3.5)">
+      <path d="M0,-69 C48,-68 77,-35 76,6 C75,47 46,72 -2,73 C-52,74 -79,48 -78,7 C-77,-33 -46,-70 0,-69 Z" fill="#241726"/>
+      <path d="M3,-63 C44,-62 69,-33 68,5 C67,41 40,61 -1,61 C-42,61 -65,39 -64,4 C-63,-30 -38,-64 3,-63 Z" fill="url(#c3dHeadSkin)"/>
+      <!-- Inner warm rim right -->
+      <path d="M56,-28 C67,-8 65,20 49,42" fill="none" stroke="#fff0d2" stroke-width="3.2" stroke-linecap="round" opacity="0.58"/>
+
+      <!-- Wide-but-deadpan ALARMED/SKEPTICAL eyes looking left at watch (0.26W apart, NO catchlights, NO blush!) -->
+      <g transform="translate(-12,-4)">
+        <!-- Left white sclera ring (narrow gap per characters.md shock/suspicion grammar) -->
+        <circle cx="-18" cy="0" r="14.5" fill="#ffffff" stroke="#241726" stroke-width="4.4"/>
+        <circle cx="-22" cy="1" r="4.6" fill="#241726"/>
+        <!-- Right white sclera ring -->
+        <circle cx="16" cy="0" r="14.5" fill="#ffffff" stroke="#241726" stroke-width="4.4"/>
+        <circle cx="12" cy="1" r="4.6" fill="#241726"/>
+        <!-- Heavy upper deadpan brow ridge lines -->
+        <path d="M-34,-21 Q-18,-25 -4,-19" fill="none" stroke="#241726" stroke-width="6.2" stroke-linecap="round"/>
+        <path d="M2,-18 Q18,-22 33,-24" fill="none" stroke="#241726" stroke-width="6.2" stroke-linecap="round"/>
+        <!-- Expressive walnut handlebar moustache -->
+        <path d="M-2,18 C-12,12 -30,15 -34,26 C-20,30 -8,28 -2,24 C4,28 16,30 30,26 C26,15 8,12 -2,18 Z" fill="#4a3022" stroke="#241726" stroke-width="3.4" stroke-linejoin="round"/>
+        <!-- Flat teeth-grit box mouth peeking underneath -->
+        <rect x="-12" y="29" width="20" height="8" rx="3" fill="#ffffff" stroke="#241726" stroke-width="3"/>
+        <line x1="-5" y1="29" x2="-5" y2="37" stroke="#241726" stroke-width="1.8"/>
+        <line x1="2" y1="29" x2="2" y2="37" stroke="#241726" stroke-width="1.8"/>
+      </g>
+
+      <!-- Crisp Classic Bowler Hat -->
+      <g transform="translate(2,-54) rotate(5)">
+        <path d="M-56,2 C-54,-46 54,-46 56,2 Z" fill="url(#c3dHatPlum)" stroke="#241726" stroke-width="7" stroke-linejoin="round"/>
+        <rect x="-54" y="-8" width="108" height="10" fill="#c94a3f" stroke="#241726" stroke-width="2.4"/>
+        <path d="M-76,4 Q0,14 76,4 Q0,-2 -76,4 Z" fill="#2b253d" stroke="#241726" stroke-width="6.4" stroke-linejoin="round"/>
+      </g>
+    </g>
+  </g>
+
+  <!-- Flat 2D floating wind swoosh & dust puff sprites (composited in 3D space) -->
+  <g fill="none" stroke="#ffffff" stroke-linecap="round" opacity="0.58">
+    <path d="M188,248 Q262,232 336,246" stroke-width="3.2"/>
+    <path d="M226,262 Q278,254 318,260" stroke-width="2.2"/>
+    <path d="M902,202 Q964,190 1018,200" stroke-width="2.8"/>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- 6. NEAR FOREGROUND FRAMING PROP (RECOGNIZABLE LANTERN + SOFT DOF)     -->
+  <!-- ===================================================================== -->
+  <g filter="url(#dofFg)">
+    <!-- Left-edge heavy dark wooden bridge post + wrought-iron lantern bracket -->
+    <rect x="-18" y="138" width="96" height="600" fill="#2c243a" stroke="#0b0a0c" stroke-width="5"/>
+    <rect x="52" y="138" width="24" height="600" fill="#4f425e"/>
+    <path d="M72,212 L166,212 L166,238 M72,268 Q116,260 132,212" fill="none" stroke="#181524" stroke-width="11" stroke-linecap="round"/>
+    <!-- Hanging warm harbor lantern -->
+    <circle cx="166" cy="284" r="68" fill="url(#c3dLanternGlow)"/>
+    <polygon points="140,256 192,256 184,312 148,312" fill="#ffe29e" stroke="#14111f" stroke-width="5" stroke-linejoin="round"/>
+    <polygon points="134,256 166,234 198,256" fill="#221e30" stroke="#0b0a0c" stroke-width="4.5"/>
+    <rect x="144" y="312" width="44" height="12" rx="3" fill="#221e30"/>
+  </g>
+
+  <!-- Subtle bottom-right foreground railing corner hint (clean framing without blocking view) -->
+  <g filter="url(#dofFg)" opacity="0.88">
+    <polygon points="1165,720 1280,582 1280,720" fill="#2b2640"/>
+    <line x1="1156" y1="720" x2="1280" y2="572" stroke="#966838" stroke-width="16"/>
+  </g>
+</svg>

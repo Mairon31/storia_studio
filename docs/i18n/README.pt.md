@@ -4,7 +4,7 @@
 
 # Storia Studio
 
-**Estúdio *local-first* de edição de vídeo 2D & Retrô, animação e Auto Publisher multiplataforma, com motor WebGL2 a 60 FPS, 23 estilos de animação completos, interface 100% em 4 idiomas e controle ao vivo por IA via MCP.**
+**Estúdio *local-first* de edição de vídeo 2D & Retrô, animação e Auto Publisher multiplataforma, com motor WebGL2 a 60 FPS, 107 estilos de arte visual e direção IA (9 Principais + 98 Lemo-Opuscar), gerenciador global de fontes offline, interface 100% em 4 idiomas e controle ao vivo por IA via MCP.**
 
 <p>
   <a href="../../README.md">English</a> ·
@@ -60,7 +60,7 @@
     </td>
     <td align="center" width="50%">
       <img src="../assets/screenshots/styles-customization.png" alt="Estilos de animação completos" width="100%" />
-      <br /><sub><strong>Estilos de animação completos</strong> — Alterne personagens, cenários, legendas e shaders em 1 clique (Kurzgesagt, 3D Clay, Anime Cel, PSX 1998, Paper Cutout).</sub>
+      <br /><sub><strong>107 estilos de arte visual e direção IA</strong> — Visão dedicada de <strong>Estilos</strong> na tela inicial com <strong>9 estilos Principais Storia</strong> (Storia Editorial 2D, Cartoon &amp; 3D World, Kurzgesagt, 3D Clay, Paper Cutout, Sci-Tech Lab, Editorial Cutaway, Cozy Storytelling, Historical Cartoon) + <strong>98 estilos de cinema Lemo-Opuscar</strong>.</sub>
     </td>
   </tr>
   <tr>
@@ -91,8 +91,9 @@
 |---|---|
 | **Motor WebGL2 a 60 FPS e Espaço de Trabalho Minimalista** | Editor em tela cheia sem distrações, pré-visualizações automáticas de capa de projeto via WebGL2, prévia determinística em `9:16`, `16:9`, `1:1` e **4K**, linha do tempo multipista magnética com formas de onda Web Audio, vídeo B-roll MP4/WebM + Chroma Key, Editor de Curvas (Graph Curve Editor), Beat Grid, editor de código SVG ao vivo e Undo/Redo atômico. |
 | **Auto Publisher, Calendário, Campanhas e Analytics** | Publique projetos concluídos diretamente no **YouTube Shorts, TikTok, Instagram Reels, Facebook Reels, X, LinkedIn e Pinterest** via **Publer API** (upload direto de MP4 até 200 MB, sem túnel), **Buffer GraphQL**, **Metricool** ou **OAuth 2.0 Nativo Direto**. Inclui modelos de exportação FFmpeg, metadados com IA (5 tons × 6 idiomas), Calendário com arrastar e soltar, AI Smart Scheduler, Campanhas de vários dias, fila SQLite WAL e painel de Analytics. |
-| **23 estilos de animação completos** | Troque de estilo para transformar personagens, cenários, sprites, formas, tipografia, legendas e shaders GPU: **3D Clay & Toon**, **Kurzgesagt Vector**, **Anime Cel**, **Retro PSX 1998**, **Paper Cutout**, **Pixel 16-bit**, **Rubber Hose 1930s**, **Noir**, **Mitologia** e Stickman A1–B8. |
-| **Personagens 2D articulados** | Cinemática inversa (IK) em pernas e braços, 24 figurinos por papel, +26 penteados, poses, expressões, piscar/respiração orgânicos e composição com sprites modulares. |
+| **107 estilos de arte visual e direção IA** | Seção dedicada de **Estilos** no painel principal com **9 estilos Principais Storia** com capas SVG exclusivas e guias `SKILL.md` profundos (**Storia Editorial 2D**, **Cozy Storytelling**, **Historical Cartoon**, **3D Clay & Toon Studio**, **Kurzgesagt**, **Paper Cutout**, **Sci-Tech Lab**, **Editorial Cutaway** e **Cartoon & 3D World** adaptado de `mromidev/claude-animated-shorts`), além de **98 estilos de cinema Lemo-Opuscar** em 15 categorias (`lemomo-ai/lemo-opuscar`, guias `STYLE.md` em CC BY-NC 4.0 e capas em CC BY 4.0). |
+| **Personagens 2D articulados (elenco opcional)** | Cinemática inversa (IK) em pernas e braços, rigs dedicados por estilo (`cozy_minimal`, `historical_cartoon`, `cartoon_bean_2d`), 24 figurinos por papel, +26 penteados, poses, expressões, piscar/respiração orgânicos e elenco estritamente opcional (`cast: []`). |
+| **Gerenciador global de fontes offline** | Nova seção **Configurações › Fontes** para enviar arquivos locais multipeso (`.ttf`, `.otf`, `.woff2`, `.woff`) ou buscar, pré-visualizar ao vivo e baixar **2.290+ fontes gratuitas** sem API key do **Google Fonts**, **Fontshare** (*Satoshi*, *Clash Display*, etc.) e **Fontsource Open Source**, armazenadas em `<modelsDir>/fonts/` com validação de *magic bytes*, allowlist HTTPS anti-SSRF, seletores reativos (`VisualFontPicker`, Brand Kits) e paridade 1:1 offline no FFmpeg. |
 | **Legendas, Whisper e TTS (12 provedores)** | 39 presets estilo CapCut/Reels com destaque karaokê palavra por palavra, transcrição offline com **Whisper**, Auto Jump-Cut para cortar silêncios, **12 motores TTS** (**Windows SAPI**, **macOS Say**, **Edge-TTS Neural $0**, **Hugging Face TTS Hub [BETA]**, **Google Gemini TTS**, **Google Cloud Chirp 3 HD**, **Piper ONNX**, **Kokoro-82M**, **ElevenLabs**, **VoiceStudio**, **OpenAI**, **API HTTP personalizada**) e download local de modelos avaliados para seu hardware. |
 | **Exportação 1:1 com FFmpeg** | Exportação paralela em GPU (`NVENC`, **macOS VideoToolbox**, Linux `VAAPI`/`QSV`) ou CPU (`libx264`), *motion blur* sub-quadro, gerador de miniaturas/capas e masterização de loudness EBU R128 em 2 passadas a **`-16 LUFS`**. |
 | **Bibliotecas gratuitas integradas e Áudio do Usuário** | Milhões de SVGs, ícones, músicas e SFX CC0/CC-BY sem API Key (**Openverse**, **Iconify**, **Wikimedia Commons**, **Internet Archive**, **OpenMoji**) com `credits.txt` automático, além de importador pessoal de áudio/SFX/música e Community Packs. |
@@ -122,13 +123,13 @@ pnpm dev
 Guias completos, tutoriais passo a passo e solução de problemas estão disponíveis em [`docs/`](../README.md) (em **English**, **Español**, **Português** e **Français** no GitHub Pages):
 
 - **[Primeiros passos e instalação](../pt/getting-started.md)** — Pré-requisitos, instaladores Desktop, assistente de Onboarding e comandos de desenvolvimento.
-- **[Guia rápido do editor](../pt/editor-guide.md)** — Espaço de trabalho minimalista, Pré-visualizações de Capa, importação de áudio/SFX/música, Brand Kits, atalhos e exportação MP4.
+- **[Guia rápido do editor](../pt/editor-guide.md)** — Espaço de trabalho minimalista, galeria de Estilos, Gerenciador global de fontes, títulos centralizados em espaço de tela, importação de áudio/SFX/música, Brand Kits, atalhos e exportação MP4.
 - **[Suíte TTS e Hub de Modelos (BETA)](../pt/tts-and-model-hub.md)** — 12 provedores TTS (Edge-TTS, Hugging Face TTS Hub, Gemini TTS, Google Cloud Chirp 3 HD, Piper, Kokoro, ElevenLabs, OpenAI), pontuação de compatibilidade GPU/VRAM e gerenciamento de runtimes Python em 1 clique.
 - **[Auto Publisher, Calendário, Campanhas e Analytics](../pt/auto-publisher.md)** — Fluxo completo para publicação social automatizada, modelos de exportação, metadados IA, Calendário de Conteúdo, Campanhas, Analytics e 9 ferramentas MCP.
 - **[Guia de conexão de contas sociais](../pt/social-accounts-guide.md)** — Tutoriais passo a passo para **Publer**, **Buffer**, **Metricool** e **OAuth 2.0 Nativo Direto** (YouTube, TikTok, Instagram, Facebook, X, LinkedIn, Pinterest).
 - **[Central de ajuda, FAQ e solução de problemas](../pt/troubleshooting.md)** — Resolva erros `502 Bad Gateway` de Service URL no Cloudflare, problemas de URL do ngrok, OAuth `access_denied` / `redirect_uri_mismatch`, erros de FFmpeg/GPU, autenticação MCP e backups da `.vault.key`.
 - **[Tutorial passo a passo de vídeo com IA (MCP)](../pt/mcp-tutorial.md)** — Conecte Gemini, ChatGPT, Claude Code, Codex, OpenCode ou Antigravity (local ou via túnel) com prompt mestre pronto para uso e demonstração real de teste.
-- **[Arquitetura e motor criativo](../pt/architecture.md)** — Estrutura do monorepo, 23 estilos de animação, rigs de personagens, motor SQLite do Auto Publisher e pipeline FFmpeg.
+- **[Arquitetura e motor criativo](../pt/architecture.md)** — Estrutura do monorepo, 107 estilos de arte visual (9 Principais + 98 Lemo-Opuscar), API de fontes, rigs de personagens, motor SQLite do Auto Publisher e pipeline FFmpeg.
 - **[Referência técnica MCP e acesso remoto](../pt/mcp-and-remote.md)** — RFC 9728, OAuth 2.1 + PKCE, CIMD, Cloudflare Persistent Tunnels vs. ngrok e modelo Zero-Trust.
 - **[Releases, canais e atualizações automáticas](../pt/releases-and-updates.md)** — Canais Estável/Nightly, atualizador interno com SHA-256 e builds locais Desktop em Rust.
 - **[Política de segurança](../pt/security.md)** — Cofre criptografado `AES-256-GCM`, isolamento de administração local, staging efêmero de mídia e relato responsável de vulnerabilidades.

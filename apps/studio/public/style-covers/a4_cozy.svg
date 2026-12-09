@@ -1,0 +1,282 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <linearGradient id="cz-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3c2f4f"/>
+      <stop offset="32%" stop-color="#7c4f69"/>
+      <stop offset="62%" stop-color="#d9806c"/>
+      <stop offset="86%" stop-color="#f5b889"/>
+      <stop offset="100%" stop-color="#ffe0a8"/>
+    </linearGradient>
+    <radialGradient id="cz-sun" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff9db"/>
+      <stop offset="32%" stop-color="#ffd585" stop-opacity="0.88"/>
+      <stop offset="68%" stop-color="#f4a261" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#f4a261" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cz-cafe-wall" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5a3f52"/>
+      <stop offset="100%" stop-color="#362436"/>
+    </linearGradient>
+    <radialGradient id="cz-win-glow" cx="50%" cy="48%" r="60%">
+      <stop offset="0%" stop-color="#fff2c2"/>
+      <stop offset="55%" stop-color="#ffca72"/>
+      <stop offset="100%" stop-color="#e38849"/>
+    </radialGradient>
+    <linearGradient id="cz-ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#5d4252"/>
+      <stop offset="36%" stop-color="#3f2d3c"/>
+      <stop offset="100%" stop-color="#241a26"/>
+    </linearGradient>
+    <linearGradient id="cz-spill" x1="0" y1="0" x2="1" y2="0.6">
+      <stop offset="0%" stop-color="#ffd582" stop-opacity="0.44"/>
+      <stop offset="60%" stop-color="#f4a261" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#f4a261" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="cz-tree-warm" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f4a261"/>
+      <stop offset="55%" stop-color="#d96b4e"/>
+      <stop offset="100%" stop-color="#8c3b3d"/>
+    </linearGradient>
+    <linearGradient id="cz-tree-mid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e9905c"/>
+      <stop offset="100%" stop-color="#6e3645"/>
+    </linearGradient>
+    <filter id="cz-blur" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="12"/>
+    </filter>
+    <filter id="cz-soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+  </defs>
+
+  <!-- Golden-Hour Twilight Sky -->
+  <rect width="1280" height="720" fill="url(#cz-sky)"/>
+
+  <!-- Warm low sun halo -->
+  <circle cx="885" cy="395" r="245" fill="url(#cz-sun)"/>
+  <circle cx="885" cy="395" r="64" fill="#fff6d6" opacity="0.92"/>
+
+  <!-- Soft painterly clouds -->
+  <g fill="#ffe2b8" opacity="0.45">
+    <path d="M 420 185 Q 455 152 505 162 Q 545 128 605 148 Q 645 142 678 168 Q 705 168 712 188 L 410 188 Z"/>
+    <path d="M 760 228 Q 800 198 852 210 Q 896 184 950 206 Q 992 204 1018 228 Z" opacity="0.72"/>
+    <path d="M 540 278 Q 595 262 652 276 Q 690 270 726 286 L 525 286 Z" opacity="0.5"/>
+  </g>
+
+  <!-- Far neighborhood rooftops & hills -->
+  <path d="M 280 468 Q 520 388 770 434 Q 980 374 1280 426 L 1280 510 L 280 510 Z" fill="#6b4459"/>
+  <g fill="#53354a">
+    <rect x="470" y="395" width="76" height="80"/>
+    <polygon points="462,395 508,358 554,395"/>
+    <rect x="562" y="408" width="60" height="68"/>
+    <polygon points="556,408 592,380 628,408"/>
+    <rect x="652" y="390" width="84" height="86"/>
+    <polygon points="646,390 694,352 742,390"/>
+    <rect x="995" y="388" width="90" height="88"/>
+    <polygon points="988,388 1040,348 1092,388"/>
+  </g>
+  <!-- Distant glowing home windows -->
+  <g fill="#ffdf94" opacity="0.82">
+    <rect x="492" y="418" width="12" height="16" rx="2"/>
+    <rect x="514" y="418" width="12" height="16" rx="2"/>
+    <rect x="678" y="412" width="14" height="18" rx="2"/>
+    <rect x="1028" y="414" width="14" height="18" rx="2"/>
+  </g>
+
+  <!-- Distant park lawn & autumn bushes -->
+  <path d="M 0 478 Q 480 448 860 462 Q 1080 468 1280 452 L 1280 560 L 0 560 Z" fill="#4f434f"/>
+  <g fill="#7d4048">
+    <circle cx="515" cy="468" r="46"/>
+    <circle cx="565" cy="462" r="38"/>
+    <circle cx="775" cy="466" r="42"/>
+    <circle cx="965" cy="458" r="52"/>
+    <circle cx="1028" cy="466" r="44"/>
+  </g>
+
+  <!-- Cobblestone twilight path -->
+  <rect x="0" y="510" width="1280" height="210" fill="url(#cz-ground)"/>
+  <path d="M 380 510 L 1280 510 L 1280 720 L 210 720 Z" fill="#4b3545" opacity="0.55"/>
+  <!-- Soft stone contour ellipses -->
+  <g fill="#614656" opacity="0.4">
+    <ellipse cx="470" cy="602" rx="34" ry="8"/>
+    <ellipse cx="560" cy="634" rx="42" ry="9"/>
+    <ellipse cx="745" cy="622" rx="38" ry="8"/>
+    <ellipse cx="868" cy="656" rx="48" ry="10"/>
+    <ellipse cx="642" cy="676" rx="44" ry="9"/>
+    <ellipse cx="1032" cy="618" rx="36" ry="8"/>
+  </g>
+
+  <!-- Warm window light spill onto sidewalk -->
+  <polygon points="0,536 392,508 665,675 180,720 0,720" fill="url(#cz-spill)"/>
+
+  <!-- Left Cozy Neighborhood Cafe Facade -->
+  <g>
+    <rect x="-10" y="96" width="405" height="445" fill="url(#cz-cafe-wall)" stroke="#231624" stroke-width="4"/>
+    <!-- Warm interior glowing window -->
+    <rect x="46" y="246" width="295" height="205" rx="14" fill="url(#cz-win-glow)" stroke="#231624" stroke-width="5"/>
+    <!-- Soft silhouetted pendant lamps & plants inside cafe -->
+    <line x1="128" y1="246" x2="128" y2="296" stroke="#693b2a" stroke-width="3"/>
+    <path d="M 106 312 Q 128 286 150 312 Z" fill="#82462e"/>
+    <line x1="252" y1="246" x2="252" y2="288" stroke="#693b2a" stroke-width="3"/>
+    <path d="M 230 304 Q 252 278 274 304 Z" fill="#82462e"/>
+    <circle cx="94" cy="412" r="24" fill="#c76e3b" opacity="0.48"/>
+    <circle cx="118" cy="422" r="18" fill="#b35c32" opacity="0.45"/>
+    <rect x="76" y="424" width="42" height="26" rx="4" fill="#7c3f2c" opacity="0.55"/>
+    <!-- Window mullions -->
+    <line x1="194" y1="246" x2="194" y2="451" stroke="#2c1d2c" stroke-width="6"/>
+    <line x1="46" y1="358" x2="341" y2="358" stroke="#2c1d2c" stroke-width="5"/>
+    <!-- Striped coral-cream cafe awning -->
+    <g stroke="#231624" stroke-width="3.5" stroke-linejoin="round">
+      <polygon points="18,176 376,176 410,248 2,248" fill="#e76f51"/>
+      <polygon points="78,176 138,176 144,248 68,248" fill="#fdf1dc"/>
+      <polygon points="198,176 258,176 276,248 202,248" fill="#fdf1dc"/>
+      <polygon points="318,176 368,176 402,248 338,248" fill="#fdf1dc"/>
+    </g>
+    <!-- Scalloped awning edge -->
+    <g fill="#c9563c" stroke="#231624" stroke-width="3">
+      <path d="M 2 248 A 34 14 0 0 0 70 248 Z"/>
+      <path d="M 70 248 A 37 14 0 0 0 144 248 Z" fill="#ebd9be"/>
+      <path d="M 144 248 A 29 14 0 0 0 202 248 Z"/>
+      <path d="M 202 248 A 37 14 0 0 0 276 248 Z" fill="#ebd9be"/>
+      <path d="M 276 248 A 31 14 0 0 0 338 248 Z"/>
+      <path d="M 338 248 A 36 14 0 0 0 410 248 Z" fill="#ebd9be"/>
+    </g>
+    <!-- Window flower box -->
+    <rect x="44" y="450" width="298" height="28" rx="4" fill="#6b4036" stroke="#231624" stroke-width="3.5"/>
+    <g fill="#5b7f61" stroke="#231624" stroke-width="2.2">
+      <circle cx="88" cy="446" r="14"/>
+      <circle cx="114" cy="442" r="12"/>
+      <circle cx="142" cy="447" r="13"/>
+      <circle cx="254" cy="446" r="14"/>
+      <circle cx="282" cy="441" r="13"/>
+    </g>
+    <g fill="#ffd166">
+      <circle cx="92" cy="441" r="4"/>
+      <circle cx="118" cy="437" r="3.5"/>
+      <circle cx="262" cy="440" r="4"/>
+      <circle cx="284" cy="436" r="3.5"/>
+    </g>
+  </g>
+
+  <!-- Warm Vintage Park Streetlamp with Bokeh Glow -->
+  <g>
+    <rect x="1032" y="232" width="12" height="310" fill="#231a26"/>
+    <ellipse cx="1038" cy="544" rx="22" ry="7" fill="#18111c"/>
+    <path d="M 1038 232 Q 1038 198 1002 198" fill="none" stroke="#231a26" stroke-width="9" stroke-linecap="round"/>
+    <circle cx="998" cy="218" r="88" fill="#ffd479" opacity="0.28" filter="url(#cz-blur)"/>
+    <path d="M 980 206 L 1016 206 L 1010 232 L 986 232 Z" fill="#fff5cc" stroke="#231a26" stroke-width="3"/>
+    <path d="M 974 206 Q 998 188 1022 206 Z" fill="#231a26"/>
+  </g>
+
+  <!-- Right Autumn Park Tree framing composition -->
+  <g>
+    <path d="M 1168 560 Q 1152 380 1126 236 L 1172 224 Q 1196 368 1222 560 Z" fill="#3b2630" stroke="#1f141e" stroke-width="4"/>
+    <path d="M 1152 332 Q 1088 272 1038 248" fill="none" stroke="#3b2630" stroke-width="18" stroke-linecap="round"/>
+    <circle cx="1095" cy="145" r="112" fill="url(#cz-tree-mid)"/>
+    <circle cx="1210" cy="128" r="130" fill="url(#cz-tree-warm)"/>
+    <circle cx="1012" cy="125" r="82" fill="url(#cz-tree-warm)" opacity="0.92"/>
+    <circle cx="1165" cy="215" r="95" fill="url(#cz-tree-mid)" opacity="0.88"/>
+    <circle cx="1265" cy="222" r="88" fill="#c95b45"/>
+    <!-- Subtle sunlit canopy highlights -->
+    <circle cx="1048" cy="108" r="38" fill="#ffd585" opacity="0.28"/>
+    <circle cx="1152" cy="86" r="48" fill="#ffd585" opacity="0.24"/>
+  </g>
+
+  <!-- Wooden Park Bench (Grounded with real contact shadow!) -->
+  <ellipse cx="705" cy="586" rx="188" ry="22" fill="#18101a" opacity="0.62"/>
+  <g stroke="#221722" stroke-width="4" stroke-linejoin="round">
+    <!-- Back iron legs -->
+    <rect x="556" y="426" width="12" height="156" rx="4" fill="#29212e"/>
+    <rect x="842" y="426" width="12" height="156" rx="4" fill="#29212e"/>
+    <!-- Backrest wooden slats -->
+    <rect x="530" y="420" width="350" height="24" rx="5" fill="#9e6244"/>
+    <rect x="530" y="452" width="350" height="24" rx="5" fill="#8c5339"/>
+    <rect x="530" y="420" width="350" height="6" rx="3" fill="#c7835c" stroke="none" opacity="0.65"/>
+    <!-- Seat slats -->
+    <polygon points="524,496 886,496 900,520 510,520" fill="#ab6c4b"/>
+    <rect x="510" y="520" width="390" height="14" rx="3" fill="#73422e"/>
+    <!-- Front armrests & legs -->
+    <path d="M 526 582 L 526 472 Q 526 462 544 462 L 566 462" fill="none" stroke="#231b26" stroke-width="11" stroke-linecap="round"/>
+    <path d="M 884 582 L 884 472 Q 884 462 866 462 L 844 462" fill="none" stroke="#231b26" stroke-width="11" stroke-linecap="round"/>
+  </g>
+
+  <!-- Authentic A4 Cozy Storytelling Protagonist (EXACT grammar from cozy-storytelling.md!) -->
+  <!-- Solid white filled circular head, slim closed tapered solid white torso with dark outline,
+       dark single-line constant-weight stick arms & legs, small dark rounded hands & feet.
+       NO hair, NO clothing, NO accessories! -->
+  <g transform="translate(690, 496)">
+    <!-- Resting legs & small dark rounded feet touching the cobblestone ground -->
+    <g fill="none" stroke="#1c1821" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M -14 10 L -18 52 L -20 88"/>
+      <path d="M 14 10 L 22 50 L 28 88"/>
+    </g>
+    <ellipse cx="-12" cy="90" rx="14" ry="6.2" fill="#1c1821"/>
+    <ellipse cx="36" cy="90" rx="14" ry="6.2" fill="#1c1821"/>
+
+    <!-- Back arm reaching toward warm steaming mug -->
+    <path d="M 14 -68 L 42 -42 L 60 -40" fill="none" stroke="#1c1821" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+    <ellipse cx="62" cy="-40" rx="7.5" ry="6" fill="#1c1821"/>
+
+    <!-- Slim closed tapered solid WHITE torso inside clean dark outline -->
+    <path d="M -18 -84 Q 0 -90 18 -84 L 25 8 Q 0 18 -25 8 Z" fill="#ffffff" stroke="#1c1821" stroke-width="5" stroke-linejoin="round"/>
+    <!-- Ultra-subtle warm dusk bounce tint on left contour -->
+    <path d="M -14 -78 L -19 4" fill="none" stroke="#ffe4bd" stroke-width="4" stroke-linecap="round" opacity="0.72"/>
+
+    <!-- Front arm holding mug with both hands -->
+    <path d="M -14 -66 L 14 -34 L 46 -36" fill="none" stroke="#1c1821" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+    <ellipse cx="48" cy="-36" rx="7.5" ry="6" fill="#1c1821"/>
+
+    <!-- Steaming terracotta ceramic mug touching BOTH hands! -->
+    <g transform="translate(55, -42)">
+      <rect x="-11" y="-12" width="22" height="24" rx="5" fill="#e76f51" stroke="#1c1821" stroke-width="3.2"/>
+      <path d="M 11 -6 A 6 6 0 0 1 11 6" fill="none" stroke="#1c1821" stroke-width="3"/>
+      <ellipse cx="0" cy="-12" rx="11" ry="3.5" fill="#f5c6a5" stroke="#1c1821" stroke-width="2"/>
+      <!-- Soft rising steam wisps -->
+      <path d="M -4 -20 Q -10 -32 -2 -44 Q 4 -54 -2 -64" fill="none" stroke="#fff7e6" stroke-width="2.8" stroke-linecap="round" opacity="0.68"/>
+      <path d="M 5 -22 Q 11 -35 4 -48" fill="none" stroke="#fff7e6" stroke-width="2.4" stroke-linecap="round" opacity="0.52"/>
+    </g>
+
+    <!-- Solid WHITE filled circular head with clean dark outline -->
+    <g transform="translate(4, -124) rotate(5)">
+      <circle cx="0" cy="0" r="42" fill="#ffffff" stroke="#1c1821" stroke-width="5"/>
+      <!-- Subtle warm golden rim glow -->
+      <path d="M 18 -34 A 38 38 0 0 1 28 24" fill="none" stroke="#ffe0a8" stroke-width="3.5" stroke-linecap="round" opacity="0.7"/>
+      <!-- Two small dark vertical oval eyes (looking peacefully toward sunset right) -->
+      <ellipse cx="0" cy="-4" rx="4.2" ry="6.2" fill="#1c1821"/>
+      <ellipse cx="20" cy="-4" rx="4.2" ry="6.2" fill="#1c1821"/>
+      <!-- Simple eyebrow strokes -->
+      <path d="M -6 -16 Q 0 -20 6 -16" fill="none" stroke="#1c1821" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M 14 -16 Q 20 -20 26 -16" fill="none" stroke="#1c1821" stroke-width="2.6" stroke-linecap="round"/>
+      <!-- Subtle cozy cheek warmth -->
+      <ellipse cx="-8" cy="6" rx="5.5" ry="3" fill="#f4a261" opacity="0.32"/>
+      <ellipse cx="28" cy="6" rx="5.5" ry="3" fill="#f4a261" opacity="0.32"/>
+      <!-- Short gentle curved mouth -->
+      <path d="M 3 12 Q 11 19 19 12" fill="none" stroke="#1c1821" stroke-width="2.8" stroke-linecap="round"/>
+    </g>
+  </g>
+
+  <!-- Resting closed book & fallen autumn leaves on bench and path -->
+  <g transform="translate(808, 492) rotate(-6)">
+    <rect x="-26" y="-8" width="52" height="12" rx="3" fill="#457b9d" stroke="#1c1821" stroke-width="2.8"/>
+    <line x1="-22" y1="-2" x2="22" y2="-2" stroke="#f6efe2" stroke-width="3"/>
+  </g>
+  <g fill="#f4a261" opacity="0.88">
+    <ellipse cx="486" cy="574" rx="10" ry="4.5" transform="rotate(-18 486 574)"/>
+    <ellipse cx="520" cy="616" rx="8" ry="3.8" transform="rotate(24 520 616)" fill="#e76f51"/>
+    <ellipse cx="835" cy="604" rx="11" ry="4.8" transform="rotate(-12 835 604)"/>
+    <ellipse cx="924" cy="586" rx="9" ry="4" transform="rotate(32 924 586)" fill="#e76f51"/>
+    <ellipse cx="1095" cy="642" rx="12" ry="5" transform="rotate(-22 1095 642)"/>
+    <!-- Drifting falling leaves in warm air -->
+    <ellipse cx="912" cy="316" rx="8" ry="3.6" transform="rotate(-38 912 316)"/>
+    <ellipse cx="848" cy="264" rx="6.5" ry="3" transform="rotate(28 848 264)" fill="#ffd166"/>
+    <ellipse cx="984" cy="356" rx="7" ry="3.2" transform="rotate(42 984 356)" fill="#e76f51"/>
+  </g>
+
+  <!-- Floating warm dusk bokeh specks -->
+  <g fill="#ffe9b5" opacity="0.32" filter="url(#cz-soft)">
+    <circle cx="430" cy="340" r="9"/>
+    <circle cx="775" cy="312" r="7"/>
+    <circle cx="952" cy="422" r="11"/>
+    <circle cx="548" cy="248" r="6"/>
+  </g>
+</svg>

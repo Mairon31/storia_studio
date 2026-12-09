@@ -1,3 +1,6 @@
+import { useSyncExternalStore } from "react";
+import type { ServerFontCategory, ServerFontRecord } from "./api";
+
 export const BUNDLED_FONT_PRESETS = [
   "Anton",
   "ArchivoBlack",
@@ -14,6 +17,9 @@ export interface FontCatalogEntry {
   category: FontCategory;
   sample: string;
   bundled?: boolean;
+  /** True when the user imported or downloaded this font globally for offline use. */
+  installed?: boolean;
+  source?: ServerFontRecord["source"];
   /** CSS font-family name used when rendering (matches @font-face / Google Fonts). */
   cssFamily?: string;
 }
@@ -63,18 +69,88 @@ export const FONT_CATALOG: FontCatalogEntry[] = [
 
 export const GOOGLE_FONT_PRESETS = FONT_CATALOG.map((f) => f.family);
 
+const ALLOWED_PREVIEW_HOSTS = new Set([
+  "fonts.googleapis.com",
+  "cdn.jsdelivr.net",
+  "api.fontshare.com",
+]);
+
 const loadedFonts = new Set<string>();
+const loadedPreviewUrls = new Set<string>();
+const registeredServerFaces = new Map<string, FontFace>();
 let bundledLoadedPromise: Promise<void> | null = null;
+let installedFontsSnapshot: ServerFontRecord[] = [];
+let installedFamilySetLower = new Set<string>(
+  BUNDLED_FONT_PRESETS.map((f) => f.toLowerCase()),
+);
+const subscribers = new Set<() => void>();
+
+function notifySubscribers(): void {
+  for (const cb of subscribers) {
+    try {
+      cb();
+    } catch {
+      // ignore subscriber failure
+    }
+  }
+}
+
+export function getInstalledFonts(): ServerFontRecord[] {
+  return installedFontsSnapshot;
+}
+
+export function subscribeInstalledFonts(listener: () => void): () => void {
+  subscribers.add(listener);
+  return () => {
+    subscribers.delete(listener);
+  };
+}
 
 /**
- * Dynamically injects a Google Fonts stylesheet link for any selected subtitle/title typeface.
+ * React hook returning all globally available server fonts (user-imported,
+ * downloaded from free libraries, and bundled OFL fonts), updating immediately
+ * when fonts are added, renamed, or removed in Settings.
+ */
+export function useInstalledFonts(): ServerFontRecord[] {
+  return useSyncExternalStore(
+    subscribeInstalledFonts,
+    getInstalledFonts,
+    getInstalledFonts,
+  );
+}
+
+export function isFontInstalledLocally(family: string): boolean {
+  const low = family.trim().toLowerCase();
+  if (!low) return false;
+  return installedFamilySetLower.has(low);
+}
+
+export function mapServerCategoryToPickerCategory(cat?: ServerFontCategory | string): FontCategory {
+  switch (cat) {
+    case "display":
+      return "impact";
+    case "handwriting":
+      return "handwritten";
+    case "serif":
+      return "serif";
+    case "monospace":
+      return "retro";
+    default:
+      return "modern";
+  }
+}
+
+/**
+ * Dynamically injects a Google Fonts stylesheet link for any selected subtitle/title typeface
+ * when that font is not already installed locally on disk.
  */
 export function ensureGoogleFontLoaded(family: string): void {
   if (typeof document === "undefined") return;
   const clean = family.trim();
   if (!clean || loadedFonts.has(clean)) return;
-  // Bundled OFL fonts are served locally offline — no external stylesheet needed
+  // Bundled OFL & user-installed global fonts are served locally offline — no external stylesheet needed
   if ((BUNDLED_FONT_PRESETS as readonly string[]).includes(clean)) return;
+  if (isFontInstalledLocally(clean)) return;
   loadedFonts.add(clean);
 
   const link = document.createElement("link");
@@ -96,6 +172,7 @@ export function ensureGoogleFontsBatchLoaded(families: readonly string[]): void 
     const clean = raw.trim();
     if (!clean || loadedFonts.has(clean)) continue;
     if ((BUNDLED_FONT_PRESETS as readonly string[]).includes(clean)) continue;
+    if (isFontInstalledLocally(clean)) continue;
     loadedFonts.add(clean);
     toLoad.push(clean);
   }
@@ -116,18 +193,54 @@ export function ensureGoogleFontsBatchLoaded(families: readonly string[]): void 
 }
 
 /**
- * Registers an uploaded local TTF/OTF/WOFF2 font asset via the browser FontFace API.
+ * Injects a validated HTTPS preview stylesheet (Google Fonts, Fontsource jsDelivr, or Fontshare)
+ * while browsing online font libraries in Settings before downloading locally.
  */
-export async function loadLocalFontAsset(family: string, srcUrl: string): Promise<void> {
+export function ensurePreviewStylesheetLoaded(rawUrl: string): void {
+  if (typeof document === "undefined") return;
+  const clean = rawUrl.trim();
+  if (!clean || loadedPreviewUrls.has(clean)) return;
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol !== "https:" || !ALLOWED_PREVIEW_HOSTS.has(parsed.hostname.toLowerCase())) {
+      return;
+    }
+  } catch {
+    return;
+  }
+  loadedPreviewUrls.add(clean);
+  const link = document.createElement("link");
+  link.rel = "stylesheet";
+  link.href = clean;
+  link.crossOrigin = "anonymous";
+  document.head.appendChild(link);
+}
+
+/**
+ * Registers an uploaded/installed local TTF/OTF/WOFF/WOFF2 font asset via the browser FontFace API.
+ */
+export async function loadLocalFontAsset(
+  family: string,
+  srcUrl: string,
+  descriptors?: { weight?: number | string; style?: "normal" | "italic"; trackKey?: string },
+): Promise<void> {
   if (typeof document === "undefined" || typeof FontFace === "undefined") return;
-  const key = `local::${family}::${srcUrl}`;
+  const weightStr = descriptors?.weight !== undefined ? String(descriptors.weight) : "";
+  const styleStr = descriptors?.style ?? "";
+  const key = descriptors?.trackKey ?? `local::${family}::${weightStr}::${styleStr}::${srcUrl}`;
   if (loadedFonts.has(key)) return;
   loadedFonts.add(key);
   try {
     const safeUrl = srcUrl.replace(/["\\\r\n]/g, (ch) => encodeURIComponent(ch));
-    const face = new FontFace(family, `url("${safeUrl}")`);
+    const faceDesc: FontFaceDescriptors = {};
+    if (weightStr) faceDesc.weight = weightStr;
+    if (styleStr) faceDesc.style = styleStr;
+    const face = new FontFace(family, `url("${safeUrl}")`, faceDesc);
     const loaded = await face.load();
     document.fonts.add(loaded);
+    if (descriptors?.trackKey) {
+      registeredServerFaces.set(descriptors.trackKey, loaded);
+    }
   } catch {
     // Allow future retries if server/network was temporarily unavailable
     loadedFonts.delete(key);
@@ -135,8 +248,91 @@ export async function loadLocalFontAsset(family: string, srcUrl: string): Promis
 }
 
 /**
- * Loads all bundled OFL fonts served by Storia Studio (`/api/fonts`) so both the interactive
- * Viewport and headless `/render` Chromium export render them 100% offline with 1:1 parity.
+ * Applies a fresh `/api/fonts` snapshot: registers newly installed global FontFaces,
+ * unloads deleted/renamed faces from `document.fonts`, and notifies all font pickers.
+ */
+export async function applyServerFontsSnapshot(
+  fonts: ServerFontRecord[],
+  origin = "",
+): Promise<void> {
+  installedFontsSnapshot = [...fonts];
+  const nextFamilySet = new Set<string>(BUNDLED_FONT_PRESETS.map((f) => f.toLowerCase()));
+  for (const f of fonts) {
+    if (f.family?.trim()) nextFamilySet.add(f.family.trim().toLowerCase());
+  }
+  installedFamilySetLower = nextFamilySet;
+  notifySubscribers();
+
+  if (typeof document === "undefined" || typeof FontFace === "undefined") return;
+
+  const activeKeys = new Set<string>();
+  const loads: Promise<void>[] = [];
+
+  for (const f of fonts) {
+    const srcUrl = `${origin}${f.url}`;
+    const isMultiWeightUserFont = f.source !== undefined && f.source !== "bundled";
+    const weight = isMultiWeightUserFont ? (f.weight ?? 400) : undefined;
+    const style = isMultiWeightUserFont ? (f.style ?? "normal") : undefined;
+    const trackKey = `srv::${f.family}::${weight ?? "any"}::${style ?? "any"}::${srcUrl}`;
+    activeKeys.add(trackKey);
+    loads.push(
+      loadLocalFontAsset(f.family, srcUrl, {
+        weight,
+        style,
+        trackKey,
+      }),
+    );
+  }
+
+  // Unload FontFace entries removed or renamed by the user
+  for (const [key, face] of Array.from(registeredServerFaces.entries())) {
+    if (!activeKeys.has(key)) {
+      try {
+        document.fonts.delete(face);
+      } catch {
+        // ignore if already removed
+      }
+      registeredServerFaces.delete(key);
+      loadedFonts.delete(key);
+    }
+  }
+
+  await Promise.all(loads);
+  // Trigger a fresh snapshot reference after fonts decode so live pickers/previews repaint cleanly
+  installedFontsSnapshot = [...fonts];
+  notifySubscribers();
+}
+
+/**
+ * Re-fetches `/api/fonts` from the local server and synchronizes all bundled & user-installed
+ * fonts into `document.fonts` and the reactive store.
+ */
+export async function refreshInstalledFonts(origin = ""): Promise<ServerFontRecord[]> {
+  try {
+    const res = await fetch(`${origin}/api/fonts`, {
+      credentials: "same-origin",
+      headers: { "ngrok-skip-browser-warning": "true" },
+    });
+    if (!res.ok) {
+      if (!origin) bundledLoadedPromise = null;
+      return installedFontsSnapshot;
+    }
+    const data = (await res.json()) as {
+      fonts?: ServerFontRecord[];
+    };
+    const list = Array.isArray(data.fonts) ? data.fonts : [];
+    await applyServerFontsSnapshot(list, origin);
+    return list;
+  } catch {
+    if (!origin) bundledLoadedPromise = null;
+    return installedFontsSnapshot;
+  }
+}
+
+/**
+ * Loads all bundled OFL and user-installed global fonts served by Storia Studio (`/api/fonts`)
+ * so both the interactive Viewport and headless `/render` Chromium export render them 100% offline
+ * with 1:1 parity.
  */
 export function ensureBundledFontsLoaded(origin = ""): Promise<void> {
   if (typeof document === "undefined" || typeof FontFace === "undefined") {
@@ -144,27 +340,7 @@ export function ensureBundledFontsLoaded(origin = ""): Promise<void> {
   }
   if (bundledLoadedPromise && !origin) return bundledLoadedPromise;
 
-  const task = (async () => {
-    try {
-      const res = await fetch(`${origin}/api/fonts`, {
-        credentials: "same-origin",
-        headers: { "ngrok-skip-browser-warning": "true" },
-      });
-      if (!res.ok) {
-        if (!origin) bundledLoadedPromise = null;
-        return;
-      }
-      const data = (await res.json()) as {
-        fonts?: { family: string; url: string }[];
-      };
-      const loads = (data.fonts ?? []).map((f) => loadLocalFontAsset(f.family, `${origin}${f.url}`));
-      await Promise.all(loads);
-    } catch {
-      // Allow retry once the local server comes online
-      if (!origin) bundledLoadedPromise = null;
-    }
-  })();
-
+  const task = refreshInstalledFonts(origin).then(() => undefined);
   if (!origin) bundledLoadedPromise = task;
   return task;
 }

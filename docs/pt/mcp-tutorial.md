@@ -151,7 +151,7 @@ Produza e monte um vídeo completo no Storia Studio usando as ferramentas MCP do
 ## Configurações do Projeto
 - **Nome do projeto:** [ex.: paradoxo_maquina_do_tempo]
 - **Formato e qualidade:** 9:16 vertical (1080p, 30 FPS) — [mude para 16:9 para horizontal]
-- **Estilo visual:** [Escolha um: storia_editorial | c5_paper_cutout | c2_kurzgesagt | c3_anime_cel | c4_retro_psx | b7_pixel_theater | b8_greek_mythology | a7_rubber_hose]
+- **Estilo visual:** [Escolha um Principal: storia_editorial | a4_cozy | a5_historical | c1_stylized_3d | c2_kurzgesagt | c5_paper_cutout | c6_scitech_infographic | c7_editorial_cutaway | c10_hybrid_2d3d — ou qualquer um dos 98 estilos Lemo-Opuscar, ex.: opuscar_blueprint | opuscar_ink_wash]
 - **Narração (TTS):** [ex.: edge_tts / huggingface / gemini_tts / google_cloud_tts / windows_sapi / macos_say / piper / kokoro / elevenlabs, português, velocidade 1.0]
 - **Legendas:** Preset dinâmico karaokê palavra por palavra dentro das zonas seguras de Reels/Shorts
 - **Música e SFX:** Trilha de fundo alinhada ao clima com auto-ducking sob a voz + efeitos sutis nas transições
@@ -162,10 +162,10 @@ Produza e monte um vídeo completo no Storia Studio usando as ferramentas MCP do
 """
 
 ## Regras obrigatórias de direção
-1. Primeiro chame `list_animation_styles` e `get_style_direction_guide` para o estilo escolhido para garantir consistência estética.
+1. Primeiro chame `list_animation_styles` (`collection`: `"storia"` ou `"opuscar"`) e `get_style_direction_guide` para o estilo escolhido (além de `opuscar-director.md` e `opuscar-technique.md` para filmes Opuscar) para aplicar toda a skill de direção de arte.
 2. Chame `list_tts_providers` e `list_tts_voices` (ou `inspect_tts_hub` se usar modelos do Hugging Face) para confirmar quais vozes estão instaladas e prontas.
 3. Consulte `recommend_style_audio` (ou `search_audio_library`) para selecionar BGM e SFX coerentes.
-4. Divida o roteiro em cenas com bom ritmo (2.5s–5s por plano), alternando enquadramentos (`wide`, `medium`, `closeup`), personagens articulados com poses/expressões condizentes, props claros e transições limpas.
+4. Divida o roteiro em cenas com bom ritmo (2.5s–5s por plano), alternando enquadramentos (`wide`, `medium`, `closeup`), criando SVGs originais integrados via `create_svg_asset` (o elenco é opcional — omita personagens com `cast: []` quando diagramas, cortes ou cenários funcionarem melhor) e transições limpas.
 5. Gere ou insira a narração, sincronize as legendas e aplique auto-ducking na música.
 6. **Controle de qualidade visual obrigatório:**
    - Execute `audit_project` e corrija quaisquer avisos de sobreposição, zona segura ou áudio.

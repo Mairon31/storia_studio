@@ -151,7 +151,7 @@ Produis et monte une vidéo complète dans Storia Studio à l'aide des outils MC
 ## Paramètres du projet
 - **Nom du projet :** [ex. : paradoxe_machine_temps]
 - **Format et qualité :** 9:16 vertical (1080p, 30 FPS) — [passe en 16:9 pour le format paysage]
-- **Style visuel :** [Choisis-en un : storia_editorial | c5_paper_cutout | c2_kurzgesagt | c3_anime_cel | c4_retro_psx | b7_pixel_theater | b8_greek_mythology | a7_rubber_hose]
+- **Style visuel :** [Choisis un Phare : storia_editorial | a4_cozy | a5_historical | c1_stylized_3d | c2_kurzgesagt | c5_paper_cutout | c6_scitech_infographic | c7_editorial_cutaway | c10_hybrid_2d3d — ou l'un des 98 styles Lemo-Opuscar, ex. : opuscar_blueprint | opuscar_ink_wash]
 - **Voix off (TTS) :** [ex. : edge_tts / huggingface / gemini_tts / google_cloud_tts / windows_sapi / macos_say / piper / kokoro / elevenlabs, français, vitesse 1.0]
 - **Sous-titres :** Préréglage karaoké dynamique mot à mot dans les zones sûres Reels/Shorts
 - **Musique et SFX :** Musique d'ambiance adaptée avec auto-ducking sous la voix + effets sonores subtils sur les transitions
@@ -162,10 +162,10 @@ Produis et monte une vidéo complète dans Storia Studio à l'aide des outils MC
 """
 
 ## Règles de réalisation obligatoires
-1. Appelle d'abord `list_animation_styles` et `get_style_direction_guide` pour le style choisi afin de respecter son esthétique.
+1. Appelle d'abord `list_animation_styles` (`collection` : `"storia"` ou `"opuscar"`) et `get_style_direction_guide` pour le style choisi (plus `opuscar-director.md` et `opuscar-technique.md` pour un film Opuscar) afin d'appliquer sa skill complète de direction artistique.
 2. Appelle `list_tts_providers` et `list_tts_voices` (ou `inspect_tts_hub` si tu utilises des modèles Hugging Face) pour vérifier quelles voix sont installées et prêtes.
 3. Interroge `recommend_style_audio` (ou `search_audio_library`) pour obtenir une musique de fond et des SFX cohérents.
-4. Découpe le script en scènes bien rythmées (2,5s–5s par plan), en alternant les cadrages (`wide`, `medium`, `closeup`), des personnages articulés aux poses/expressions adaptées, des accessoires clairs et des transitions soignées.
+4. Découpe le script en scènes bien rythmées (2,5s–5s par plan), en alternant les cadrages (`wide`, `medium`, `closeup`), en créant des SVG originaux intégrés via `create_svg_asset` (le casting est optionnel — omets les personnages avec `cast: []` lorsque des schémas, coupes ou décors conviennent mieux) et des transitions soignées.
 5. Génère ou insère la voix off, synchronise les sous-titres et applique l'auto-ducking sur la musique.
 6. **Contrôle qualité visuel obligatoire :**
    - Exécute `audit_project` et corrige tout avertissement de chevauchement, de zone sûre ou d'audio.

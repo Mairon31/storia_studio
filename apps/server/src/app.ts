@@ -44,6 +44,12 @@ import {
 import { BrandKitInputSchema, BrandKitManager, buildApplyBrandKitOperations } from "./brandKits.js";
 import { closeHeadlessBrowser } from "./chromium.js";
 import { CommunityPackManager } from "./communityPacks.js";
+import {
+  FontCategoryId,
+  FontValidationError,
+  getFontMimeType,
+  UserFontManager,
+} from "./fontManager.js";
 import { PublisherManager } from "./publisher/publisherManager.js";
 import { registerPublisherRoutes } from "./publisher/routes.js";
 import { exportProjectToStoriaPackage, importStoriaPackage } from "./portablePackage.js";
@@ -129,6 +135,8 @@ export interface BuildServerOptions {
   runtimeReleasesDir?: string;
   brandKitsConfigPath?: string;
   communityPacksDir?: string;
+  userFontsDir?: string;
+  fontFetchImpl?: (url: string, init?: RequestInit) => Promise<Response>;
   publisherDbPath?: string;
   publisherDisableTimers?: boolean;
   buildInfoPath?: string;
@@ -505,6 +513,10 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   const communityPackManager = new CommunityPackManager(
     options.communityPacksDir ?? path.join(effectiveModelsDir, "community-packs"),
   );
+  const userFontManager = new UserFontManager({
+    fontsDir: options.userFontsDir ?? path.join(effectiveModelsDir, "fonts"),
+    fetchImpl: options.fontFetchImpl,
+  });
 
   const publisherManager = new PublisherManager({
     dbPath: options.publisherDbPath ?? path.join(effectiveModelsDir, "config", "publisher.db"),
@@ -5600,48 +5612,341 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
   // STICKMAN VIDEO DIRECTOR: BUNDLED OFL FONTS, 18 STYLES, GUIDES & AUTO-DIRECTOR
   // ============================================================================
 
-  app.get("/api/fonts", async () => {
-    const fonts = await directorBridge.listBundledFonts();
-    return {
-      fonts: fonts.map(({ fullPath: _fp, ...rest }) => rest),
-      count: fonts.length,
+  const buildUnifiedFontsPayload = async () => {
+    const [bundledRaw, installedRaw] = await Promise.all([
+      directorBridge.listBundledFonts(),
+      userFontManager.listInstalled(),
+    ]);
+    const inferBundledCategory = (family: string): FontCategoryId => {
+      const low = family.toLowerCase();
+      if (low.includes("anton") || low.includes("archivoblack")) return "display";
+      if (low.includes("caveat")) return "handwriting";
+      return "sans-serif";
     };
+    const bundled = bundledRaw.map(({ fullPath: _fp, ...rest }) => {
+      const ext = path.extname(rest.filename).toLowerCase().slice(1);
+      const format = ext === "woff2" || ext === "woff" || ext === "otf" ? ext : "ttf";
+      return {
+        ...rest,
+        format,
+        weight: 400,
+        style: "normal" as const,
+        category: inferBundledCategory(rest.family),
+        source: "bundled" as const,
+        deletable: false,
+      };
+    });
+    const installed = installedRaw.map((rec) => ({
+      id: rec.id,
+      family: rec.family,
+      filename: rec.filename,
+      url: `/api/fonts/${encodeURIComponent(rec.filename)}`,
+      sizeBytes: rec.sizeBytes,
+      license: rec.license,
+      format: rec.format,
+      weight: rec.weight,
+      style: rec.style,
+      category: rec.category,
+      source: rec.source,
+      sourceId: rec.sourceId,
+      author: rec.author,
+      sourceUrl: rec.sourceUrl,
+      installedAt: rec.installedAt,
+      deletable: true,
+    }));
+    const fonts = [...installed, ...bundled];
+    return {
+      fonts,
+      count: fonts.length,
+      bundledCount: bundled.length,
+      installedCount: installed.length,
+      fontsDir: userFontManager.fontsDir,
+    };
+  };
+
+  app.get("/api/fonts", async () => {
+    return buildUnifiedFontsPayload();
+  });
+
+  app.get("/api/fonts/library/search", async (req, reply) => {
+    const query = z
+      .object({
+        q: z.string().max(120).optional(),
+        source: z.enum(["all", "google_fonts", "fontsource", "fontshare"]).optional().default("all"),
+        category: z
+          .enum(["all", "sans-serif", "serif", "display", "handwriting", "monospace"])
+          .optional()
+          .default("all"),
+        subset: z.string().max(40).optional(),
+        page: z.coerce.number().int().min(1).max(500).optional().default(1),
+        pageSize: z.coerce.number().int().min(6).max(60).optional().default(24),
+        refresh: z.enum(["true", "false", "1", "0"]).optional(),
+      })
+      .parse(req.query ?? {});
+    try {
+      return await userFontManager.searchOnlineFonts({
+        q: query.q,
+        source: query.source,
+        category: query.category,
+        subset: query.subset,
+        page: query.page,
+        pageSize: query.pageSize,
+        refresh: query.refresh === "true" || query.refresh === "1",
+      });
+    } catch (err) {
+      if (err instanceof FontValidationError) {
+        return reply.status(err.statusCode).send({ error: err.code, message: err.message });
+      }
+      throw err;
+    }
+  });
+
+  const FontCategoryZod = z.enum(["sans-serif", "serif", "display", "handwriting", "monospace"]);
+  const SingleFontImportSchema = z.object({
+    filename: z.string().min(1).max(220),
+    base64: z.string().min(1).max(24 * 1024 * 1024),
+    family: z.string().max(80).optional(),
+    category: FontCategoryZod.optional(),
+    weight: z.coerce.number().int().min(100).max(900).optional(),
+    style: z.enum(["normal", "italic"]).optional(),
+    license: z.string().max(100).optional(),
+  });
+
+  app.post("/api/fonts/import", async (req, reply) => {
+    const body = z
+      .union([
+        z.object({
+          files: z.array(SingleFontImportSchema).min(1).max(24),
+        }),
+        SingleFontImportSchema,
+      ])
+      .parse(req.body ?? {});
+
+    const items = "files" in body ? body.files : [body];
+    const imported = [];
+    try {
+      for (const item of items) {
+        const rawB64 = item.base64.includes(",") ? (item.base64.split(",")[1] ?? "") : item.base64;
+        const cleanB64 = rawB64.replace(/\s+/g, "");
+        const buf = Buffer.from(cleanB64, "base64");
+        const rec = await userFontManager.importBuffer({
+          filename: item.filename,
+          buffer: buf,
+          family: item.family,
+          category: item.category,
+          weight: item.weight,
+          style: item.style,
+          license: item.license,
+          source: "imported",
+        });
+        imported.push(rec);
+      }
+    } catch (err) {
+      if (err instanceof FontValidationError) {
+        return reply.status(err.statusCode).send({ error: err.code, message: err.message });
+      }
+      throw err;
+    }
+
+    const catalog = await buildUnifiedFontsPayload();
+    return reply.status(201).send({
+      ok: true,
+      imported,
+      ...catalog,
+    });
+  });
+
+  app.post("/api/fonts/library/install", async (req, reply) => {
+    const body = z
+      .object({
+        source: z.enum(["google_fonts", "fontsource", "fontshare"]),
+        fontId: z.string().min(1).max(96),
+        family: z.string().max(80).optional(),
+        weights: z.array(z.coerce.number().int().min(100).max(900)).max(6).optional(),
+        includeItalic: z.boolean().optional(),
+        subset: z.string().max(40).optional(),
+        category: FontCategoryZod.optional(),
+      })
+      .parse(req.body ?? {});
+
+    try {
+      const installed = await userFontManager.installOnlineFont(body);
+      const catalog = await buildUnifiedFontsPayload();
+      return reply.status(201).send({
+        ok: true,
+        installed,
+        ...catalog,
+      });
+    } catch (err) {
+      if (err instanceof FontValidationError) {
+        return reply.status(err.statusCode).send({ error: err.code, message: err.message });
+      }
+      throw err;
+    }
+  });
+
+  app.patch("/api/fonts/:id", async (req, reply) => {
+    const { id } = z.object({ id: z.string().min(1).max(160) }).parse(req.params);
+    const body = z
+      .object({
+        family: z.string().min(1).max(80).optional(),
+        category: FontCategoryZod.optional(),
+        byFamily: z.boolean().optional(),
+      })
+      .parse(req.body ?? {});
+
+    try {
+      const updated = await userFontManager.updateFontMetadata(id, body);
+      if (updated.length === 0) {
+        return reply.status(404).send({ error: "font_not_found", id });
+      }
+      const catalog = await buildUnifiedFontsPayload();
+      return { ok: true, updated, ...catalog };
+    } catch (err) {
+      if (err instanceof FontValidationError) {
+        return reply.status(err.statusCode).send({ error: err.code, message: err.message });
+      }
+      throw err;
+    }
+  });
+
+  app.delete("/api/fonts/:id", async (req, reply) => {
+    const { id } = z.object({ id: z.string().min(1).max(160) }).parse(req.params);
+    const query = z
+      .object({
+        byFamily: z.enum(["true", "false", "1", "0"]).optional(),
+      })
+      .parse(req.query ?? {});
+    const byFamily = query.byFamily === "true" || query.byFamily === "1";
+    const { removed } = await userFontManager.deleteFont(id, byFamily);
+    if (removed.length === 0) {
+      return reply.status(404).send({ error: "font_not_found", id });
+    }
+    const catalog = await buildUnifiedFontsPayload();
+    return { ok: true, removed, ...catalog };
   });
 
   app.get("/api/fonts/:filename", async (req, reply) => {
-    const { filename } = z.object({ filename: z.string().min(1).max(120) }).parse(req.params);
-    const fullPath = await directorBridge.resolveBundledFontPath(filename);
+    const { filename } = z.object({ filename: z.string().min(1).max(160) }).parse(req.params);
+    const fullPath =
+      (await directorBridge.resolveBundledFontPath(filename)) ??
+      (await userFontManager.resolveFontPath(filename));
     if (!fullPath) {
       return reply.status(404).send({ error: "font_not_found", filename });
     }
-    const ext = path.extname(fullPath).toLowerCase();
-    const mime =
-      ext === ".woff2" ? "font/woff2" : ext === ".otf" ? "font/otf" : "font/ttf";
+    const mime = getFontMimeType(fullPath);
     const buf = await fs.readFile(fullPath);
     reply.header("Cache-Control", "public, max-age=86400");
+    reply.header("X-Content-Type-Options", "nosniff");
     return reply.type(mime).send(buf);
   });
 
-  app.get("/api/director/styles", async () => {
+  app.get("/api/director/styles", async (req) => {
+    const query = z
+      .object({
+        collection: z.enum(["all", "storia", "opuscar"]).optional().default("all"),
+        category: z.string().max(80).optional(),
+        q: z.string().max(120).optional(),
+        compact: z.enum(["true", "false", "1", "0"]).optional(),
+      })
+      .parse(req.query ?? {});
+
     const [fonts, guides, audioAssets, available] = await Promise.all([
       directorBridge.listBundledFonts(),
       directorBridge.listReferenceGuides(),
       directorBridge.ensureAudioLoaded(),
       directorBridge.isAvailable(),
     ]);
+
+    let filtered = ANIMATION_STYLE_LIST.filter((s) => {
+      if (query.collection === "storia") return (s.collection ?? "storia") === "storia";
+      if (query.collection === "opuscar") return s.collection === "opuscar";
+      return true;
+    });
+
+    if (query.category?.trim()) {
+      const catNeedle = query.category.trim().toLowerCase();
+      filtered = filtered.filter(
+        (s) =>
+          s.category.toLowerCase() === catNeedle ||
+          (s.opuscarCategory?.toLowerCase().includes(catNeedle) ?? false) ||
+          (s.opuscarCategoryEs?.toLowerCase().includes(catNeedle) ?? false),
+      );
+    }
+
+    if (query.q?.trim()) {
+      const terms = query.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      filtered = filtered.filter((s) => {
+        const hay = [
+          s.id,
+          s.code,
+          s.name,
+          s.nameAlt ?? "",
+          s.opuscarSlug ?? "",
+          s.opuscarCategory ?? "",
+          s.opuscarCategoryEs ?? "",
+          s.tagline,
+          s.bestFor,
+          s.demoFilmTitle ?? "",
+          ...(s.aka ?? []),
+          ...(s.uses ?? []),
+        ]
+          .join(" ")
+          .toLowerCase();
+        return terms.every((t) => hay.includes(t));
+      });
+    }
+
+    const isCompact = query.compact === "true" || query.compact === "1";
+    const stylesOut = isCompact
+      ? filtered.map((s) => ({
+          id: s.id,
+          code: s.code,
+          name: s.name,
+          collection: s.collection ?? "storia",
+          category: s.category,
+          ...(s.opuscarCategory ? { opuscarCategory: s.opuscarCategory } : {}),
+          ...(s.opuscarSlug ? { opuscarSlug: s.opuscarSlug } : {}),
+          ...(s.requiresImageGen ? { requiresImageGen: true } : {}),
+          tagline: s.tagline,
+          castPolicy: s.castPolicy,
+          palette: s.palette,
+          headingFont: s.typography.headingFont,
+          defaultTransition: s.defaultTransition,
+          directionGuideFile: s.directionGuideFile,
+          ...(s.uses ? { uses: s.uses } : {}),
+        }))
+      : filtered;
+
     return {
       available,
-      styles: ANIMATION_STYLE_LIST,
+      count: stylesOut.length,
+      totalCount: ANIMATION_STYLE_LIST.length,
+      flagshipCount: ANIMATION_STYLE_LIST.filter((s) => (s.collection ?? "storia") === "storia").length,
+      opuscarCount: ANIMATION_STYLE_LIST.filter((s) => s.collection === "opuscar").length,
+      opuscarGlobalGuides: ["opuscar-director.md", "opuscar-technique.md", "opuscar-credits.md"],
+      styles: stylesOut,
       fonts: fonts.map(({ fullPath: _fp, ...rest }) => rest),
       guides,
       curatedAudioCount: audioAssets.length,
     };
   });
 
+  app.get("/api/director/guides/opuscar/:slug", async (req, reply) => {
+    const { slug } = z.object({ slug: z.string().min(1).max(160) }).parse(req.params);
+    const query = z.object({ maxChars: z.coerce.number().int().min(500).max(80000).optional() }).parse(req.query);
+    const normalized = slug.endsWith(".md") ? `opuscar/${slug}` : `opuscar/${slug}.md`;
+    const guide = await directorBridge.readReferenceGuide(normalized, query.maxChars ?? 42000);
+    if (!guide) {
+      return reply.status(404).send({ error: "guide_not_found", filename: normalized });
+    }
+    return guide;
+  });
+
   app.get("/api/director/guides/:filename", async (req, reply) => {
     const { filename } = z.object({ filename: z.string().min(1).max(160) }).parse(req.params);
-    const query = z.object({ maxChars: z.coerce.number().int().min(500).max(50000).optional() }).parse(req.query);
-    const guide = await directorBridge.readReferenceGuide(filename, query.maxChars ?? 16000);
+    const query = z.object({ maxChars: z.coerce.number().int().min(500).max(80000).optional() }).parse(req.query);
+    const guide = await directorBridge.readReferenceGuide(filename, query.maxChars ?? 42000);
     if (!guide) {
       return reply.status(404).send({ error: "guide_not_found", filename });
     }

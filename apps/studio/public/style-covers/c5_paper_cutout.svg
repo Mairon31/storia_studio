@@ -1,0 +1,181 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <!-- Warm Cotton / Kraft Cardstock Gradients -->
+    <linearGradient id="pp-sky" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0%" stop-color="#f7efe0"/>
+      <stop offset="56%" stop-color="#efe3cd"/>
+      <stop offset="100%" stop-color="#e3d2b5"/>
+    </linearGradient>
+    <linearGradient id="pp-beam" x1="0" y1="0.4" x2="1" y2="0.6">
+      <stop offset="0%" stop-color="#ffd166" stop-opacity="0.58"/>
+      <stop offset="55%" stop-color="#ffd166" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#ffd166" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="pp-sea-far" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4e9c93"/>
+      <stop offset="100%" stop-color="#357d75"/>
+    </linearGradient>
+    <linearGradient id="pp-sea-mid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2d7d74"/>
+      <stop offset="100%" stop-color="#1f5e58"/>
+    </linearGradient>
+    <linearGradient id="pp-sea-near" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1c5652"/>
+      <stop offset="100%" stop-color="#123a38"/>
+    </linearGradient>
+    <linearGradient id="pp-cliff" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#c9a87c"/>
+      <stop offset="52%" stop-color="#b59063"/>
+      <stop offset="100%" stop-color="#8a6845"/>
+    </linearGradient>
+    <!-- Subtle organic cotton paper fiber texture -->
+    <filter id="pp-grain" x="0%" y="0%" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.72" numOctaves="3" seed="11" result="noise"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 0.25  0 0 0 0 0.19  0 0 0 0 0.12  0 0 0 0.055 0" in="noise" result="tinted"/>
+      <feComposite in="tinted" in2="SourceGraphic" operator="over"/>
+    </filter>
+    <!-- Physical Z-depth cardstock drop shadows (upper-left -42° studio light!) -->
+    <filter id="pp-sh-sm" x="-15%" y="-15%" width="140%" height="140%">
+      <feDropShadow dx="6" dy="8" stdDeviation="4" flood-color="#2a1e12" flood-opacity="0.22"/>
+    </filter>
+    <filter id="pp-sh-md" x="-20%" y="-20%" width="150%" height="150%">
+      <feDropShadow dx="11" dy="14" stdDeviation="6.5" flood-color="#22170d" flood-opacity="0.28"/>
+    </filter>
+    <filter id="pp-sh-lg" x="-25%" y="-25%" width="160%" height="160%">
+      <feDropShadow dx="15" dy="18" stdDeviation="9" flood-color="#181009" flood-opacity="0.34"/>
+    </filter>
+  </defs>
+
+  <!-- Z-Plane 0: Base Warm Cotton Paper Sheet -->
+  <rect width="1280" height="720" fill="url(#pp-sky)"/>
+
+  <!-- Subtle kraft masking tape accent strips at top edges -->
+  <rect x="64" y="-12" width="118" height="36" rx="2" transform="rotate(-9 120 12)" fill="#e8d5b0" opacity="0.78"/>
+  <rect x="1104" y="-10" width="112" height="34" rx="2" transform="rotate(11 1160 12)" fill="#e8d5b0" opacity="0.78"/>
+
+  <!-- Z-Plane 1: Ochre Cut-Paper Sun Disc with Origami Vertical Fold Crease -->
+  <g transform="translate(888, 198)" filter="url(#pp-sh-sm)">
+    <circle cx="0" cy="0" r="88" fill="#fbf7ef"/>
+    <circle cx="0" cy="0" r="78" fill="#f0b643"/>
+    <!-- Right folded cardstock face (slightly deeper ochre) -->
+    <path d="M 0 -78 A 78 78 0 0 1 0 78 Z" fill="#de9c2d"/>
+    <!-- Subtle paper pin in center -->
+    <circle cx="0" cy="0" r="5" fill="#fbf7ef" opacity="0.55"/>
+  </g>
+
+  <!-- Z-Plane 1.5: Suspended Scissor-Cut Paper Cloud Strips -->
+  <g filter="url(#pp-sh-sm)">
+    <path d="M 118 174 L 160 124 L 222 134 L 274 96 L 340 126 L 398 118 L 434 174 Z" fill="#fbf7ef"/>
+    <polygon points="274,96 340,126 398,118 434,174 274,174" fill="#efe6d6" opacity="0.7"/>
+    <path d="M 548 214 L 584 176 L 636 184 L 682 152 L 732 180 L 774 214 Z" fill="#fbf7ef"/>
+    <polygon points="682,152 732,180 774,214 682,214" fill="#ede3d1" opacity="0.72"/>
+    <path d="M 962 156 L 1004 114 L 1068 122 L 1126 88 L 1184 128 L 1222 156 Z" fill="#fbf7ef"/>
+    <polygon points="1126,88 1184,128 1222,156 1126,156" fill="#ede3d1" opacity="0.7"/>
+  </g>
+
+  <!-- Z-Plane 2: Distant Folded Cardstock Mountain Ranges (with cream scissor-cut deckle rim!) -->
+  <g filter="url(#pp-sh-sm)">
+    <path d="M -20 432 L 156 308 L 316 376 L 496 276 L 692 384 L 876 306 L 1068 380 L 1226 296 L 1300 356 L 1300 500 L -20 500 Z" fill="#d9c09c" stroke="#fbf7ef" stroke-width="6" stroke-linejoin="round"/>
+    <!-- Folded shadow facets -->
+    <polygon points="156,308 316,376 230,460 156,460" fill="#c4a67e"/>
+    <polygon points="496,276 692,384 580,460 496,460" fill="#c4a67e"/>
+    <polygon points="876,306 1068,380 960,460 876,460" fill="#c4a67e"/>
+  </g>
+
+  <!-- Z-Plane 2.5: Translucent Vellum Lighthouse Light Beam -->
+  <polygon points="444,226 1280,82 1280,356 444,258" fill="url(#pp-beam)"/>
+
+  <!-- Z-Plane 3: Far Cut-Paper Ocean Wave Strip -->
+  <g filter="url(#pp-sh-md)">
+    <path d="M -20 456 Q 68 424 156 456 Q 244 488 332 456 Q 420 424 508 456 Q 596 488 684 456 Q 772 424 860 456 Q 948 488 1036 456 Q 1124 424 1212 456 L 1300 444 L 1300 600 L -20 600 Z" fill="url(#pp-sea-far)" stroke="#fbf7ef" stroke-width="6"/>
+  </g>
+
+  <!-- Origami Paper Sailboat 1 (Far Wave) -->
+  <g transform="translate(972, 466) rotate(-4)" filter="url(#pp-sh-sm)">
+    <!-- White die-cut sticker rim -->
+    <path d="M -52 0 L 52 0 L 32 24 L -34 24 Z M -4 -6 L -4 -68 L -42 -6 Z M 4 -6 L 4 -82 L 46 -6 Z" fill="#fbf7ef" stroke="#fbf7ef" stroke-width="10" stroke-linejoin="round"/>
+    <polygon points="-48,2 48,2 30,22 -32,22" fill="#201b16"/>
+    <polygon points="0,2 48,2 30,22 0,22" fill="#3a3128"/>
+    <polygon points="-4,-4 -4,-66 -40,-4" fill="#fbf7ef"/>
+    <polygon points="4,-4 4,-80 44,-4" fill="#f0b643"/>
+  </g>
+
+  <!-- Z-Plane 3.5: Coastal Folded-Paper Cliff + Coral-Terracotta Lighthouse (HERO!) -->
+  <g filter="url(#pp-sh-lg)">
+    <!-- Die-cut cream rim for lighthouse + cliff -->
+    <g fill="#fbf7ef" stroke="#fbf7ef" stroke-width="14" stroke-linejoin="round">
+      <polygon points="354,446 376,256 450,256 472,446"/>
+      <rect x="364" y="240" width="98" height="18" rx="4"/>
+      <rect x="380" y="196" width="66" height="46" rx="4"/>
+      <polygon points="368,198 413,146 458,198"/>
+      <path d="M 150 560 L 214 452 L 316 426 L 468 424 L 542 468 L 598 560 Z"/>
+    </g>
+
+    <!-- Folded Cardstock Cliff Island -->
+    <path d="M 150 560 L 214 452 L 316 426 L 468 424 L 542 468 L 598 560 Z" fill="url(#pp-cliff)"/>
+    <polygon points="316,426 468,424 412,560 280,560" fill="#a88255"/>
+    <polygon points="468,424 542,468 598,560 412,560" fill="#7d5d3b"/>
+    <!-- Cut-paper green hillside turf cap -->
+    <path d="M 214 452 L 316 422 L 468 420 L 534 458 L 474 468 L 368 456 L 266 472 Z" fill="#5e8c61"/>
+    <polygon points="392,421 468,420 534,458 474,468 392,459" fill="#466e49"/>
+
+    <!-- Keeper's Mini Folded Paper Cottage -->
+    <g transform="translate(274, 396)">
+      <rect x="-38" y="-10" width="76" height="48" fill="#fbf7ef"/>
+      <rect x="4" y="-10" width="34" height="48" fill="#e6d8c0"/>
+      <polygon points="-46,-10 -2,-40 46,-10" fill="#e05a47"/>
+      <polygon points="-2,-40 46,-10 4,-10" fill="#bd4232"/>
+      <rect x="-24" y="4" width="16" height="18" rx="2" fill="#f0b643"/>
+      <rect x="14" y="10" width="14" height="28" rx="2" fill="#201b16"/>
+    </g>
+
+    <!-- Striped Coral-Terracotta & Cream Paper Lighthouse Tower -->
+    <polygon points="354,442 376,256 450,256 472,442" fill="#fbf7ef"/>
+    <!-- Alternating coral-terracotta cardstock bands -->
+    <polygon points="370,304 456,304 461,350 365,350" fill="#e05a47"/>
+    <polygon points="359,394 467,394 472,442 354,442" fill="#e05a47"/>
+    <!-- Center origami vertical shadow crease -->
+    <polygon points="413,256 450,256 472,442 413,442" fill="#201b16" opacity="0.14"/>
+    <!-- Tiny arched dark ink door & portholes -->
+    <path d="M 401 442 L 401 416 A 12 12 0 0 1 425 416 L 425 442 Z" fill="#201b16"/>
+    <circle cx="413" cy="326" r="8" fill="#201b16"/>
+    <circle cx="413" cy="280" r="6.5" fill="#201b16"/>
+    <!-- Gallery deck, glowing yellow lantern room & conical coral roof -->
+    <rect x="364" y="240" width="98" height="18" rx="3" fill="#201b16"/>
+    <rect x="380" y="196" width="66" height="44" fill="#ffe17d"/>
+    <rect x="413" y="196" width="33" height="44" fill="#f0b643" opacity="0.55"/>
+    <line x1="398" y1="196" x2="398" y2="240" stroke="#201b16" stroke-width="3.5"/>
+    <line x1="428" y1="196" x2="428" y2="240" stroke="#201b16" stroke-width="3.5"/>
+    <polygon points="368,198 413,146 458,198" fill="#e05a47"/>
+    <polygon points="413,146 458,198 413,198" fill="#bd4232"/>
+    <circle cx="413" cy="142" r="7" fill="#201b16"/>
+  </g>
+
+  <!-- Z-Plane 4: Mid Spruce-Teal Cut-Paper Ocean Wave Strip -->
+  <g filter="url(#pp-sh-md)">
+    <path d="M -20 538 Q 84 494 188 538 Q 292 582 396 538 Q 500 494 604 538 Q 708 582 812 538 Q 916 494 1020 538 Q 1124 582 1228 538 L 1300 524 L 1300 720 L -20 720 Z" fill="url(#pp-sea-mid)" stroke="#fbf7ef" stroke-width="7"/>
+  </g>
+
+  <!-- Origami Paper Sailboat 2 (Mid Wave, Foreground Accent!) -->
+  <g transform="translate(768, 558) rotate(5)" filter="url(#pp-sh-md)">
+    <path d="M -68 0 L 68 0 L 44 30 L -46 30 Z M -6 -8 L -6 -92 L -56 -8 Z M 6 -8 L 6 -108 L 58 -8 Z" fill="#fbf7ef" stroke="#fbf7ef" stroke-width="12" stroke-linejoin="round"/>
+    <polygon points="-64,2 64,2 42,28 -44,28" fill="#e05a47"/>
+    <polygon points="0,2 64,2 42,28 0,28" fill="#ba4130"/>
+    <polygon points="-6,-6 -6,-88 -52,-6" fill="#fbf7ef"/>
+    <polygon points="6,-6 6,-104 54,-6" fill="#f3e8d2"/>
+  </g>
+
+  <!-- Z-Plane 5: Deep Near Foreground Cut-Paper Ocean Wave -->
+  <g filter="url(#pp-sh-lg)">
+    <path d="M -20 628 Q 96 576 212 628 Q 328 680 444 628 Q 560 576 676 628 Q 792 680 908 628 Q 1024 576 1140 628 L 1300 604 L 1300 740 L -20 740 Z" fill="url(#pp-sea-near)" stroke="#fbf7ef" stroke-width="8"/>
+  </g>
+
+  <!-- Tiny Cut-Paper Corner Shadow-Box Foliage Silhouette (Framing!) -->
+  <g filter="url(#pp-sh-lg)">
+    <path d="M -18 320 Q 48 256 124 270 Q 82 320 46 364 Q 104 356 146 392 Q 66 426 -18 458 Z" fill="#e05a47" stroke="#fbf7ef" stroke-width="7" stroke-linejoin="round"/>
+    <path d="M 1298 370 Q 1236 304 1164 316 Q 1196 364 1232 406 Q 1180 400 1144 434 Q 1222 466 1298 492 Z" fill="#5e8c61" stroke="#fbf7ef" stroke-width="7" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Authentic Subtle Cotton-Paper Grain Overlay -->
+  <rect width="1280" height="720" fill="transparent" filter="url(#pp-grain)"/>
+</svg>

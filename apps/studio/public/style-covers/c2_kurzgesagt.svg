@@ -1,0 +1,242 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <linearGradient id="kz-ocean" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#071124"/>
+      <stop offset="38%" stop-color="#0d1f3d"/>
+      <stop offset="76%" stop-color="#162d57"/>
+      <stop offset="100%" stop-color="#1a1a38"/>
+    </linearGradient>
+    <radialGradient id="kz-jelly-halo" cx="50%" cy="46%" r="50%">
+      <stop offset="0%" stop-color="#e94560" stop-opacity="0.46"/>
+      <stop offset="38%" stop-color="#4facfe" stop-opacity="0.22"/>
+      <stop offset="72%" stop-color="#00b8a9" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#0d1f3d" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="kz-vent-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#f9ed69" stop-opacity="0.68"/>
+      <stop offset="40%" stop-color="#00b8a9" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#00b8a9" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="kz-ray" x1="0.3" y1="0" x2="0.7" y2="1">
+      <stop offset="0%" stop-color="#4facfe" stop-opacity="0.16"/>
+      <stop offset="70%" stop-color="#00b8a9" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#00b8a9" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="kz-plume" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0%" stop-color="#00f2fe" stop-opacity="0.52"/>
+      <stop offset="45%" stop-color="#00b8a9" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#4facfe" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="kz-ridge-1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1a3463"/>
+      <stop offset="100%" stop-color="#112142"/>
+    </linearGradient>
+    <linearGradient id="kz-ridge-2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#13264d"/>
+      <stop offset="100%" stop-color="#0c1733"/>
+    </linearGradient>
+    <linearGradient id="kz-tentacle" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ff6b8b"/>
+      <stop offset="55%" stop-color="#e94560"/>
+      <stop offset="100%" stop-color="#f9ed69" stop-opacity="0.25"/>
+    </linearGradient>
+    <linearGradient id="kz-tentacle-teal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4facfe"/>
+      <stop offset="60%" stop-color="#00b8a9"/>
+      <stop offset="100%" stop-color="#00f2fe" stop-opacity="0.2"/>
+    </linearGradient>
+    <filter id="kz-glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="14"/>
+    </filter>
+    <filter id="kz-soft" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="4"/>
+    </filter>
+    <clipPath id="kz-jelly-left">
+      <rect x="-200" y="-200" width="200" height="400"/>
+    </clipPath>
+    <clipPath id="kz-jelly-right">
+      <rect x="0" y="-200" width="200" height="400"/>
+    </clipPath>
+  </defs>
+
+  <!-- 100% LINELESS Flat-Geometric Deep Ocean Background (ZERO black outlines!) -->
+  <rect width="1280" height="720" fill="url(#kz-ocean)"/>
+
+  <!-- Atmospheric Upper-Left God Rays (-38° Key Light) -->
+  <polygon points="120,0 320,0 640,720 390,720" fill="url(#kz-ray)"/>
+  <polygon points="460,0 630,0 920,720 710,720" fill="url(#kz-ray)"/>
+  <polygon points="-40,0 80,0 340,720 150,720" fill="url(#kz-ray)" opacity="0.65"/>
+
+  <!-- Subtle Geometric Depth Concentric Ripples behind Hero -->
+  <g fill="none" stroke="#4facfe" opacity="0.09">
+    <circle cx="628" cy="272" r="210" stroke-width="2"/>
+    <circle cx="628" cy="272" r="295" stroke-width="1.5" stroke-dasharray="10 14"/>
+    <circle cx="628" cy="272" r="388" stroke-width="1"/>
+  </g>
+
+  <!-- Far Diagonal Atmospheric Seabed Ridge -->
+  <path d="M 0 475 L 265 402 L 495 456 L 760 396 L 1035 444 L 1280 388 L 1280 720 L 0 720 Z" fill="#183261" opacity="0.68"/>
+  <!-- Mid Seabed Ridge (50/50 split lighting planes!) -->
+  <path d="M 0 530 Q 210 470 420 518 Q 660 572 910 492 Q 1100 434 1280 486 L 1280 720 L 0 720 Z" fill="url(#kz-ridge-1)"/>
+
+  <!-- Rising Geometric Thermal Plumes from Hydrothermal Vents -->
+  <path d="M 278 480 C 232 370 302 270 250 110 L 348 110 C 374 260 326 370 326 480 Z" fill="url(#kz-plume)"/>
+  <path d="M 944 452 C 906 340 968 240 932 76 L 1032 76 C 1062 238 1004 342 1002 452 Z" fill="url(#kz-plume)"/>
+
+  <!-- Left Hydrothermal Mineral Chimney (50/50 Hue-Shifted Split Lighting — Zero Black Stroke!) -->
+  <g transform="translate(302, 482)">
+    <circle cx="0" cy="-6" r="64" fill="url(#kz-vent-glow)"/>
+    <!-- Lit left half (shifted brighter teal-indigo) -->
+    <polygon points="-28,0 0,0 0,190 -78,190" fill="#2d4c85"/>
+    <polygon points="-18,-36 0,-36 0,0 -28,0" fill="#3b61a6"/>
+    <!-- Shadow right half (shifted deeper violet-navy, NOT grey!) -->
+    <polygon points="0,0 28,0 78,190 0,190" fill="#17244d"/>
+    <polygon points="0,-36 18,-36 28,0 0,0" fill="#1f3166"/>
+    <!-- Terraced crystalline mineral flanges (50/50 split!) -->
+    <path d="M -46 54 A 46 12 0 0 1 0 42 L 0 64 A 46 12 0 0 1 -46 54 Z" fill="#00b8a9"/>
+    <path d="M 0 42 A 46 12 0 0 1 46 54 A 46 12 0 0 1 0 64 Z" fill="#0b6e78"/>
+    <path d="M -62 118 A 62 14 0 0 1 0 104 L 0 130 A 62 14 0 0 1 -62 118 Z" fill="#4facfe"/>
+    <path d="M 0 104 A 62 14 0 0 1 62 118 A 62 14 0 0 1 0 130 Z" fill="#1e599e"/>
+    <!-- Glowing mouth orifice -->
+    <ellipse cx="0" cy="-36" rx="18" ry="6" fill="#f9ed69"/>
+    <ellipse cx="0" cy="-36" rx="10" ry="3.2" fill="#ffffff"/>
+  </g>
+
+  <!-- Right Twin Hydrothermal Mineral Chimneys (50/50 Split!) -->
+  <g transform="translate(972, 452)">
+    <circle cx="0" cy="-14" r="76" fill="url(#kz-vent-glow)"/>
+    <!-- Secondary smaller side spire -->
+    <polygon points="-86,52 -66,52 -66,220 -118,220" fill="#2b487d"/>
+    <polygon points="-66,52 -46,52 -24,220 -66,220" fill="#152147"/>
+    <ellipse cx="-66" cy="52" rx="20" ry="6" fill="#00f2fe"/>
+    <!-- Tall primary spire -->
+    <polygon points="-32,-10 0,-10 0,235 -92,235" fill="#325594"/>
+    <polygon points="0,-10 32,-10 92,235 0,235" fill="#18254f"/>
+    <path d="M -54 68 A 54 13 0 0 1 0 55 L 0 79 A 54 13 0 0 1 -54 68 Z" fill="#e94560"/>
+    <path d="M 0 55 A 54 13 0 0 1 54 68 A 54 13 0 0 1 0 79 Z" fill="#8f2247"/>
+    <path d="M -72 142 A 72 16 0 0 1 0 126 L 0 156 A 72 16 0 0 1 -72 142 Z" fill="#00b8a9"/>
+    <path d="M 0 126 A 72 16 0 0 1 72 142 A 72 16 0 0 1 0 156 Z" fill="#0b6a75"/>
+    <ellipse cx="0" cy="-10" rx="32" ry="9" fill="#f9ed69"/>
+    <ellipse cx="0" cy="-10" rx="19" ry="5" fill="#ffffff"/>
+  </g>
+
+  <!-- Rising Bubble Rings & Luminous Plankton Dots -->
+  <g fill="none">
+    <circle cx="294" cy="396" r="14" stroke="#00f2fe" stroke-width="3.5" opacity="0.82"/>
+    <circle cx="318" cy="336" r="9" fill="#f9ed69" opacity="0.72"/>
+    <circle cx="272" cy="276" r="18" stroke="#4facfe" stroke-width="3" opacity="0.65"/>
+    <circle cx="308" cy="206" r="11" stroke="#00b8a9" stroke-width="3" opacity="0.58"/>
+    <circle cx="278" cy="144" r="7" fill="#00f2fe" opacity="0.52"/>
+
+    <circle cx="962" cy="378" r="16" stroke="#f9ed69" stroke-width="3.5" opacity="0.85"/>
+    <circle cx="998" cy="316" r="11" fill="#00f2fe" opacity="0.72"/>
+    <circle cx="950" cy="248" r="22" stroke="#00b8a9" stroke-width="3.2" opacity="0.66"/>
+    <circle cx="992" cy="178" r="12" stroke="#4facfe" stroke-width="3" opacity="0.58"/>
+    <circle cx="964" cy="116" r="8" fill="#f9ed69" opacity="0.56"/>
+  </g>
+
+  <!-- HERO SUBJECT: Translucent Flat-Geometric Bioluminescent Deep-Sea Jellyfish (48% Safe Area!) -->
+  <g transform="translate(628, 286) rotate(-8)">
+    <!-- Soft outer radial bioluminescent halo -->
+    <circle cx="0" cy="18" r="245" fill="url(#kz-jelly-halo)"/>
+
+    <!-- Flowing geometric ribbon tentacles (layered back-to-front) -->
+    <g fill="none" stroke-linecap="round">
+      <path d="M -88 38 C -112 128 -62 195 -96 292" stroke="url(#kz-tentacle-teal)" stroke-width="10"/>
+      <path d="M 88 38 C 114 126 68 202 98 286" stroke="url(#kz-tentacle-teal)" stroke-width="10"/>
+      <path d="M -52 46 C -26 138 -84 214 -48 318" stroke="url(#kz-tentacle)" stroke-width="14"/>
+      <path d="M 52 46 C 28 136 82 218 46 312" stroke="url(#kz-tentacle)" stroke-width="14"/>
+      <path d="M 0 52 C 26 142 -28 228 4 342" stroke="#f9ed69" stroke-width="12" opacity="0.86"/>
+      <path d="M -22 50 C -48 148 16 218 -14 300" stroke="#4facfe" stroke-width="7" opacity="0.78"/>
+      <path d="M 22 50 C 48 148 -14 218 18 296" stroke="#ff9ebb" stroke-width="7" opacity="0.72"/>
+    </g>
+    <!-- Glowing capsule beads along tendrils -->
+    <circle cx="-90" cy="182" r="6" fill="#00f2fe"/>
+    <circle cx="88" cy="196" r="5.5" fill="#00f2fe"/>
+    <circle cx="-54" cy="238" r="7" fill="#f9ed69"/>
+    <circle cx="54" cy="224" r="6.5" fill="#f9ed69"/>
+    <circle cx="2" cy="276" r="8" fill="#ffffff" opacity="0.85"/>
+
+    <!-- Under-bell scalloped frill (50/50 split) -->
+    <g>
+      <circle cx="-96" cy="30" r="30" fill="#ff7392"/>
+      <circle cx="-48" cy="38" r="32" fill="#f7597a"/>
+      <circle cx="0" cy="40" r="34" fill="#e94560"/>
+      <circle cx="48" cy="38" r="32" fill="#c73257"/>
+      <circle cx="96" cy="30" r="30" fill="#a8264c"/>
+    </g>
+
+    <!-- Main Dome Bell — Strict 50/50 Split Directional Lighting (Key Left / Shadow Right!) -->
+    <g clip-path="url(#kz-jelly-left)">
+      <path d="M -144 30 A 144 152 0 0 1 144 30 Z" fill="#ff5e84"/>
+      <path d="M -112 28 A 112 118 0 0 1 112 28 Z" fill="#ff8fab" opacity="0.48"/>
+      <path d="M -76 26 A 76 80 0 0 1 76 26 Z" fill="#f9ed69" opacity="0.62"/>
+      <!-- Clean geometric translucent arc highlight -->
+      <path d="M -114 -12 A 114 120 0 0 1 -28 -114" fill="none" stroke="#ffffff" stroke-width="14" stroke-linecap="round" opacity="0.48"/>
+      <circle cx="-8" cy="-120" r="7" fill="#ffffff" opacity="0.58"/>
+    </g>
+    <g clip-path="url(#kz-jelly-right)">
+      <path d="M -144 30 A 144 152 0 0 1 144 30 Z" fill="#b82954"/>
+      <path d="M -112 28 A 112 118 0 0 1 112 28 Z" fill="#e94560" opacity="0.42"/>
+      <path d="M -76 26 A 76 80 0 0 1 76 26 Z" fill="#f5a623" opacity="0.52"/>
+      <!-- Subtle cool teal bounce rim on shadow edge -->
+      <path d="M 118 -4 A 118 124 0 0 0 72 -96" fill="none" stroke="#00f2fe" stroke-width="7" stroke-linecap="round" opacity="0.58"/>
+    </g>
+
+    <!-- Internal Glowing Bioluminescent Core Capsules -->
+    <circle cx="0" cy="-32" r="34" fill="#f9ed69" opacity="0.35" filter="url(#kz-soft)"/>
+    <rect x="-32" y="-54" width="24" height="58" rx="12" fill="#fff7b2"/>
+    <rect x="8" y="-54" width="24" height="58" rx="12" fill="#ffd166"/>
+    <!-- Symmetric geometric dome spots -->
+    <circle cx="-72" cy="-42" r="11" fill="#fff7b2" opacity="0.72"/>
+    <circle cx="-94" cy="-10" r="7" fill="#fff7b2" opacity="0.58"/>
+    <circle cx="72" cy="-42" r="11" fill="#4facfe" opacity="0.55"/>
+    <circle cx="94" cy="-10" r="7" fill="#00f2fe" opacity="0.48"/>
+  </g>
+
+  <!-- Secondary Mini Geometric Deep-Sea Jellyfish (Scale Depth!) -->
+  <g transform="translate(418, 198) rotate(14) scale(0.36)">
+    <path d="M -42 36 C -52 108 -18 158 -36 226" fill="none" stroke="#00f2fe" stroke-width="14" stroke-linecap="round"/>
+    <path d="M 0 40 C 16 112 -16 168 2 246" fill="none" stroke="#f9ed69" stroke-width="14" stroke-linecap="round"/>
+    <path d="M 42 36 C 52 108 18 158 36 226" fill="none" stroke="#4facfe" stroke-width="14" stroke-linecap="round"/>
+    <path d="M -110 28 A 110 116 0 0 1 0 -88 L 0 28 Z" fill="#00f2fe"/>
+    <path d="M 0 -88 A 110 116 0 0 1 110 28 L 0 28 Z" fill="#008f99"/>
+    <circle cx="0" cy="-22" r="28" fill="#f9ed69" opacity="0.82"/>
+  </g>
+
+  <!-- Near Foreground Seabed Ridge + Sculpted Flat-Geometric Coral Spires -->
+  <path d="M 0 606 Q 280 554 580 618 Q 880 676 1280 578 L 1280 720 L 0 720 Z" fill="url(#kz-ridge-2)"/>
+
+  <!-- Left Geometric Coral Cluster (Rounded Capsules with 50/50 split!) -->
+  <g transform="translate(132, 622)">
+    <rect x="-18" y="-128" width="18" height="150" rx="9" fill="#00d9c8"/>
+    <rect x="0" y="-128" width="18" height="150" rx="9" fill="#00878a"/>
+    <rect x="-66" y="-82" width="28" height="106" rx="14" transform="rotate(-18 -52 -32)" fill="#e94560"/>
+    <rect x="-52" y="-82" width="14" height="106" rx="7" transform="rotate(-18 -52 -32)" fill="#a82446"/>
+    <rect x="34" y="-92" width="26" height="114" rx="13" transform="rotate(16 46 -32)" fill="#f9ed69"/>
+    <rect x="47" y="-92" width="13" height="114" rx="6.5" transform="rotate(16 46 -32)" fill="#d4b52c"/>
+    <circle cx="-10" cy="-148" r="10" fill="#f9ed69"/>
+    <circle cx="52" cy="-112" r="8" fill="#00f2fe"/>
+  </g>
+
+  <!-- Right Geometric Coral Fan & Anemone -->
+  <g transform="translate(1152, 616)">
+    <rect x="-20" y="-138" width="20" height="160" rx="10" fill="#ff5e84"/>
+    <rect x="0" y="-138" width="20" height="160" rx="10" fill="#ad244a"/>
+    <rect x="-68" y="-88" width="26" height="110" rx="13" transform="rotate(-22 -55 -30)" fill="#4facfe"/>
+    <rect x="38" y="-96" width="26" height="116" rx="13" transform="rotate(20 50 -30)" fill="#00b8a9"/>
+    <circle cx="-6" cy="-158" r="11" fill="#00f2fe"/>
+  </g>
+
+  <!-- Crisp Bioluminescent Geometric Plankton Specks -->
+  <g>
+    <circle cx="158" cy="176" r="4" fill="#f9ed69" opacity="0.85"/>
+    <circle cx="212" cy="312" r="3" fill="#00f2fe" opacity="0.72"/>
+    <circle cx="486" cy="488" r="4.5" fill="#4facfe" opacity="0.78"/>
+    <circle cx="776" cy="162" r="4" fill="#f9ed69" opacity="0.82"/>
+    <circle cx="842" cy="358" r="5" fill="#e94560" opacity="0.76"/>
+    <circle cx="812" cy="512" r="3.5" fill="#00f2fe" opacity="0.7"/>
+    <circle cx="1126" cy="242" r="4" fill="#4facfe" opacity="0.74"/>
+    <circle cx="1072" cy="392" r="3" fill="#f9ed69" opacity="0.68"/>
+  </g>
+</svg>
