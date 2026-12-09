@@ -90,6 +90,15 @@ export function registerPublisherRoutes(
 
   app.get("/api/publisher/accounts", async (req) => {
     const q = z.object({ platform: SocialPlatformSchema.optional() }).parse(req.query ?? {});
+    const refreshSummary = await publisher.accounts
+      .refreshExpiringAccounts({ platform: q.platform, maxWaitMs: 4000 })
+      .catch(() => ({ refreshedAccountIds: [] as string[] }));
+    for (const accountId of refreshSummary.refreshedAccountIds) {
+      publisher.emit({
+        type: "publisher.account.updated",
+        payload: { accountId, status: "connected", reason: "auto_refreshed" },
+      });
+    }
     return {
       accounts: publisher.accounts.listAccounts(q.platform),
       oauthApps: publisher.accounts.getOAuthAppStatus(),

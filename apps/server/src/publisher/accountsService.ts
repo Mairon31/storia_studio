@@ -9,6 +9,7 @@ import {
 } from "@storia/schema";
 import { decryptSecret, encryptSecret, redactSecrets } from "../secretVault.js";
 import { PublisherDatabase, safeJsonParse } from "./db.js";
+import { AdapterError } from "./adapters/types.js";
 import type { PublishProvider } from "./adapters/registry.js";
 
 export interface OAuthPendingSession {
@@ -66,22 +67,193 @@ function sha256Base64Url(input: string): string {
   return crypto.createHash("sha256").update(input).digest("base64url");
 }
 
-function deriveEffectiveStatus(rowStatus: AccountStatus, expiresAt: string | null): AccountStatus {
+const STANDARD_REFRESH_LEAD_MS = 15 * 60 * 1000;
+const META_REFRESH_LEAD_MS = 7 * 24 * 60 * 60 * 1000;
+const AUTO_REFRESH_FAILURE_COOLDOWN_MS = 2 * 60 * 1000;
+
+const TERMINAL_OAUTH_ERROR_CODES = new Set([
+  "invalid_grant",
+  "refresh_token_expired",
+  "access_token_invalid",
+  "expired_token",
+  "unauthorized_client",
+  "access_denied",
+  "token_revoked",
+]);
+
+function isMetaPlatform(platform: SocialPlatform): boolean {
+  return platform === "instagram_reels" || platform === "facebook_reels";
+}
+
+function getRefreshLeadWindowMs(platform: SocialPlatform): number {
+  return isMetaPlatform(platform) ? META_REFRESH_LEAD_MS : STANDARD_REFRESH_LEAD_MS;
+}
+
+function computeTokenExpiresAt(rawExpiresIn: unknown, fallbackSec = 3600): string {
+  const parsed = typeof rawExpiresIn === "number" ? rawExpiresIn : Number(rawExpiresIn);
+  const safeSec = Number.isFinite(parsed) && parsed > 0 ? Math.max(60, Math.floor(parsed)) : fallbackSec;
+  return new Date(Date.now() + safeSec * 1000).toISOString();
+}
+
+function extractOAuthTokenPayload(parsed: Record<string, unknown>): {
+  accessToken: string;
+  refreshToken?: string;
+  expiresIn?: unknown;
+  refreshExpiresIn?: unknown;
+  errorCode: string;
+  errorDescription: string;
+  metaErrorCode?: number;
+  metaErrorSubcode?: number;
+} {
+  const nested =
+    parsed.data && typeof parsed.data === "object" && !Array.isArray(parsed.data)
+      ? (parsed.data as Record<string, unknown>)
+      : null;
+  const pick = (key: string): unknown => (parsed[key] !== undefined ? parsed[key] : nested?.[key]);
+
+  const accessToken = typeof pick("access_token") === "string" ? String(pick("access_token")).trim() : "";
+  const rawRefresh = pick("refresh_token");
+  const refreshToken = typeof rawRefresh === "string" && rawRefresh.trim() ? rawRefresh.trim() : undefined;
+  const expiresIn = pick("expires_in");
+  const refreshExpiresIn = pick("refresh_expires_in") ?? pick("refresh_token_expires_in");
+
+  let errorCode = "";
+  let errorDescription = "";
+  let metaErrorCode: number | undefined;
+  let metaErrorSubcode: number | undefined;
+
+  const rawErr = parsed.error ?? nested?.error;
+  if (typeof rawErr === "string") {
+    errorCode = rawErr.trim().toLowerCase();
+  } else if (rawErr && typeof rawErr === "object" && !Array.isArray(rawErr)) {
+    const errObj = rawErr as Record<string, unknown>;
+    if (typeof errObj.code === "string") {
+      // TikTok v2 wraps `{ error: { code: "ok" | "invalid_grant", message: "..." } }`
+      const c = errObj.code.trim().toLowerCase();
+      if (c && c !== "ok") errorCode = c;
+    } else if (typeof errObj.code === "number") {
+      metaErrorCode = errObj.code;
+    }
+    if (typeof errObj.error_subcode === "number") {
+      metaErrorSubcode = errObj.error_subcode;
+    }
+    if (typeof errObj.type === "string" && !errorCode) {
+      errorCode = errObj.type.trim().toLowerCase();
+    }
+    if (typeof errObj.message === "string") {
+      errorDescription = errObj.message.trim();
+    }
+  }
+  const rawDesc = pick("error_description") ?? pick("message");
+  if (!errorDescription && typeof rawDesc === "string") {
+    errorDescription = rawDesc.trim();
+  }
+
+  return {
+    accessToken,
+    refreshToken,
+    expiresIn,
+    refreshExpiresIn,
+    errorCode,
+    errorDescription,
+    metaErrorCode,
+    metaErrorSubcode,
+  };
+}
+
+function isTerminalOAuthRevocation(info: {
+  httpStatus: number;
+  errorCode: string;
+  errorDescription: string;
+  metaErrorCode?: number;
+  metaErrorSubcode?: number;
+}): boolean {
+  if (info.errorCode === "invalid_client" || info.errorCode === "temporarily_unavailable") {
+    return false;
+  }
+  if (TERMINAL_OAUTH_ERROR_CODES.has(info.errorCode)) {
+    return true;
+  }
+  if (info.metaErrorCode === 190) {
+    // Meta OAuthException 190: expired (463), invalidated (467), password changed (460), app removed (458)
+    const low = info.errorDescription.toLowerCase();
+    return !low.includes("temporar");
+  }
+  const lowDesc = info.errorDescription.toLowerCase();
+  if (
+    (info.httpStatus === 400 || info.httpStatus === 401) &&
+    (lowDesc.includes("token has been expired or revoked") ||
+      lowDesc.includes("refresh token is invalid") ||
+      lowDesc.includes("refresh token expired"))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function buildTokenEndpointRequest(
+  platform: SocialPlatform,
+  creds: { clientId: string; clientSecret?: string },
+  body: URLSearchParams,
+): { headers: Record<string, string>; body: string } {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/x-www-form-urlencoded",
+    Accept: "application/json",
+  };
+  if (platform === "tiktok") {
+    body.set("client_key", creds.clientId);
+    if (creds.clientSecret) body.set("client_secret", creds.clientSecret);
+  } else if ((platform === "x_video" || platform === "pinterest_video") && creds.clientSecret) {
+    // RFC 6749 §2.3.1: confidential clients authenticate exclusively via HTTP Basic header
+    // (sending duplicate client_id/client_secret in the body can trigger invalid_request rejections).
+    headers.Authorization = `Basic ${Buffer.from(`${creds.clientId}:${creds.clientSecret}`).toString("base64")}`;
+  } else {
+    body.set("client_id", creds.clientId);
+    if (creds.clientSecret) body.set("client_secret", creds.clientSecret);
+  }
+  return { headers, body: body.toString() };
+}
+
+class OAuthRefreshError extends Error {
+  constructor(
+    readonly resultingStatus: AccountStatus,
+    message: string,
+  ) {
+    super(message);
+    this.name = "OAuthRefreshError";
+  }
+}
+
+function deriveEffectiveStatus(
+  rowStatus: AccountStatus,
+  expiresAt: string | null,
+  hasAutoRefresh = false,
+): AccountStatus {
   if (rowStatus === "revoked" || rowStatus === "error") return rowStatus;
   if (!expiresAt) return "connected";
   const expMs = Date.parse(expiresAt);
   if (!Number.isFinite(expMs)) return rowStatus;
   const now = Date.now();
   if (expMs <= now) return "expired";
-  if (expMs - now <= 48 * 60 * 60 * 1000) return "expiring_soon";
+  // Accounts backed by a refresh token (e.g. YouTube 1h, X 2h, TikTok 24h) auto-renew before expiry,
+  // so only warn `expiring_soon` within 48h when no refresh mechanism is available.
+  if (!hasAutoRefresh && expMs - now <= 48 * 60 * 60 * 1000) return "expiring_soon";
   return "connected";
 }
 
-function rowToPublicAccount(row: SQLRecord): ConnectedAccountPublic {
+function hasStoredRefreshCapability(row: SQLRecord): boolean {
+  if (row.connection_mode === "sandbox") return true;
+  if (extractBridgeProviderFromAccountType(row.account_type)) return true;
+  if (typeof row.refresh_token_enc === "string" && row.refresh_token_enc.trim().length > 0) return true;
+  return false;
+}
+
+function rowToPublicAccount(row: SQLRecord, metaCanRefresh = false): ConnectedAccountPublic {
   const platform = String(row.platform) as SocialPlatform;
   const caps = PLATFORM_CAPABILITIES[platform];
   const tokenExpiresAt = typeof row.token_expires_at === "string" ? row.token_expires_at : null;
   const rawStatus = String(row.status) as AccountStatus;
+  const autoRefreshable = hasStoredRefreshCapability(row) || (isMetaPlatform(platform) && metaCanRefresh);
   return {
     id: String(row.id),
     platform,
@@ -92,7 +264,7 @@ function rowToPublicAccount(row: SQLRecord): ConnectedAccountPublic {
     accountType: String(row.account_type ?? "creator"),
     connectionMode: row.connection_mode === "sandbox" ? "sandbox" : "oauth",
     bridgeProvider: extractBridgeProviderFromAccountType(row.account_type),
-    status: deriveEffectiveStatus(rawStatus, tokenExpiresAt),
+    status: deriveEffectiveStatus(rawStatus, tokenExpiresAt, autoRefreshable),
     scopes: safeJsonParse<string[]>(row.scopes_json, caps.defaultScopes),
     tokenExpiresAt,
     lastValidatedAt: typeof row.last_validated_at === "string" ? row.last_validated_at : null,
@@ -110,12 +282,38 @@ function rowToPublicAccount(row: SQLRecord): ConnectedAccountPublic {
 export class OAuthManager {
   private readonly pendingSessions = new Map<string, OAuthPendingSession>();
   private readonly refreshLocks = new Map<string, Promise<string>>();
+  private readonly lastRefreshAttemptFailedAt = new Map<string, number>();
+  private readonly fetchImpl: typeof fetch;
   private bridgeValidator: ((secrets: StoredAccountSecrets) => Promise<void>) | null = null;
 
   constructor(
     private readonly db: PublisherDatabase,
     private readonly provider: PublishProvider,
-  ) {}
+    fetchImpl?: typeof fetch,
+  ) {
+    this.fetchImpl = fetchImpl ?? ((url, init) => fetch(url, init));
+  }
+
+  clearRefreshCooldown(accountId?: string): void {
+    if (accountId) {
+      this.lastRefreshAttemptFailedAt.delete(accountId);
+    } else {
+      this.lastRefreshAttemptFailedAt.clear();
+    }
+  }
+
+  clearRefreshCooldownForPlatform(platform: SocialPlatform): void {
+    const rows = this.db.all("SELECT id FROM accounts WHERE platform = ?", platform);
+    for (const row of rows) {
+      this.lastRefreshAttemptFailedAt.delete(String(row.id));
+    }
+  }
+
+  private canRefreshMetaPlatform(platform: SocialPlatform): boolean {
+    if (!isMetaPlatform(platform)) return false;
+    const creds = this.resolveOAuthClientCreds(platform);
+    return Boolean(creds?.clientId && creds?.clientSecret);
+  }
 
   setBridgeValidator(fn: (secrets: StoredAccountSecrets) => Promise<void>): void {
     this.bridgeValidator = fn;
@@ -146,6 +344,7 @@ export class OAuthManager {
       encExtra ?? null,
       now,
     );
+    this.clearRefreshCooldownForPlatform(opts.platform);
     return {
       platform: opts.platform,
       configured: true,
@@ -194,13 +393,17 @@ export class OAuthManager {
     const rows = platform
       ? this.db.all("SELECT * FROM accounts WHERE platform = ? ORDER BY created_at DESC", platform)
       : this.db.all("SELECT * FROM accounts ORDER BY platform ASC, created_at DESC");
-    return rows.map(rowToPublicAccount);
+    return rows.map((row) =>
+      rowToPublicAccount(row, this.canRefreshMetaPlatform(String(row.platform) as SocialPlatform)),
+    );
   }
 
   getAccountPublic(accountId: string): ConnectedAccountPublic | null {
     this.resetExpiredDailyQuotas();
     const row = this.db.get("SELECT * FROM accounts WHERE id = ?", accountId);
-    return row ? rowToPublicAccount(row) : null;
+    return row
+      ? rowToPublicAccount(row, this.canRefreshMetaPlatform(String(row.platform) as SocialPlatform))
+      : null;
   }
 
   getAccountSecrets(accountId: string): StoredAccountSecrets | null {
@@ -228,6 +431,7 @@ export class OAuthManager {
       status: deriveEffectiveStatus(
         String(row.status) as AccountStatus,
         typeof row.token_expires_at === "string" ? row.token_expires_at : null,
+        hasStoredRefreshCapability(row) || this.canRefreshMetaPlatform(String(row.platform) as SocialPlatform),
       ),
       accessToken,
       refreshToken,
@@ -304,6 +508,7 @@ export class OAuthManager {
     if (opts.platform === "youtube_shorts") {
       url.searchParams.set("access_type", "offline");
       url.searchParams.set("prompt", "consent");
+      url.searchParams.set("include_granted_scopes", "true");
     }
 
     return {
@@ -342,26 +547,12 @@ export class OAuthManager {
     body.set("code", opts.code);
     body.set("redirect_uri", pending.redirectUri);
     body.set("code_verifier", pending.codeVerifier);
-    if (pending.platform === "tiktok") {
-      body.set("client_key", creds.clientId);
-      if (creds.clientSecret) body.set("client_secret", creds.clientSecret);
-    } else {
-      body.set("client_id", creds.clientId);
-      if (creds.clientSecret) body.set("client_secret", creds.clientSecret);
-    }
+    const reqInit = buildTokenEndpointRequest(pending.platform, creds, body);
 
-    const headers: Record<string, string> = {
-      "Content-Type": "application/x-www-form-urlencoded",
-      Accept: "application/json",
-    };
-    if ((pending.platform === "x_video" || pending.platform === "pinterest_video") && creds.clientSecret) {
-      headers.Authorization = `Basic ${Buffer.from(`${creds.clientId}:${creds.clientSecret}`).toString("base64")}`;
-    }
-
-    const res = await fetch(caps.oauthTokenUrl, {
+    const res = await this.fetchImpl(caps.oauthTokenUrl, {
       method: "POST",
-      headers,
-      body: body.toString(),
+      headers: reqInit.headers,
+      body: reqInit.body,
       signal: AbortSignal.timeout(20_000),
     });
     const rawText = await res.text();
@@ -372,16 +563,29 @@ export class OAuthManager {
     }
 
     const tokenJson = safeJsonParse<Record<string, unknown>>(rawText, {});
-    let accessToken = String(tokenJson.access_token ?? "").trim();
-    const refreshToken = typeof tokenJson.refresh_token === "string" ? tokenJson.refresh_token.trim() : undefined;
+    const tokenPayload = extractOAuthTokenPayload(tokenJson);
+    let accessToken = tokenPayload.accessToken;
+    const refreshToken = tokenPayload.refreshToken;
     if (!accessToken) {
-      throw new Error("OAuth provider did not return an access_token.");
+      const detail = tokenPayload.errorDescription || tokenPayload.errorCode;
+      throw new Error(
+        detail
+          ? `OAuth provider rejected token exchange: ${redactSecrets(detail.slice(0, 200), [creds.clientSecret])}`
+          : "OAuth provider did not return an access_token.",
+      );
     }
-    let expiresInSec = Number(tokenJson.expires_in ?? 3600);
+    const baseClientMeta: Record<string, unknown> = {};
+    if (tokenPayload.refreshExpiresIn !== undefined) {
+      const refSec = Number(tokenPayload.refreshExpiresIn);
+      if (Number.isFinite(refSec) && refSec > 0) {
+        baseClientMeta.refreshTokenExpiresAt = computeTokenExpiresAt(refSec, refSec);
+      }
+    }
+    let expiresAt = computeTokenExpiresAt(tokenPayload.expiresIn, 3600);
 
     // Multi-channel / Page / IG Business discovery for YouTube & Meta
     if (pending.platform === "youtube_shorts") {
-      const chRes = await fetch("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true", {
+      const chRes = await this.fetchImpl("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true", {
         headers: { Authorization: `Bearer ${accessToken}` },
         signal: AbortSignal.timeout(15_000),
       }).catch(() => null);
@@ -391,7 +595,6 @@ export class OAuthManager {
         };
         const items = chData.items ?? [];
         if (items.length > 0) {
-          const expiresAt = new Date(Date.now() + Math.max(60, expiresInSec) * 1000).toISOString();
           let firstSaved: ConnectedAccountPublic | null = null;
           for (const ch of items) {
             if (!ch.id) continue;
@@ -406,6 +609,7 @@ export class OAuthManager {
               accessToken,
               refreshToken,
               tokenExpiresAt: expiresAt,
+              clientMeta: Object.keys(baseClientMeta).length > 0 ? baseClientMeta : undefined,
               scopes: caps.defaultScopes,
             });
             if (!firstSaved) firstSaved = saved;
@@ -417,21 +621,25 @@ export class OAuthManager {
 
     if ((pending.platform === "instagram_reels" || pending.platform === "facebook_reels") && creds.clientSecret) {
       // Exchange short-lived Meta user token for a 60-day long-lived token
+      let metaIsLongLived = false;
       const llUrl = new URL("https://graph.facebook.com/v21.0/oauth/access_token");
       llUrl.searchParams.set("grant_type", "fb_exchange_token");
       llUrl.searchParams.set("client_id", creds.clientId);
       llUrl.searchParams.set("client_secret", creds.clientSecret);
       llUrl.searchParams.set("fb_exchange_token", accessToken);
-      const llRes = await fetch(llUrl.toString(), { signal: AbortSignal.timeout(15_000) }).catch(() => null);
+      const llRes = await this.fetchImpl(llUrl.toString(), { signal: AbortSignal.timeout(15_000) }).catch(() => null);
       if (llRes?.ok) {
         const llJson = safeJsonParse<Record<string, unknown>>(await llRes.text(), {});
         if (typeof llJson.access_token === "string" && llJson.access_token.trim()) {
           accessToken = llJson.access_token.trim();
-          expiresInSec = Number(llJson.expires_in ?? 60 * 24 * 3600);
+          expiresAt = computeTokenExpiresAt(llJson.expires_in, 60 * 24 * 3600);
+          metaIsLongLived = true;
+          baseClientMeta.metaTokenKind = "long_lived_user";
+          baseClientMeta.metaUserTokenExpiresAt = expiresAt;
         }
       }
 
-      const pagesRes = await fetch(
+      const pagesRes = await this.fetchImpl(
         `https://graph.facebook.com/v21.0/me/accounts?fields=id,name,access_token,picture{url},instagram_business_account{id,username,name,profile_picture_url}&access_token=${encodeURIComponent(accessToken)}`,
         { signal: AbortSignal.timeout(15_000) },
       ).catch(() => null);
@@ -445,10 +653,19 @@ export class OAuthManager {
             instagram_business_account?: { id?: string; username?: string; name?: string; profile_picture_url?: string };
           }>;
         };
-        const expiresAt = new Date(Date.now() + Math.max(60, expiresInSec) * 1000).toISOString();
         let firstSaved: ConnectedAccountPublic | null = null;
         for (const page of pagesData.data ?? []) {
           if (pending.platform === "facebook_reels" && page.id) {
+            // Meta Page Access Tokens issued via a long-lived User Access Token do not expire.
+            // Also persist the encrypted long-lived user token in clientMeta so Storia can renew if Meta ever invalidates the page token.
+            const hasDedicatedPageToken = Boolean(page.access_token && page.access_token.trim());
+            const pageExpiresAt = metaIsLongLived && hasDedicatedPageToken ? null : expiresAt;
+            const pageMeta: Record<string, unknown> = {
+              ...baseClientMeta,
+              metaTokenKind: hasDedicatedPageToken ? "page" : "long_lived_user",
+              metaUserToken: accessToken,
+              metaUserTokenExpiresAt: expiresAt,
+            };
             const saved = this.upsertConnectedAccount({
               platform: "facebook_reels",
               externalAccountId: page.id,
@@ -457,8 +674,9 @@ export class OAuthManager {
               avatarUrl: page.picture?.data?.url ?? null,
               accountType: "business_page",
               connectionMode: "oauth",
-              accessToken: page.access_token || accessToken,
-              tokenExpiresAt: expiresAt,
+              accessToken: hasDedicatedPageToken ? page.access_token!.trim() : accessToken,
+              tokenExpiresAt: pageExpiresAt,
+              clientMeta: pageMeta,
               scopes: caps.defaultScopes,
             });
             if (!firstSaved) firstSaved = saved;
@@ -474,6 +692,7 @@ export class OAuthManager {
               connectionMode: "oauth",
               accessToken,
               tokenExpiresAt: expiresAt,
+              clientMeta: { ...baseClientMeta, metaTokenKind: "long_lived_user" },
               scopes: caps.defaultScopes,
             });
             if (!firstSaved) firstSaved = saved;
@@ -482,8 +701,6 @@ export class OAuthManager {
         if (firstSaved) return firstSaved;
       }
     }
-
-    const expiresAt = new Date(Date.now() + Math.max(60, expiresInSec) * 1000).toISOString();
 
     // Probe profile/channel metadata through the platform adapter
     const adapter = this.provider.get(pending.platform);
@@ -503,6 +720,7 @@ export class OAuthManager {
       accessToken,
       refreshToken,
       tokenExpiresAt: expiresAt,
+      clientMeta: Object.keys(baseClientMeta).length > 0 ? baseClientMeta : undefined,
       scopes: caps.defaultScopes,
     });
   }
@@ -609,45 +827,323 @@ export class OAuthManager {
       now,
     );
 
+    this.clearRefreshCooldown(id);
     const saved = this.getAccountPublic(id);
     if (!saved) throw new Error("Account failed to persist");
     return saved;
   }
 
+  private needsProactiveRefresh(secrets: StoredAccountSecrets): boolean {
+    const leadMs = getRefreshLeadWindowMs(secrets.platform);
+    const now = Date.now();
+    if (secrets.tokenExpiresAt) {
+      const expMs = Date.parse(secrets.tokenExpiresAt);
+      if (Number.isFinite(expMs) && expMs - now <= leadMs) {
+        return true;
+      }
+    }
+    if (secrets.platform === "facebook_reels" && typeof secrets.clientMeta.metaUserTokenExpiresAt === "string") {
+      const userExpMs = Date.parse(secrets.clientMeta.metaUserTokenExpiresAt);
+      if (Number.isFinite(userExpMs) && userExpMs > now && userExpMs - now <= META_REFRESH_LEAD_MS) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private canAttemptTokenRefresh(secrets: StoredAccountSecrets): boolean {
+    if (secrets.bridgeProvider) return false;
+    if (secrets.connectionMode === "sandbox") return true;
+    if (secrets.refreshToken) return true;
+    if (isMetaPlatform(secrets.platform)) {
+      if (this.canRefreshMetaPlatform(secrets.platform)) return true;
+      if (secrets.platform === "facebook_reels") return true;
+    }
+    return false;
+  }
+
   /**
    * Returns a guaranteed-valid access token for an account, proactively refreshing
-   * with a per-account mutex lock when expiring within 5 minutes.
+   * with a per-account mutex lock before expiration (15 min for standard OAuth 2.0,
+   * 7 days for Meta 60-day long-lived tokens).
    */
-  async getValidAccessToken(accountId: string): Promise<string> {
+  async getValidAccessToken(
+    accountId: string,
+    opts?: { forceRefresh?: boolean; failedAccessToken?: string },
+  ): Promise<string> {
     const secrets = this.getAccountSecrets(accountId);
     if (!secrets) {
       throw new Error(`Connected account '${accountId}' not found`);
-    }
-    if (secrets.status === "revoked") {
-      throw new Error(`Account '${secrets.displayName}' was revoked. Reconnect it in Accounts.`);
     }
 
     if (secrets.bridgeProvider) {
       return secrets.accessToken;
     }
 
-    const expMs = secrets.tokenExpiresAt ? Date.parse(secrets.tokenExpiresAt) : Infinity;
-    const needsRefresh = Number.isFinite(expMs) && expMs - Date.now() <= 5 * 60 * 1000;
-    if (!needsRefresh) {
+    const forceRefresh = Boolean(opts?.forceRefresh);
+    if (secrets.status === "revoked" && !forceRefresh) {
+      throw new OAuthRefreshError(
+        "revoked",
+        `Account '${secrets.displayName}' was revoked. Reconnect it in Accounts.`,
+      );
+    }
+
+    // If a sibling concurrent caller already rotated past the rejected token, reuse the new one
+    // immediately instead of double-consuming a single-use rotating refresh token (X / TikTok).
+    if (
+      forceRefresh &&
+      opts?.failedAccessToken &&
+      secrets.accessToken !== opts.failedAccessToken &&
+      !this.needsProactiveRefresh(secrets)
+    ) {
+      return secrets.accessToken;
+    }
+
+    if (!forceRefresh && !this.needsProactiveRefresh(secrets)) {
       return secrets.accessToken;
     }
 
     const existingLock = this.refreshLocks.get(accountId);
     if (existingLock) return existingLock;
 
-    const refreshPromise = this.performTokenRefresh(secrets).finally(() => {
-      this.refreshLocks.delete(accountId);
-    });
+    const refreshPromise = this.performTokenRefresh(secrets, forceRefresh)
+      .then((token) => {
+        this.lastRefreshAttemptFailedAt.delete(accountId);
+        return token;
+      })
+      .catch((err) => {
+        this.lastRefreshAttemptFailedAt.set(accountId, Date.now());
+        throw err;
+      })
+      .finally(() => {
+        this.refreshLocks.delete(accountId);
+      });
     this.refreshLocks.set(accountId, refreshPromise);
     return refreshPromise;
   }
 
-  private async performTokenRefresh(secrets: StoredAccountSecrets): Promise<string> {
+  /**
+   * Proactively refreshes native OAuth 2.0 accounts that are expired or approaching expiration
+   * (15 min window for standard refresh-token platforms; 7 days for Meta 60-day tokens).
+   * Safe to invoke from periodic background timers and `GET /api/publisher/accounts`.
+   */
+  async refreshExpiringAccounts(opts?: {
+    platform?: SocialPlatform;
+    includeError?: boolean;
+    maxWaitMs?: number;
+  }): Promise<{ checked: number; refreshed: number; failed: number; refreshedAccountIds: string[] }> {
+    const rows = opts?.platform
+      ? this.db.all(
+          "SELECT id FROM accounts WHERE connection_mode = 'oauth' AND platform = ?",
+          opts.platform,
+        )
+      : this.db.all("SELECT id FROM accounts WHERE connection_mode = 'oauth'");
+
+    const now = Date.now();
+    const targets: StoredAccountSecrets[] = [];
+    for (const row of rows) {
+      const id = String(row.id);
+      const secrets = this.getAccountSecrets(id);
+      if (!secrets || secrets.bridgeProvider) continue;
+      if (secrets.status === "revoked") continue;
+      if (secrets.status === "error" && !opts?.includeError) continue;
+      if (!this.canAttemptTokenRefresh(secrets)) continue;
+      if (!this.needsProactiveRefresh(secrets)) continue;
+      const lastFail = this.lastRefreshAttemptFailedAt.get(id);
+      if (lastFail && now - lastFail < AUTO_REFRESH_FAILURE_COOLDOWN_MS) continue;
+      targets.push(secrets);
+    }
+
+    const summary = {
+      checked: targets.length,
+      refreshed: 0,
+      failed: 0,
+      refreshedAccountIds: [] as string[],
+    };
+    if (targets.length === 0) return summary;
+
+    const work = Promise.all(
+      targets.map(async (secrets) => {
+        try {
+          await this.getValidAccessToken(secrets.id);
+          summary.refreshed += 1;
+          summary.refreshedAccountIds.push(secrets.id);
+        } catch {
+          summary.failed += 1;
+        }
+      }),
+    ).then(() => summary);
+
+    if (opts?.maxWaitMs && opts.maxWaitMs > 0) {
+      let timer: NodeJS.Timeout | undefined;
+      try {
+        return await Promise.race([
+          work,
+          new Promise<typeof summary>((resolve) => {
+            timer = setTimeout(() => resolve({ ...summary }), opts.maxWaitMs);
+            timer.unref?.();
+          }),
+        ]);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+
+    return work;
+  }
+
+  private persistRefreshFailure(
+    secrets: StoredAccountSecrets,
+    nextStatus: "revoked" | "expired" | "error",
+    safeErr: string,
+    now: string,
+  ): AccountStatus {
+    const expMs = secrets.tokenExpiresAt ? Date.parse(secrets.tokenExpiresAt) : Infinity;
+    const accessStillValid = Number.isFinite(expMs) ? expMs > Date.now() + 30_000 : true;
+    // Keep status `connected` when a transient error happens during early proactive renewal
+    // while the current access token still works; always surface terminal revocation/expiry.
+    const effectiveStatus: AccountStatus =
+      nextStatus === "error" && accessStillValid && secrets.status === "connected"
+        ? "connected"
+        : nextStatus;
+    this.db.run(
+      "UPDATE accounts SET status = ?, last_error = ?, updated_at = ? WHERE id = ?",
+      effectiveStatus,
+      safeErr.slice(0, 300),
+      now,
+      secrets.id,
+    );
+    return effectiveStatus;
+  }
+
+  private async performMetaTokenRefresh(
+    secrets: StoredAccountSecrets,
+    forceRefresh: boolean,
+    now: string,
+  ): Promise<string> {
+    const adapter = this.provider.get(secrets.platform);
+    const storedUserToken =
+      typeof secrets.clientMeta.metaUserToken === "string" && secrets.clientMeta.metaUserToken.trim()
+        ? secrets.clientMeta.metaUserToken.trim()
+        : null;
+    const creds = this.resolveOAuthClientCreds(secrets.platform);
+
+    // Legacy or existing Facebook Page Access Tokens generated from a long-lived User token do not expire.
+    // Verify with Graph API before declaring expired so valid Page tokens are promoted to `token_expires_at = NULL`.
+    if (secrets.platform === "facebook_reels" && !storedUserToken && !forceRefresh && adapter) {
+      const probe = await adapter.validateSession(secrets.accessToken, "oauth").catch(() => null);
+      if (probe) {
+        this.db.run(
+          "UPDATE accounts SET token_expires_at = NULL, status = 'connected', last_validated_at = ?, last_error = NULL, updated_at = ? WHERE id = ?",
+          now,
+          now,
+          secrets.id,
+        );
+        return secrets.accessToken;
+      }
+    }
+
+    const exchangeInputToken = storedUserToken || secrets.accessToken;
+    if (!creds?.clientId || !creds?.clientSecret || !exchangeInputToken) {
+      const msg = "Meta OAuth app secret missing; reconnect your Meta account to renew the 60-day token.";
+      const st = this.persistRefreshFailure(secrets, "error", msg, now);
+      throw new OAuthRefreshError(st, msg);
+    }
+
+    const llUrl = new URL("https://graph.facebook.com/v21.0/oauth/access_token");
+    llUrl.searchParams.set("grant_type", "fb_exchange_token");
+    llUrl.searchParams.set("client_id", creds.clientId);
+    llUrl.searchParams.set("client_secret", creds.clientSecret);
+    llUrl.searchParams.set("fb_exchange_token", exchangeInputToken);
+
+    let res: Response;
+    try {
+      res = await this.fetchImpl(llUrl.toString(), { signal: AbortSignal.timeout(15_000) });
+    } catch (err) {
+      const safeErr = redactSecrets(
+        `Meta token refresh network error: ${err instanceof Error ? err.message : String(err)}`,
+        [creds.clientSecret, exchangeInputToken],
+      );
+      const st = this.persistRefreshFailure(secrets, "error", safeErr, now);
+      throw new OAuthRefreshError(st, safeErr);
+    }
+
+    const raw = await res.text();
+    const parsed = safeJsonParse<Record<string, unknown>>(raw, {});
+    const payload = extractOAuthTokenPayload(parsed);
+
+    if (!res.ok || !payload.accessToken) {
+      const terminal = isTerminalOAuthRevocation({
+        httpStatus: res.status,
+        errorCode: payload.errorCode,
+        errorDescription: payload.errorDescription,
+        metaErrorCode: payload.metaErrorCode,
+        metaErrorSubcode: payload.metaErrorSubcode,
+      });
+      const targetStatus: "revoked" | "expired" | "error" = terminal
+        ? payload.metaErrorSubcode === 458 || payload.metaErrorSubcode === 460
+          ? "revoked"
+          : "expired"
+        : "error";
+      const safeErr = redactSecrets(
+        terminal
+          ? `Meta long-lived token expired or revoked (${res.status}). Reconnect your account in Accounts.`
+          : `Meta token refresh failed (${res.status}): ${(payload.errorDescription || raw).slice(0, 180)}`,
+        [creds.clientSecret, exchangeInputToken, secrets.accessToken],
+      );
+      const st = this.persistRefreshFailure(secrets, targetStatus, safeErr, now);
+      throw new OAuthRefreshError(st, safeErr);
+    }
+
+    const nextUserToken = payload.accessToken;
+    const nextUserExp = computeTokenExpiresAt(payload.expiresIn, 60 * 24 * 3600);
+    let nextAccessToken = nextUserToken;
+    let nextExpiresAt: string | null = nextUserExp;
+    const nextMeta: Record<string, unknown> = {
+      ...secrets.clientMeta,
+      metaTokenKind: "long_lived_user",
+      metaUserTokenExpiresAt: nextUserExp,
+    };
+
+    if (secrets.platform === "facebook_reels") {
+      nextMeta.metaUserToken = nextUserToken;
+      const pagesRes = await this.fetchImpl(
+        `https://graph.facebook.com/v21.0/me/accounts?fields=id,access_token&access_token=${encodeURIComponent(nextUserToken)}`,
+        { signal: AbortSignal.timeout(15_000) },
+      ).catch(() => null);
+      if (pagesRes?.ok) {
+        const pagesData = (await pagesRes.json()) as {
+          data?: Array<{ id?: string; access_token?: string }>;
+        };
+        const match = (pagesData.data ?? []).find((p) => p.id === secrets.externalAccountId);
+        if (match?.access_token?.trim()) {
+          nextAccessToken = match.access_token.trim();
+          nextExpiresAt = null;
+          nextMeta.metaTokenKind = "page";
+        }
+      } else if (secrets.clientMeta.metaTokenKind === "page" && !forceRefresh) {
+        nextAccessToken = secrets.accessToken;
+        nextExpiresAt = null;
+        nextMeta.metaTokenKind = "page";
+      }
+    }
+
+    this.db.run(
+      `UPDATE accounts
+       SET access_token_enc = ?, client_meta_enc = ?, token_expires_at = ?,
+           status = 'connected', last_validated_at = ?, last_error = NULL, updated_at = ?
+       WHERE id = ?`,
+      encryptSecret(nextAccessToken)!,
+      encryptSecret(JSON.stringify(nextMeta)) ?? null,
+      nextExpiresAt,
+      now,
+      now,
+      secrets.id,
+    );
+    return nextAccessToken;
+  }
+
+  private async performTokenRefresh(secrets: StoredAccountSecrets, forceRefresh = false): Promise<string> {
     const now = new Date().toISOString();
 
     if (secrets.connectionMode === "sandbox") {
@@ -664,79 +1160,87 @@ export class OAuthManager {
       return renewedToken;
     }
 
+    if (isMetaPlatform(secrets.platform) && !secrets.refreshToken) {
+      return this.performMetaTokenRefresh(secrets, forceRefresh, now);
+    }
+
     if (!secrets.refreshToken) {
-      this.db.run(
-        "UPDATE accounts SET status = 'expired', last_error = ?, updated_at = ? WHERE id = ?",
-        "Access token expired and no refresh token is available. Reconnect account.",
-        now,
-        secrets.id,
-      );
-      throw new Error("Access token expired and no refresh token is stored.");
+      const msg = "Access token expired and no refresh token is available. Reconnect account.";
+      const st = this.persistRefreshFailure(secrets, "expired", msg, now);
+      throw new OAuthRefreshError(st, msg);
     }
 
     const caps = PLATFORM_CAPABILITIES[secrets.platform];
     const creds = this.resolveOAuthClientCreds(secrets.platform);
     if (!creds) {
-      throw new Error(`Missing OAuth client credentials to refresh ${secrets.platform} token.`);
+      const msg = `Missing OAuth client credentials to refresh ${secrets.platform} token.`;
+      const st = this.persistRefreshFailure(secrets, "error", msg, now);
+      throw new OAuthRefreshError(st, msg);
     }
 
     const body = new URLSearchParams();
     body.set("grant_type", "refresh_token");
     body.set("refresh_token", secrets.refreshToken);
-    if (secrets.platform === "tiktok") {
-      body.set("client_key", creds.clientId);
-    } else {
-      body.set("client_id", creds.clientId);
-    }
-    if (creds.clientSecret) body.set("client_secret", creds.clientSecret);
+    const reqInit = buildTokenEndpointRequest(secrets.platform, creds, body);
 
-    const headers: Record<string, string> = {
-      "Content-Type": "application/x-www-form-urlencoded",
-      Accept: "application/json",
-    };
-    if ((secrets.platform === "x_video" || secrets.platform === "pinterest_video") && creds.clientSecret) {
-      headers.Authorization = `Basic ${Buffer.from(`${creds.clientId}:${creds.clientSecret}`).toString("base64")}`;
+    let res: Response;
+    try {
+      res = await this.fetchImpl(caps.oauthTokenUrl, {
+        method: "POST",
+        headers: reqInit.headers,
+        body: reqInit.body,
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch (err) {
+      const safeErr = redactSecrets(
+        `Token refresh network error: ${err instanceof Error ? err.message : String(err)}`,
+        [creds.clientSecret, secrets.refreshToken],
+      );
+      const st = this.persistRefreshFailure(secrets, "error", safeErr, now);
+      throw new OAuthRefreshError(st, safeErr);
     }
 
-    const res = await fetch(caps.oauthTokenUrl, {
-      method: "POST",
-      headers,
-      body: body.toString(),
-      signal: AbortSignal.timeout(15_000),
-    });
     const raw = await res.text();
-    if (!res.ok) {
-      const safeErr = redactSecrets(`Token refresh failed (${res.status}): ${raw.slice(0, 180)}`, [
+    const parsed = safeJsonParse<Record<string, unknown>>(raw, {});
+    const payload = extractOAuthTokenPayload(parsed);
+
+    if (!res.ok || payload.errorCode || !payload.accessToken) {
+      const terminal = isTerminalOAuthRevocation({
+        httpStatus: res.status,
+        errorCode: payload.errorCode,
+        errorDescription: payload.errorDescription,
+        metaErrorCode: payload.metaErrorCode,
+        metaErrorSubcode: payload.metaErrorSubcode,
+      });
+      const detail = payload.errorDescription || payload.errorCode || raw.slice(0, 180) || "missing access_token";
+      const safeErr = redactSecrets(`Token refresh failed (${res.status}): ${detail.slice(0, 180)}`, [
         creds.clientSecret,
         secrets.refreshToken,
       ]);
-      this.db.run(
-        "UPDATE accounts SET status = ?, last_error = ?, updated_at = ? WHERE id = ?",
-        res.status === 400 || res.status === 401 ? "revoked" : "error",
-        safeErr,
-        now,
-        secrets.id,
-      );
-      throw new Error(safeErr);
+      const st = this.persistRefreshFailure(secrets, terminal ? "revoked" : "error", safeErr, now);
+      throw new OAuthRefreshError(st, safeErr);
     }
 
-    const parsed = safeJsonParse<Record<string, unknown>>(raw, {});
-    const nextAccess = String(parsed.access_token ?? "").trim();
-    if (!nextAccess) throw new Error("Token refresh response lacked access_token");
-    const nextRefresh =
-      typeof parsed.refresh_token === "string" && parsed.refresh_token.trim()
-        ? parsed.refresh_token.trim()
-        : secrets.refreshToken;
-    const expiresInSec = Number(parsed.expires_in ?? 3600);
-    const nextExp = new Date(Date.now() + Math.max(60, expiresInSec) * 1000).toISOString();
+    const nextAccess = payload.accessToken;
+    const nextRefresh = payload.refreshToken ?? secrets.refreshToken;
+    const nextExp = computeTokenExpiresAt(payload.expiresIn, 3600);
+    const nextMeta: Record<string, unknown> = { ...secrets.clientMeta };
+    if (payload.refreshExpiresIn !== undefined) {
+      const refSec = Number(payload.refreshExpiresIn);
+      if (Number.isFinite(refSec) && refSec > 0) {
+        nextMeta.refreshTokenExpiresAt = computeTokenExpiresAt(refSec, refSec);
+      }
+    }
+    const encMeta = Object.keys(nextMeta).length > 0 ? encryptSecret(JSON.stringify(nextMeta)) ?? null : null;
 
     this.db.run(
       `UPDATE accounts
-       SET access_token_enc = ?, refresh_token_enc = ?, token_expires_at = ?,
-           status = 'connected', last_validated_at = ?, last_error = NULL, updated_at = ?
+       SET access_token_enc = ?, refresh_token_enc = ?, client_meta_enc = COALESCE(?, client_meta_enc),
+           token_expires_at = ?, status = 'connected', last_validated_at = ?, last_error = NULL, updated_at = ?
        WHERE id = ?`,
       encryptSecret(nextAccess)!,
       encryptSecret(nextRefresh)!,
+      encMeta,
       nextExp,
       now,
       now,
@@ -749,6 +1253,7 @@ export class OAuthManager {
     const secrets = this.getAccountSecrets(accountId);
     if (!secrets) throw new Error(`Account '${accountId}' not found`);
     const now = new Date().toISOString();
+    this.clearRefreshCooldown(accountId);
 
     try {
       if (secrets.bridgeProvider) {
@@ -762,10 +1267,31 @@ export class OAuthManager {
           accountId,
         );
       } else {
-        const token = await this.getValidAccessToken(accountId);
+        const shouldForceInitialRefresh =
+          (secrets.status === "expired" || secrets.status === "error" || secrets.status === "revoked") &&
+          this.canAttemptTokenRefresh(secrets);
+        let token = await this.getValidAccessToken(accountId, { forceRefresh: shouldForceInitialRefresh });
         const adapter = this.provider.get(secrets.platform);
         if (adapter) {
-          const check = await adapter.validateSession(token, secrets.connectionMode);
+          let check;
+          try {
+            check = await adapter.validateSession(token, secrets.connectionMode);
+          } catch (probeErr) {
+            if (
+              probeErr instanceof AdapterError &&
+              probeErr.kind === "auth_expired" &&
+              !shouldForceInitialRefresh &&
+              this.canAttemptTokenRefresh(secrets)
+            ) {
+              token = await this.getValidAccessToken(accountId, {
+                forceRefresh: true,
+                failedAccessToken: token,
+              });
+              check = await adapter.validateSession(token, secrets.connectionMode);
+            } else {
+              throw probeErr;
+            }
+          }
           this.db.run(
             `UPDATE accounts
              SET status = 'connected',
@@ -793,8 +1319,15 @@ export class OAuthManager {
         secrets.accessToken,
         secrets.refreshToken ?? undefined,
       ]);
+      const nextStatus: AccountStatus =
+        err instanceof OAuthRefreshError
+          ? err.resultingStatus
+          : err instanceof AdapterError && err.kind === "auth_expired"
+            ? "expired"
+            : "error";
       this.db.run(
-        "UPDATE accounts SET status = 'error', last_error = ?, last_validated_at = ?, updated_at = ? WHERE id = ?",
+        "UPDATE accounts SET status = ?, last_error = ?, last_validated_at = ?, updated_at = ? WHERE id = ?",
+        nextStatus,
         msg.slice(0, 300),
         now,
         now,

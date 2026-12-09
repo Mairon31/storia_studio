@@ -170,7 +170,7 @@ export const AppSettingsModal: React.FC = () => {
   const [clearingCache, setClearingCache] = useState(false);
   const [recordingShortcutId, setRecordingShortcutId] = useState<ShortcutActionId | null>(null);
   const [isDesktopShell, setIsDesktopShell] = useState(false);
-  const [closeToTray, setCloseToTray] = useState(false);
+  const [closeToTray, setCloseToTray] = useState(true);
   const [savingCloseToTray, setSavingCloseToTray] = useState(false);
 
   useEffect(() => {
@@ -215,23 +215,51 @@ export const AppSettingsModal: React.FC = () => {
       void loadStorageStats();
     }
     if (open && section === "system") {
-      const tauriInvoke = (
+      const tauriGlobal = (
         window as unknown as {
           __TAURI__?: {
             core?: {
               invoke?: <T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
             };
+            event?: {
+              listen?: <T = unknown>(
+                event: string,
+                handler: (ev: { payload: T }) => void,
+              ) => Promise<() => void>;
+            };
           };
         }
-      ).__TAURI__?.core?.invoke;
+      ).__TAURI__;
+      const tauriInvoke = tauriGlobal?.core?.invoke;
       if (tauriInvoke) {
         setIsDesktopShell(true);
-        void tauriInvoke<boolean>("get_close_to_tray")
-          .then((val) => setCloseToTray(Boolean(val)))
-          .catch(() => {});
-      } else {
-        setIsDesktopShell(false);
+        const syncCloseToTray = () => {
+          void tauriInvoke<boolean>("get_close_to_tray")
+            .then((val) => setCloseToTray(Boolean(val)))
+            .catch(() => {});
+        };
+        syncCloseToTray();
+        window.addEventListener("focus", syncCloseToTray);
+        let unlisten: (() => void) | null = null;
+        let disposed = false;
+        if (tauriGlobal?.event?.listen) {
+          void tauriGlobal.event
+            .listen<boolean>("storia-close-to-tray-changed", (ev) => {
+              if (!disposed) setCloseToTray(Boolean(ev.payload));
+            })
+            .then((fn) => {
+              if (disposed) fn();
+              else unlisten = fn;
+            })
+            .catch(() => {});
+        }
+        return () => {
+          disposed = true;
+          window.removeEventListener("focus", syncCloseToTray);
+          unlisten?.();
+        };
       }
+      setIsDesktopShell(false);
     }
   }, [open, section]);
 
@@ -1548,8 +1576,8 @@ export const AppSettingsModal: React.FC = () => {
                     <div className="text-[10.5px]" style={{ color: "var(--text-muted)" }}>
                       {isDesktopShell
                         ? closeToTray
-                          ? tx("Activo: cerrar la ventana oculta Storia en la bandeja (clic derecho para abrir proyectos, navegador o salir y detener todos los procesos).")
-                          : tx("Desactivado (recomendado): cerrar la ventana detiene de inmediato el servidor local, FFmpeg, Chromium, Python y túneles.")
+                          ? tx("Activo (predeterminado): cerrar la ventana oculta Storia en la bandeja para mantener tareas programadas, tokens OAuth y túneles activos (clic derecho para abrir o salir).")
+                          : tx("Desactivado: cerrar la ventana detiene de inmediato el servidor local, FFmpeg, Chromium, Python y túneles.")
                         : tx("Disponible en la aplicación de escritorio (Windows, macOS y Linux) con icono persistente en la bandeja del sistema.")}
                     </div>
                   </div>

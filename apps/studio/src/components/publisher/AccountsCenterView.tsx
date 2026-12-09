@@ -867,7 +867,12 @@ export const AccountsCenterView: React.FC = () => {
                             <span>
                               <Clock size={9} className="inline mr-0.5" />
                               {tx("Expires:")}{" "}
-                              {acc.tokenExpiresAt ? new Date(acc.tokenExpiresAt).toLocaleDateString() : tx("Never")}
+                              {acc.tokenExpiresAt
+                                ? new Date(acc.tokenExpiresAt).toLocaleString(undefined, {
+                                    dateStyle: "medium",
+                                    timeStyle: "short",
+                                  })
+                                : tx("Never")}
                             </span>
                             <span>
                               {tx("Last publish:")}{" "}

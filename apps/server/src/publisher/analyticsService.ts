@@ -7,6 +7,7 @@ import {
 } from "@storia/schema";
 import type { OAuthManager } from "./accountsService.js";
 import type { PublishProvider } from "./adapters/registry.js";
+import { AdapterError } from "./adapters/types.js";
 import { PublisherDatabase } from "./db.js";
 
 const ANALYTICS_POLL_SCHEDULE_HOURS = [1, 6, 24, 72, 168, 720];
@@ -111,14 +112,34 @@ export class AnalyticsService {
       (Date.now() - Date.parse(post.publishedAt)) / 3600_000,
     );
     const durationSec = post.durationSec ?? 45;
-    const snap = await adapter.fetchMetrics({
-      accessToken,
-      externalAccountId: secrets.externalAccountId,
-      connectionMode: secrets.connectionMode,
-      externalPostId: post.externalPostId,
-      durationSec,
-      hoursSincePublish,
-    });
+    let snap;
+    try {
+      snap = await adapter.fetchMetrics({
+        accessToken,
+        externalAccountId: secrets.externalAccountId,
+        connectionMode: secrets.connectionMode,
+        externalPostId: post.externalPostId,
+        durationSec,
+        hoursSincePublish,
+      });
+    } catch (err) {
+      if (err instanceof AdapterError && err.kind === "auth_expired" && secrets.connectionMode === "oauth") {
+        const renewedToken = await this.accounts.getValidAccessToken(post.accountId, {
+          forceRefresh: true,
+          failedAccessToken: accessToken,
+        });
+        snap = await adapter.fetchMetrics({
+          accessToken: renewedToken,
+          externalAccountId: secrets.externalAccountId,
+          connectionMode: secrets.connectionMode,
+          externalPostId: post.externalPostId,
+          durationSec,
+          hoursSincePublish,
+        });
+      } else {
+        throw err;
+      }
+    }
 
     const retentionRate = Number(
       Math.min(100, (snap.avgViewDurationSec / Math.max(1, durationSec)) * 100).toFixed(2),

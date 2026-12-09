@@ -163,7 +163,7 @@ pub fn read_preferred_language(bootstrap_path: &Path) -> Option<String> {
 pub fn read_close_to_tray(bootstrap_path: &Path) -> bool {
     read_desktop_bootstrap_overrides(bootstrap_path)
         .close_to_tray
-        .unwrap_or(false)
+        .unwrap_or(true)
 }
 
 static BOOTSTRAP_TMP_COUNTER: AtomicU64 = AtomicU64::new(0);

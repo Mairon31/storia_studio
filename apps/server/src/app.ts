@@ -139,6 +139,7 @@ export interface BuildServerOptions {
   fontFetchImpl?: (url: string, init?: RequestInit) => Promise<Response>;
   publisherDbPath?: string;
   publisherDisableTimers?: boolean;
+  publisherOauthFetchImpl?: typeof fetch;
   buildInfoPath?: string;
   updateFetchImpl?: (url: string, init?: RequestInit) => Promise<Response>;
   isDesktopApp?: boolean;
@@ -527,6 +528,7 @@ export async function buildServer(options: BuildServerOptions): Promise<FastifyI
       broadcastToAllRooms(evt);
     },
     startBackgroundTimers: !options.publisherDisableTimers,
+    oauthFetchImpl: options.publisherOauthFetchImpl,
   });
 
   app.addHook("onClose", async () => {

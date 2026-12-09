@@ -19,7 +19,7 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, RunEvent, State, Url, WindowEvent, Wry};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, Url, WindowEvent, Wry};
 use tauri_plugin_dialog::DialogExt;
 
 struct TrayItems {
@@ -39,6 +39,7 @@ struct DesktopAppState {
     app_data_dir: Option<PathBuf>,
     locale: Arc<Mutex<Locale>>,
     close_to_tray: Arc<AtomicBool>,
+    explicit_exit: Arc<AtomicBool>,
     boot_generation: Arc<AtomicU64>,
     tray_items: Mutex<Option<TrayItems>>,
 }
@@ -324,12 +325,18 @@ fn set_desktop_language(
 
 #[tauri::command]
 fn get_close_to_tray(state: State<'_, DesktopAppState>) -> bool {
-    state.close_to_tray.load(Ordering::Relaxed)
+    state.close_to_tray.load(Ordering::SeqCst)
 }
 
 #[tauri::command]
-fn set_close_to_tray(state: State<'_, DesktopAppState>, enabled: bool) -> Result<bool, String> {
-    state.close_to_tray.store(enabled, Ordering::Relaxed);
+fn set_close_to_tray(
+    app: AppHandle,
+    state: State<'_, DesktopAppState>,
+    enabled: bool,
+) -> Result<bool, String> {
+    let boot_path = desktop_bootstrap_config_path();
+    write_close_to_tray(&boot_path, enabled)?;
+    state.close_to_tray.store(enabled, Ordering::SeqCst);
     let locale = state.locale.lock().map(|g| *g).unwrap_or(Locale::En);
     let tr = strings(locale);
     if let Ok(guard) = state.tray_items.lock() {
@@ -341,8 +348,7 @@ fn set_close_to_tray(state: State<'_, DesktopAppState>, enabled: bool) -> Result
             });
         }
     }
-    let boot_path = desktop_bootstrap_config_path();
-    write_close_to_tray(&boot_path, enabled)?;
+    let _ = app.emit("storia-close-to-tray-changed", enabled);
     Ok(enabled)
 }
 
@@ -559,6 +565,7 @@ fn install_update_and_restart(
 
     let should_exit = launch_verified_update_installer(&installer, &updates_dir)?;
     if should_exit {
+        state.explicit_exit.store(true, Ordering::SeqCst);
         if !will_exit {
             state.supervisor.stop();
         }
@@ -638,24 +645,31 @@ pub fn run() {
     let snapshot = Arc::new(Mutex::new(initial_snapshot(initial_locale)));
     let locale_state = Arc::new(Mutex::new(initial_locale));
     let close_to_tray_state = Arc::new(AtomicBool::new(initial_close_to_tray));
+    let explicit_exit_state = Arc::new(AtomicBool::new(false));
     let boot_generation_state = Arc::new(AtomicU64::new(0));
     let supervisor_for_exit = Arc::clone(&supervisor);
     let supervisor_for_window = Arc::clone(&supervisor);
     let close_to_tray_for_window = Arc::clone(&close_to_tray_state);
+    let explicit_exit_for_window = Arc::clone(&explicit_exit_state);
+    let close_to_tray_for_run = Arc::clone(&close_to_tray_state);
+    let explicit_exit_for_run = Arc::clone(&explicit_exit_state);
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .on_window_event(move |window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
-                if close_to_tray_for_window.load(Ordering::Relaxed) {
-                    api.prevent_close();
-                    let _ = window.hide();
-                } else {
-                    // Default behavior: closing the main window terminates the local Node server
-                    // and every child process (FFmpeg, Chromium, Python, cloudflared) cleanly.
-                    supervisor_for_window.stop();
-                    window.app_handle().exit(0);
+                if window.label() == "main" {
+                    if close_to_tray_for_window.load(Ordering::SeqCst) {
+                        // Default behavior: hide the main window to the system tray so the local server,
+                        // scheduled Auto Publisher queue, OAuth token refresh loop, and tunnels stay alive.
+                        api.prevent_close();
+                        let _ = window.hide();
+                    } else {
+                        explicit_exit_for_window.store(true, Ordering::SeqCst);
+                        supervisor_for_window.stop();
+                        window.app_handle().exit(0);
+                    }
                 }
             }
         })
@@ -732,6 +746,7 @@ pub fn run() {
                 app_data_dir: app_data_dir.clone(),
                 locale: Arc::clone(&locale_state),
                 close_to_tray: Arc::clone(&close_to_tray_state),
+                explicit_exit: Arc::clone(&explicit_exit_state),
                 boot_generation: Arc::clone(&boot_generation_state),
                 tray_items: Mutex::new(Some(TrayItems {
                     open: open_item,
@@ -794,20 +809,22 @@ pub fn run() {
                     }
                     "toggle_background" => {
                         let st = app.state::<DesktopAppState>();
-                        let next = !st.close_to_tray.load(Ordering::Relaxed);
-                        st.close_to_tray.store(next, Ordering::Relaxed);
-                        let locale = st.locale.lock().map(|g| *g).unwrap_or(Locale::En);
-                        let tr = strings(locale);
-                        if let Ok(guard) = st.tray_items.lock() {
-                            if let Some(items) = guard.as_ref() {
-                                let _ = items.background.set_text(if next {
-                                    tr.tray_background_on
-                                } else {
-                                    tr.tray_background_off
-                                });
+                        let next = !st.close_to_tray.load(Ordering::SeqCst);
+                        if write_close_to_tray(&desktop_bootstrap_config_path(), next).is_ok() {
+                            st.close_to_tray.store(next, Ordering::SeqCst);
+                            let locale = st.locale.lock().map(|g| *g).unwrap_or(Locale::En);
+                            let tr = strings(locale);
+                            if let Ok(guard) = st.tray_items.lock() {
+                                if let Some(items) = guard.as_ref() {
+                                    let _ = items.background.set_text(if next {
+                                        tr.tray_background_on
+                                    } else {
+                                        tr.tray_background_off
+                                    });
+                                }
                             }
+                            let _ = app.emit("storia-close-to-tray-changed", next);
                         }
-                        let _ = write_close_to_tray(&desktop_bootstrap_config_path(), next);
                     }
                     "restart" => {
                         let st = app.state::<DesktopAppState>();
@@ -824,20 +841,25 @@ pub fn run() {
                     }
                     "quit" => {
                         let st = app.state::<DesktopAppState>();
+                        st.explicit_exit.store(true, Ordering::SeqCst);
                         st.supervisor.stop();
                         app.exit(0);
                     }
                     _ => {}
                 })
-                .on_tray_icon_event(|tray, event| {
-                    if let TrayIconEvent::Click {
+                .on_tray_icon_event(|tray, event| match event {
+                    TrayIconEvent::Click {
                         button: MouseButton::Left,
                         button_state: MouseButtonState::Up,
                         ..
-                    } = event
-                    {
+                    }
+                    | TrayIconEvent::DoubleClick {
+                        button: MouseButton::Left,
+                        ..
+                    } => {
                         focus_main_window(tray.app_handle());
                     }
+                    _ => {}
                 });
 
             if let Some(icon) = app.default_window_icon().cloned() {
@@ -869,6 +891,14 @@ pub fn run() {
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => {
             focus_main_window(app_handle);
+        }
+        RunEvent::ExitRequested { api, code, .. } => {
+            if !explicit_exit_for_run.load(Ordering::SeqCst)
+                && close_to_tray_for_run.load(Ordering::SeqCst)
+                && code.is_none()
+            {
+                api.prevent_exit();
+            }
         }
         RunEvent::Exit => {
             supervisor_for_exit.stop();
@@ -932,5 +962,37 @@ mod tests {
             assert!(!tr.tray_open.is_empty());
             assert!(!tr.boot_starting.is_empty());
         }
+    }
+
+    #[test]
+    fn close_to_tray_defaults_to_true_and_persists_user_override() {
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "storia-tray-default-test-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+        let boot_path = tmp_dir.join("desktop-bootstrap.json");
+
+        // Missing file => enabled by default
+        assert!(super::runtime::read_close_to_tray(&boot_path));
+
+        // Existing file without closeToTray key => enabled by default
+        super::runtime::write_preferred_language(&boot_path, "es").unwrap();
+        assert!(super::runtime::read_close_to_tray(&boot_path));
+
+        // Explicit opt-out => disabled, preserving sibling fields
+        super::runtime::write_close_to_tray(&boot_path, false).unwrap();
+        assert!(!super::runtime::read_close_to_tray(&boot_path));
+        assert_eq!(
+            super::runtime::read_preferred_language(&boot_path).as_deref(),
+            Some("es")
+        );
+
+        // Explicit re-enable => enabled
+        super::runtime::write_close_to_tray(&boot_path, true).unwrap();
+        assert!(super::runtime::read_close_to_tray(&boot_path));
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
     }
 }

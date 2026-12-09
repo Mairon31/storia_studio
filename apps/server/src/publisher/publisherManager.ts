@@ -87,6 +87,8 @@ export class PublisherManager {
   private readonly activeJobExportIds = new Map<string, string>();
   private tickTimer: NodeJS.Timeout | null = null;
   private analyticsTimer: NodeJS.Timeout | null = null;
+  private tokenRefreshTimer: NodeJS.Timeout | null = null;
+  private tokenRefreshStartupTimer: NodeJS.Timeout | null = null;
   private activeExecutions = 0;
   private readonly maxConcurrentUploads = 2;
 
@@ -99,11 +101,12 @@ export class PublisherManager {
       onEvent?: (evt: PublisherEvent) => void;
       startBackgroundTimers?: boolean;
       bridgeFetchImpl?: typeof fetch;
+      oauthFetchImpl?: typeof fetch;
     },
   ) {
     this.db = new PublisherDatabase(opts.dbPath);
     this.provider = new PublishProvider();
-    this.accounts = new OAuthManager(this.db, this.provider);
+    this.accounts = new OAuthManager(this.db, this.provider, opts.oauthFetchImpl);
     this.bridges = new PublishBridgeService(this.db, this.accounts, {
       fetchImpl: opts.bridgeFetchImpl,
     });
@@ -140,6 +143,32 @@ export class PublisherManager {
       }, 60_000);
       this.analyticsTimer.unref?.();
     }
+    const runTokenRefreshSweep = () => {
+      void this.accounts
+        .refreshExpiringAccounts()
+        .then((r) => {
+          for (const accountId of r.refreshedAccountIds) {
+            this.emit({
+              type: "publisher.account.updated",
+              payload: { accountId, status: "connected", reason: "auto_refreshed" },
+            });
+          }
+        })
+        .catch(() => {});
+    };
+    if (!this.tokenRefreshStartupTimer) {
+      this.tokenRefreshStartupTimer = setTimeout(() => {
+        this.tokenRefreshStartupTimer = null;
+        runTokenRefreshSweep();
+      }, 5_000);
+      this.tokenRefreshStartupTimer.unref?.();
+    }
+    if (!this.tokenRefreshTimer) {
+      // 10-minute sweep paired with the 15-minute standard lead window (and 7-day Meta window)
+      // keeps short-lived native OAuth tokens (YouTube 1h, X 2h, TikTok 24h) and Meta 60-day tokens fresh even while idle in the tray.
+      this.tokenRefreshTimer = setInterval(runTokenRefreshSweep, 10 * 60_000);
+      this.tokenRefreshTimer.unref?.();
+    }
   }
 
   stop(): void {
@@ -150,6 +179,14 @@ export class PublisherManager {
     if (this.analyticsTimer) {
       clearInterval(this.analyticsTimer);
       this.analyticsTimer = null;
+    }
+    if (this.tokenRefreshStartupTimer) {
+      clearTimeout(this.tokenRefreshStartupTimer);
+      this.tokenRefreshStartupTimer = null;
+    }
+    if (this.tokenRefreshTimer) {
+      clearInterval(this.tokenRefreshTimer);
+      this.tokenRefreshTimer = null;
     }
     this.db.close();
   }
@@ -852,21 +889,56 @@ export class PublisherManager {
         fileSizeBytes: artifact?.fileSizeBytes ?? 0,
         platformOptions: post.platformOptions,
       };
-      const publishRes = secrets.bridgeProvider
-        ? await this.bridges.publishViaBridge({
-            provider: secrets.bridgeProvider,
-            secrets,
-            payload: publishPayload,
-            scheduledAt: post.scheduledAt,
-            onProgress: (pct, stage) => updateProgress(55 + Math.round(pct * 0.4), stage),
-          })
-        : await adapter.publish({
+      let publishRes;
+      if (secrets.bridgeProvider) {
+        publishRes = await this.bridges.publishViaBridge({
+          provider: secrets.bridgeProvider,
+          secrets,
+          payload: publishPayload,
+          scheduledAt: post.scheduledAt,
+          onProgress: (pct, stage) => updateProgress(55 + Math.round(pct * 0.4), stage),
+        });
+      } else {
+        try {
+          publishRes = await adapter.publish({
             accessToken,
             externalAccountId: secrets.externalAccountId,
             connectionMode: secrets.connectionMode,
             payload: publishPayload,
             onProgress: (pct, stage) => updateProgress(55 + Math.round(pct * 0.4), stage),
           });
+        } catch (pubErr) {
+          if (
+            pubErr instanceof AdapterError &&
+            pubErr.kind === "auth_expired" &&
+            secrets.connectionMode === "oauth"
+          ) {
+            this.appendJobLog(
+              jobId,
+              "warn",
+              "refreshing_auth",
+              `Access token rejected (401) for ${secrets.displayName}; refreshing OAuth token and retrying upload once...`,
+            );
+            const renewedToken = await this.accounts.getValidAccessToken(accountId, {
+              forceRefresh: true,
+              failedAccessToken: accessToken,
+            });
+            this.emit({
+              type: "publisher.account.updated",
+              payload: { accountId, status: "connected", reason: "refreshed_after_401" },
+            });
+            publishRes = await adapter.publish({
+              accessToken: renewedToken,
+              externalAccountId: secrets.externalAccountId,
+              connectionMode: secrets.connectionMode,
+              payload: publishPayload,
+              onProgress: (pct, stage) => updateProgress(55 + Math.round(pct * 0.4), stage),
+            });
+          } else {
+            throw pubErr;
+          }
+        }
+      }
 
       // 5. Commit published ledger & initial analytics snapshot
       const now = new Date().toISOString();
